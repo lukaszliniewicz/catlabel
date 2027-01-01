@@ -56,3 +56,15 @@ class PrinterNotReadyError(RuntimeError):
     @property
     def remedy(self) -> str:
         return " ".join(_MESSAGES[reason][1] for reason in self.reasons)
+
+    @classmethod
+    def behind(cls, error: BaseException) -> PrinterNotReadyError | None:
+        """Find the printer's own reason behind a transport's "write failed"."""
+        seen: set[int] = set()
+        cause: BaseException | None = error
+        while cause is not None and id(cause) not in seen:
+            if isinstance(cause, cls):
+                return cause
+            seen.add(id(cause))
+            cause = cause.__cause__
+        return None

@@ -49,16 +49,23 @@ async def send_prepared_job(
     if controller is not None:
         await session.attach_runtime_controller(controller, timeout=timeout)
 
-    async with AsyncExitStack() as scope:
-        if controller is not None:
-            try:
-                await scope.enter_async_context(
-                    controller.job_scope(session, job, timeout=timeout)
-                )
-            except PrinterNotReadyError as exc:
-                exc.delivery_uncertain = False  # Nothing of this job was sent.
-                raise
-        await _send_job(session, connection, job, controller, timeout=timeout)
+    try:
+        async with AsyncExitStack() as scope:
+            if controller is not None:
+                try:
+                    await scope.enter_async_context(
+                        controller.job_scope(session, job, timeout=timeout)
+                    )
+                except PrinterNotReadyError as exc:
+                    exc.delivery_uncertain = False  # Nothing of this job was sent.
+                    raise
+            await _send_job(session, connection, job, controller, timeout=timeout)
+    except Exception as exc:
+        # A fault stops the next write, so the transport reports a failed write.
+        fault = PrinterNotReadyError.behind(exc)
+        if fault is None or fault is exc:
+            raise
+        raise fault from None
 
 
 async def _send_job(

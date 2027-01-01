@@ -31,12 +31,16 @@ from catlabel.protocol.families.v5x import (
 from catlabel.protocol.packet import make_packet
 from catlabel.protocol.status import PrinterStatusCode
 from catlabel.protocol.steps import ProtocolReplyMatcher
+from catlabel.transport.bluetooth import DeviceInfo, SppBackend
 from catlabel.transport.bluetooth.adapters.bleak_adapter_endpoint_resolver import (
     _BleWriteEndpointResolver,
 )
 from catlabel.transport.bluetooth.adapters.bleak_adapter_transport import (
     _BleakTransportSession,
 )
+from catlabel.transport.bluetooth.types import DeviceTransport
+from catlabel.vendors.generic.client import _GenericBackendConnection
+from tests.fake_bleak import ADDRESS, FakePrinter
 
 V5X = ProtocolFamily.V5X
 V5G = ProtocolFamily.V5G
@@ -292,6 +296,45 @@ class V5GFaultTests(FaultTestCase):
         printer.say(self.status(0x00))
         await self.send(controller, printer, self.job)
         self.assertEqual(printer.received, 2000)
+
+
+class WholeBackendFaultTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_reason_survives_the_adapter_and_its_thread(self) -> None:
+        printer = FakePrinter()
+        fault = V5GFaultTests.status(0x01)
+
+        def run_out_of_paper(_data: bytes) -> None:
+            if printer.received > 500:
+                printer.say(fault)
+
+        printer.on_write = run_out_of_paper
+        device = SimpleNamespace(protocol_family=V5G)
+        controller = runtime_controller_for_device(device)
+        with printer.nearby():
+            backend = SppBackend()
+            await backend.connect(
+                DeviceInfo(
+                    name="Printer",
+                    address=ADDRESS,
+                    transport=DeviceTransport.BLE,
+                    ble_profile=get_ble_transport_profile("v5g"),
+                )
+            )
+            try:
+                with self.assertRaises(PrinterNotReadyError) as caught:
+                    await send_prepared_job(
+                        device,
+                        _GenericBackendConnection(backend, chunk_size=128, delay_ms=0),
+                        ProtocolJob(payload=bytes(4000)),
+                        runtime_context=PreparedRuntimeContext(
+                            runtime_controller=controller
+                        ),
+                    )
+            finally:
+                await backend.disconnect()
+
+        self.assertEqual(caught.exception.reasons, (PrinterStatusCode.PAPER_OUT,))
+        self.assertLess(printer.received, 1000)
 
 
 class ToPrintFaultTests(FaultTestCase):
