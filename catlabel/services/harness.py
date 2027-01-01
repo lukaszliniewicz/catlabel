@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import copy
 import hashlib
 import io
 import json
 import time
-import uuid
 from collections.abc import Awaitable, Callable
-from typing import Any, cast
+from typing import Any
 
 from PIL import Image
 from sqlalchemy.engine import Engine
@@ -25,8 +23,9 @@ from ..core.resource_limits import (
     MAX_UPLOAD_BYTES,
     validate_render_budget,
 )
-from ..printing.admission import same_device_address
+from ..core.threads import run_in_thread
 from ..rendering.image_payload import decode_image_payloads
+from ..rendering.owned_decode import decode_owned
 from ..rendering.template import render_via_browser_async
 from . import printers, projects
 from .artifacts import ArtifactStore
@@ -44,6 +43,12 @@ JsonObject = dict[str, Any]
 
 # Raise this when stored previews no longer match what _execute expects.
 RENDER_CONTRACT = 2
+
+
+def _png(image: Image.Image) -> bytes:
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
 
 
 class HarnessServices:
@@ -156,100 +161,16 @@ class HarnessServices:
             raise ValueError("Image exceeds image limit.")
         images = decode_image_payloads([encoded])
         try:
-            output = io.BytesIO()
-            images[0].save(output, format="PNG")
             return {
                 "assets": [
                     self.artifacts.put_bytes(
-                        output.getvalue(), mime_type="image/png", kind="asset"
+                        _png(images[0]), mime_type="image/png", kind="asset"
                     )
                 ]
             }
         finally:
             for image in images:
                 image.close()
-
-    async def submit_legacy(
-        self,
-        address: str,
-        prepare: Callable[[], Awaitable[list[Image.Image]]],
-        split_mode: bool,
-        dither: bool,
-    ) -> JsonObject:
-        images = await prepare()
-        sources: list[JsonObject] = []
-        try:
-            for image in images:
-                output = io.BytesIO()
-                image.save(output, format="PNG")
-                sources.append(
-                    self.artifacts.put_bytes(
-                        output.getvalue(), mime_type="image/png", kind="print_source"
-                    )
-                )
-        finally:
-            for image in images:
-                image.close()
-        if not sources:
-            raise ValueError("No labels supplied.")
-        scan = await printers.scan_printers()
-        target = next(
-            (d for d in scan["devices"] if same_device_address(d["address"], address)),
-            None,
-        )
-        if target is None:
-            raise printers.ServiceError(
-                404,
-                {
-                    "message": "Printer not found.",
-                    "stage": "scan",
-                    "delivery_uncertain": False,
-                },
-            )
-        with Session(self.engine) as session:
-            settings = session.get(Settings, 1) or Settings()
-        profile = printers.get_printer_profile(target["address"], db_engine=self.engine)
-        manifest = {
-            "printer_address": target["address"],
-            "settings": settings.model_dump(),
-            "profile": profile.model_dump(),
-            "hardware": {
-                "vendor": target["vendor"],
-                "model_id": target["model_id"],
-                "catalog_sha256": printers.hardware_catalog_hash(),
-            },
-            "copies": 1,
-            "pages_per_record": len(sources),
-            "split_mode": split_mode,
-            "dither": dither,
-            "is_rotated": False,
-        }
-        plan = self.jobs.create_plan(manifest, [a["id"] for a in sources])
-        job = await self.jobs.start(
-            plan["id"], plan["plan_hash"], uuid.uuid4().hex, "local-editor"
-        )
-        while job["state"] in {"accepted", "sending"}:
-            await asyncio.sleep(0.1)
-            job = self.jobs.job_get(job["id"], "local-editor")
-        if job["state"] == "submitted":
-            return {**job["receipt"], "job_id": job["id"]}
-        error = cast(JsonObject, job.get("error") or {})
-        details = cast(JsonObject, error.get("details") or {})
-        raise printers.ServiceError(
-            int(
-                details.get(
-                    "status_code", 409 if error.get("code") == "printer_busy" else 500
-                )
-            ),
-            {
-                **details,
-                "message": error.get("message", "Print job stopped."),
-                "stage": error.get("stage", "print"),
-                "job_id": job["id"],
-                "error_id": job["id"],
-                "delivery_uncertain": job["state"] == "delivery_uncertain",
-            },
-        )
 
     def renderer_identity(self) -> JsonObject:
         from importlib.metadata import version
@@ -325,19 +246,19 @@ class HarnessServices:
         images = await render_via_browser_async(
             render_document, document["batchRecords"], 1
         )
-        artifacts: list[JsonObject] = []
-        try:
-            for image in images:
-                output = io.BytesIO()
-                image.save(output, format="PNG")
-                artifacts.append(
-                    self.artifacts.put_bytes(
-                        output.getvalue(), mime_type="image/png", kind="preview_page"
-                    )
+
+        def store_pages() -> list[JsonObject]:
+            try:
+                return self.artifacts.put_many(
+                    [_png(image) for image in images],
+                    mime_type="image/png",
+                    kind="preview_page",
                 )
-        finally:
-            for image in images:
-                image.close()
+            finally:
+                for image in images:
+                    image.close()
+
+        artifacts = await run_in_thread(store_pages)
         manifest = {
             "design_id": design_id,
             "revision": expected_revision,
@@ -389,17 +310,9 @@ class HarnessServices:
             raise ValueError(
                 "Another CatLabel version made this preview. Create a new preview."
             )
-        scan = await printers.scan_printers()
-        target = next(
-            (
-                d
-                for d in scan["devices"]
-                if same_device_address(d["address"], printer_address)
-            ),
-            None,
+        target = printers.scan_result_payload(
+            await printers.find_printer(printer_address)
         )
-        if target is None:
-            raise ValueError("Printer not found. Power it on and scan again.")
         if not target.get("model_id") or target["model_id"] == "generic":
             raise ValueError("Printer model is not supported unambiguously.")
         document = preview["document"]
@@ -434,30 +347,31 @@ class HarnessServices:
         }
         return self.jobs.create_plan(manifest, [a["id"] for a in preview["artifacts"]])
 
+    def _load_page(self, artifact_id: str, is_rotated: bool) -> Image.Image:
+        with Image.open(io.BytesIO(self.artifacts.read_bytes(artifact_id))) as stored:
+            page = stored.convert("RGB")
+        if not is_rotated:
+            return page
+        with page:
+            return page.rotate(90, expand=True)
+
     async def _execute(
         self, manifest: JsonObject, on_delivery_start: Callable[[], Awaitable[None]]
     ) -> JsonObject:
-        async def prepare_images() -> list[Image.Image]:
+        def load_labels() -> list[Image.Image]:
+            sources = manifest["source_artifacts"]
+            pages_per_record = manifest["pages_per_record"]
             images: list[Image.Image] = []
             try:
-                sources = manifest["source_artifacts"]
-                pages_per_record = manifest["pages_per_record"]
                 for start in range(0, len(sources), pages_per_record):
-                    for _ in range(manifest["copies"]):
-                        for source in sources[start : start + pages_per_record]:
-                            image = Image.open(
-                                io.BytesIO(self.artifacts.read_bytes(source["id"]))
-                            )
-                            try:
-                                image.load()
-                                prepared = image.convert("RGB")
-                            finally:
-                                image.close()
-                            if manifest["is_rotated"]:
-                                rotated = prepared.rotate(90, expand=True)
-                                prepared.close()
-                                prepared = rotated
-                            images.append(prepared)
+                    first_copy = len(images)
+                    for source in sources[start : start + pages_per_record]:
+                        images.append(
+                            self._load_page(source["id"], manifest["is_rotated"])
+                        )
+                    record = images[first_copy:]
+                    for _ in range(manifest["copies"] - 1):
+                        images.extend(page.copy() for page in record)
                 return images
             except BaseException:
                 for image in images:
@@ -466,7 +380,7 @@ class HarnessServices:
 
         return await execute_owned_print_jobs(
             manifest["printer_address"],
-            prepare_images,
+            lambda: decode_owned(load_labels),
             manifest["split_mode"],
             manifest["dither"],
             db_engine=self.engine,

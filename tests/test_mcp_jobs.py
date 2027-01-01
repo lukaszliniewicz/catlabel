@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlmodel import SQLModel
 
 from catlabel.services.artifacts import ArtifactStore
@@ -362,13 +363,74 @@ class PrintJobCoordinatorTests(unittest.IsolatedAsyncioTestCase):
             "printer-connect",
             "credential-1",
         )
-        uncertain = await self.wait_for_state(
-            post_coordinator, post_accepted["id"], "delivery_uncertain"
+        unprinted = await self.wait_for_state(
+            post_coordinator, post_accepted["id"], "failed_before_delivery"
         )
-        self.assertEqual(uncertain["error"]["code"], "printer_connect_failed")
-        self.assertEqual(uncertain["error"]["stage"], "connect")
-        self.assertEqual(uncertain["error"]["details"]["status_code"], 503)
-        self.assertTrue(uncertain["error"]["details"]["delivery_uncertain"])
+        self.assertEqual(unprinted["error"]["code"], "printer_connect_failed")
+        self.assertEqual(unprinted["error"]["stage"], "connect")
+        self.assertEqual(unprinted["error"]["details"]["status_code"], 503)
+        self.assertFalse(unprinted["error"]["details"]["delivery_uncertain"])
+        self.assertTrue(unprinted["error"]["retryable"])
+
+    async def test_a_job_that_may_have_printed_is_never_offered_for_a_retry(
+        self,
+    ) -> None:
+        async def lost(manifest, before_delivery):
+            await before_delivery()
+            raise ServiceError(
+                503,
+                {
+                    "message": "The connection to the printer was lost.",
+                    "retryable": True,
+                    "delivery_uncertain": True,
+                },
+            )
+
+        async def unclear(manifest, before_delivery):
+            await before_delivery()
+            raise RuntimeError("no idea")
+
+        for name, executor in (("lost", lost), ("unclear", unclear)):
+            with self.subTest(name):
+                coordinator = self.coordinator(executor)
+                plan = self.plan(coordinator)
+                with self.assertLogs("catlabel.services.print_jobs", "ERROR") as logs:
+                    job = await coordinator.start(
+                        plan["id"], plan["plan_hash"], name, "credential-1"
+                    )
+                    job = await self.wait_for_state(
+                        coordinator, job["id"], "delivery_uncertain"
+                    )
+                self.assertFalse(job["error"]["retryable"])
+                self.assertIn(job["id"], logs.output[0])
+                self.assertIn("Traceback", logs.output[0])
+
+    async def test_a_job_whose_end_could_not_be_recorded_is_settled_later(
+        self,
+    ) -> None:
+        coordinator = self.coordinator()
+        plan = self.plan(coordinator)
+        locked = OperationalError("UPDATE", {}, Exception("database is locked"))
+        with (
+            patch.object(coordinator, "_mark_submitted", side_effect=locked),
+            patch.object(coordinator, "_mark_uncertain", side_effect=locked),
+            self.assertLogs("catlabel.services.print_jobs", "ERROR"),
+        ):
+            job = await coordinator.start(
+                plan["id"], plan["plan_hash"], "locked", "credential-1"
+            )
+            [task] = coordinator._tasks.values()
+            self.assertEqual(coordinator.reap()["removed_jobs"], 0)
+            await asyncio.wait([task])
+            await asyncio.sleep(0)
+            self.assertIsInstance(task.exception(), OperationalError)
+        self.assertEqual(
+            coordinator.job_get(job["id"], "credential-1")["state"], "sending"
+        )
+        coordinator.reap()
+        settled = coordinator.job_get(job["id"], "credential-1")
+        self.assertEqual(settled["state"], "delivery_uncertain")
+        self.assertFalse(settled["error"]["retryable"])
 
     async def test_plan_hash_includes_ordered_source_hashes_and_detects_tampering(
         self,

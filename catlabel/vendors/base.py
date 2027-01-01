@@ -1,5 +1,8 @@
+import asyncio
 import logging
+import time
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 
 from PIL import Image
 
@@ -11,6 +14,9 @@ from ..core.resource_limits import (
 )
 
 logger = logging.getLogger(__name__)
+
+_CONNECT_TRIES = 3
+_CONNECT_RETRY_WINDOW_SEC = 10.0
 
 
 class BasePrinterClient(ABC):
@@ -29,6 +35,20 @@ class BasePrinterClient(ABC):
     def warnings(self) -> list[str]:
         """What the printer or its driver warned about during this print."""
         return self._warnings.warnings
+
+    async def connection_tries(self) -> AsyncIterator[int]:
+        """Count the tries to connect, with a pause between them.
+
+        Links fail at random, so a quick failure is worth another try. A printer that
+        is switched off uses up the whole time limit, and would again.
+        """
+        started = time.monotonic()
+        for number in range(1, _CONNECT_TRIES + 1):
+            yield number
+            if time.monotonic() - started > _CONNECT_RETRY_WINDOW_SEC:
+                return
+            if number < _CONNECT_TRIES:
+                await asyncio.sleep(1.5)
 
     @abstractmethod
     async def connect(self) -> bool:

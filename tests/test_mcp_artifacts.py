@@ -147,6 +147,24 @@ class ArtifactStoreTests(unittest.TestCase):
         )
         self.assertEqual(second["size_bytes"], 6)
 
+    def test_pages_stored_together_are_recorded_together_or_not_at_all(self) -> None:
+        store = ArtifactStore(self.engine, self.artifact_root, quota_bytes=6)
+        pages = store.put_many([b"one", b"two"], mime_type="image/png", kind="page")
+        self.assertEqual(
+            [store.read_bytes(page["id"]) for page in pages], [b"one", b"two"]
+        )
+        # Another job fills the store while the next pages are written.
+        full = ArtifactError("artifact_quota_exceeded", "full")
+        with (
+            patch.object(store, "_check_quota", side_effect=[None, full]),
+            self.assertRaises(ArtifactError),
+        ):
+            store.put_many([b"a", b"b"], mime_type="image/png", kind="page")
+        self.assertEqual(
+            {path.stem for path in self.artifact_root.iterdir()},
+            {page["id"] for page in pages},
+        )
+
     def test_expiring_owner_pins_are_reaped_before_artifact_expiry(self) -> None:
         with patch("catlabel.services.artifacts.time.time", return_value=100.0):
             metadata = self.store.put_bytes(

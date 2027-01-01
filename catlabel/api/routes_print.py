@@ -15,7 +15,6 @@ from ..core.resource_limits import (
     batch_record_count,
     validate_render_budget,
 )
-from ..printing.admission import printer_admission
 from ..rendering.image_payload import decode_image_payloads
 from ..rendering.owned_decode import decode_owned
 from ..rendering.template import (
@@ -25,74 +24,10 @@ from ..rendering.template import (
 )
 from ..services import print_executor
 from ..services import printers as printer_service
-from ..services.harness import HarnessServices
-from ..services.print_jobs import JobError
 from ..services.printers import PrinterProfileUpdate, ServiceError
-from ..transport.bluetooth import SppBackend
-from ..vendors import VendorRegistry
 
 router = APIRouter(tags=["Print"])
 logger = logging.getLogger(__name__)
-
-_harness: HarnessServices | None = None
-
-
-def configure_harness(service: HarnessServices | None) -> None:
-    global _harness
-    _harness = service
-
-
-@router.get("/api/print/jobs/{job_id}")
-def get_print_job(job_id: str):
-    if _harness is None:
-        raise HTTPException(503, "Print job service is not ready.")
-    try:
-        return _harness.jobs.job_get(job_id, "local-editor")
-    except JobError as exc:
-        raise HTTPException(404, exc.code) from exc
-
-
-def _exception_text(exc: BaseException | None) -> str | None:
-    if exc is None:
-        return None
-    text = str(exc).strip()
-    return text or exc.__class__.__name__
-
-
-def _print_http_error(
-    *,
-    job_id: str,
-    stage: str,
-    message: str,
-    status_code: int,
-    exc: BaseException | None = None,
-    suggestion: str | None = None,
-    delivery_uncertain: bool = False,
-) -> HTTPException:
-    cause = _exception_text(exc)
-    detail = {
-        "message": message,
-        "stage": stage,
-        "error_id": job_id,
-        "delivery_uncertain": delivery_uncertain,
-    }
-    if cause:
-        detail["error"] = cause
-    if suggestion:
-        detail["suggestion"] = suggestion
-
-    exc_info = None
-    if exc is not None:
-        exc_info = (type(exc), exc, exc.__traceback__)
-    logger.error(
-        "Print job %s failed during %s: %s%s",
-        job_id,
-        stage,
-        message,
-        f" ({cause})" if cause else "",
-        exc_info=exc_info,
-    )
-    return HTTPException(status_code=status_code, detail=detail)
 
 
 def _render_http_error(exc: Exception) -> HTTPException:
@@ -145,24 +80,6 @@ class ImagePrintRequest(BaseModel):
     dither: bool = True
 
 
-# SppBackend uses a cache for scanned devices
-_scanned_devices_cache: list[Any] = printer_service.scanned_devices_cache
-
-
-def _recognized_scanned_devices(devices: list[Any]) -> list[Any]:
-    return printer_service.recognized_scanned_devices(
-        devices,
-        vendor_registry=VendorRegistry,
-    )
-
-
-def _scan_result_payload(device: Any) -> dict[str, Any]:
-    return printer_service.scan_result_payload(
-        device,
-        vendor_registry=VendorRegistry,
-    )
-
-
 @router.get("/api/printers/supported_models")
 def get_supported_models():
     return printer_service.get_supported_models()
@@ -175,11 +92,10 @@ def get_printer_model_info(name: str):
 
 @router.get("/api/printers/scan")
 async def scan_printers():
-    return await printer_service.scan_printers(
-        scanner=SppBackend,
-        cache=_scanned_devices_cache,
-        vendor_registry=VendorRegistry,
-    )
+    try:
+        return await printer_service.scan_printers()
+    except ServiceError as exc:
+        raise _service_http_error(exc) from exc
 
 
 @router.get("/api/printers/{mac_address}/profile")
@@ -217,107 +133,18 @@ def _service_http_error(exc: ServiceError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=detail)
 
 
-async def _with_print_admission(
-    mac_address: str,
-    action: Callable[[str], Awaitable[dict[str, Any]]],
-) -> dict[str, Any]:
-    try:
-        return await print_executor.with_print_admission(
-            mac_address,
-            action,
-            admission=printer_admission,
-        )
-    except ServiceError as exc:
-        raise _service_http_error(exc) from exc
-
-
-async def _execute_claimed_print_jobs(
-    mac_address: str,
-    images: list[Any],
-    split_mode: bool,
-    dither: bool,
-    job_id: str,
-) -> dict[str, Any]:
-    return await print_executor.execute_claimed_print_jobs(
-        mac_address,
-        images,
-        split_mode,
-        dither,
-        job_id,
-        db_engine=engine,
-        devices_cache=_scanned_devices_cache,
-        scanner=SppBackend,
-        vendor_registry=VendorRegistry,
-    )
-
-
-async def execute_print_jobs(
-    mac_address: str,
-    images: list[Any],
-    split_mode: bool = False,
-    dither: bool = True,
-) -> dict[str, Any]:
-    """Print borrowed images without taking ownership of or closing them."""
-    try:
-        return await print_executor.execute_print_jobs(
-            mac_address,
-            images,
-            split_mode,
-            dither=dither,
-            admission=printer_admission,
-            db_engine=engine,
-            devices_cache=_scanned_devices_cache,
-            scanner=SppBackend,
-            vendor_registry=VendorRegistry,
-            claimed_executor=_execute_claimed_print_jobs,
-        )
-    except ServiceError as exc:
-        raise _service_http_error(exc) from exc
-
-
 async def execute_owned_print_jobs(
     mac_address: str,
     prepare: Callable[[], Awaitable[list[Image.Image]]],
     split_mode: bool = False,
     dither: bool = True,
-    *,
-    frozen_settings: dict[str, Any] | None = None,
-    frozen_profile: dict[str, Any] | None = None,
-    expected_hardware: dict[str, Any] | None = None,
-    on_delivery_start: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
-    if _harness is not None and frozen_settings is None and frozen_profile is None:
-        try:
-            return await _harness.submit_legacy(
-                mac_address, prepare, split_mode, dither
-            )
-        except ServiceError as exc:
-            raise _service_http_error(exc) from exc
     try:
         return await print_executor.execute_owned_print_jobs(
-            mac_address,
-            prepare,
-            split_mode,
-            dither=dither,
-            admission=printer_admission,
-            db_engine=engine,
-            devices_cache=_scanned_devices_cache,
-            scanner=SppBackend,
-            vendor_registry=VendorRegistry,
-            frozen_settings=frozen_settings,
-            frozen_profile=frozen_profile,
-            expected_hardware=expected_hardware,
-            on_delivery_start=on_delivery_start,
-            claimed_executor=_execute_claimed_print_jobs,
+            mac_address, prepare, split_mode, dither=dither, db_engine=engine
         )
     except ServiceError as exc:
         raise _service_http_error(exc) from exc
-
-
-async def execute_print_job(
-    mac_address: str, img: Any, split_mode: bool = False, dither: bool = True
-):
-    return await execute_print_jobs(mac_address, [img], split_mode, dither=dither)
 
 
 @router.post("/api/print/direct")

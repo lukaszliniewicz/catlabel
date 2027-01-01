@@ -6,21 +6,28 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from PIL import Image, ImageOps
 from sqlalchemy import create_engine
 from sqlmodel import SQLModel
 
 from catlabel.rendering.template import close_browser_renderer
-from catlabel.services import projects
+from catlabel.services import printers, projects
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import create_document
 from catlabel.services.harness import HarnessServices
+from catlabel.transport.bluetooth.types import DeviceTransport
 from tests.browser_support import ServerTestCase
 
-PRINTER = {"address": "AA:BB:CC:DD:EE:FF", "vendor": "niimbot", "model_id": "d11"}
+PRINTER = SimpleNamespace(
+    name="D11-1234",
+    address="AA:BB:CC:DD:EE:FF",
+    paired=True,
+    transport=DeviceTransport.BLE,
+)
 
 
 def _ink(image: Image.Image) -> tuple[int, int, int, int]:
@@ -86,14 +93,11 @@ class AgentPrintTests(ServerTestCase):
             shown = Image.open(io.BytesIO(page))
             shown.load()
             with (
-                patch(
-                    "catlabel.services.printers.scan_printers",
-                    new=AsyncMock(return_value={"devices": [PRINTER]}),
-                ),
+                patch.object(printers, "scanned_devices_cache", [PRINTER]),
                 patch("catlabel.services.harness.execute_owned_print_jobs", new=driver),
             ):
                 plan = await services.prepare(
-                    preview["preview_id"], preview["preview_hash"], PRINTER["address"]
+                    preview["preview_id"], preview["preview_hash"], PRINTER.address
                 )
                 job = await services.jobs.start(
                     plan["id"], plan["plan_hash"], "once", "browser-test"

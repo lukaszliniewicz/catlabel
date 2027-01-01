@@ -8,9 +8,10 @@ from fastapi import HTTPException
 from PIL import Image
 
 from ... import reporting
+from ...core.threads import run_in_thread
 from ...devices import get_ble_transport_profile
 from ...printing import build_raster_job, send_prepared_job
-from ...printing.errors import PrinterNotReadyError
+from ...printing.errors import before_printing, mark_delivery
 from ...printing.job_spool import ProtocolJobSpool
 from ...printing.runtime.base import PreparedRuntimeContext, RuntimeController
 from ...printing.runtime.factory import runtime_controller_for_device
@@ -408,7 +409,7 @@ class GenericClient(BasePrinterClient):
             )
 
         self.last_error = None
-        for _ in range(3):
+        async for _ in self.connection_tries():
             if family is ProtocolFamily.PHOMEMO_ESC:
                 # Native/custom Classic bridges differ in passive observation.
                 # A connected bridge without replies must not hide a capable BLE
@@ -424,7 +425,6 @@ class GenericClient(BasePrinterClient):
                     except Exception as exc:
                         self.last_error = exc
                         await self.backend.disconnect()
-                await asyncio.sleep(1.5)
                 continue
             try:
                 await self.backend.connect_attempts(attempts)
@@ -432,7 +432,6 @@ class GenericClient(BasePrinterClient):
             except Exception as exc:
                 self.last_error = exc
                 await self.backend.disconnect()
-                await asyncio.sleep(1.5)
 
         return False
 
@@ -494,6 +493,27 @@ class GenericClient(BasePrinterClient):
         dither: bool,
         total_images: int,
     ) -> None:
+        with ProtocolJobSpool() as jobs:
+            # Every label is ready before the first one is sent.
+            with before_printing():
+                connection, runtime_context = await self._encode_labels(
+                    jobs,
+                    final_images,
+                    selected_paper,
+                    dither=dither,
+                    total_images=total_images,
+                )
+            await self._send_labels(jobs, connection, runtime_context, total_images)
+
+    async def _encode_labels(
+        self,
+        jobs: ProtocolJobSpool,
+        images: Iterable[Image.Image],
+        selected_paper: PaperPreset,
+        *,
+        dither: bool,
+        total_images: int,
+    ) -> tuple[_GenericBackendConnection, PreparedRuntimeContext]:
         pipeline_config = self._effective_image_pipeline()
         protocol_family = self._effective_protocol_family()
         protocol_variant = self._effective_protocol_variant()
@@ -626,17 +646,21 @@ class GenericClient(BasePrinterClient):
         paper_mode = (
             PaperMode(selected_paper.paper_mode) if selected_paper.paper_mode else None
         )
-        with ProtocolJobSpool() as jobs:
-            for index, img in enumerate(final_images):
-                try:
-                    raster = image_to_raster(
-                        img, pipeline_config.default_format, dither=dither
-                    )
-                    raster_set = RasterSet.from_single(raster)
+        pages = enumerate(images, start=1)
 
-                    job = build_raster_job(
+        def encode_next() -> bool:
+            page = next(pages, None)
+            if page is None:
+                return False
+            page_index, image = page
+            try:
+                raster = image_to_raster(
+                    image, pipeline_config.default_format, dither=dither
+                )
+                jobs.append(
+                    build_raster_job(
                         model=self.model,
-                        raster_set=raster_set,
+                        raster_set=RasterSet.from_single(raster),
                         is_text=False,
                         speed=use_speed,
                         energy=use_energy,
@@ -646,7 +670,7 @@ class GenericClient(BasePrinterClient):
                         image_pipeline=pipeline_config,
                         paper_mode=paper_mode,
                         paper_width_pixels=selected_paper.paper_width_px,
-                        page_index=index + 1,
+                        page_index=page_index,
                         page_count=total_images,
                         left_padding_pixels=selected_paper.left_padding_px,
                         a4_sheet_max_height=selected_paper.max_height_px,
@@ -654,37 +678,42 @@ class GenericClient(BasePrinterClient):
                         protocol_variant=protocol_variant,
                         runtime_capabilities=runtime_context.capabilities,
                     )
-                    jobs.append(job)
-                finally:
-                    img.close()
+                )
+            finally:
+                image.close()
+            return True
 
-                del raster, raster_set, job, img
+        # A label can take 0.1 s, and the printer's replies must still be handled.
+        while await run_in_thread(encode_next):
+            pass
+        return connection, runtime_context
 
-            for index, job in enumerate(jobs):
-                # Completion is only needed after the final page; intermediate
-                # pages keep the connection and runtime state live.
-                if (
-                    index < total_images - 1
-                    and job.wait_for_completion
-                    and protocol_family is not ProtocolFamily.PHOMEMO_ESC
-                ):
-                    job = ProtocolJob(payload=job.payload, steps=job.steps)
-                try:
-                    await send_prepared_job(
-                        self.model,
-                        connection,
-                        job,
-                        timeout=1.0,
-                        reporter=self.reporter,
-                        runtime_context=runtime_context,
-                    )
-                except PrinterNotReadyError as exc:
-                    # An earlier page may have printed, whatever became of this one.
-                    exc.delivery_uncertain = exc.delivery_uncertain or index > 0
-                    raise
-
-                if (
-                    index < total_images - 1
-                    and protocol_family is not ProtocolFamily.PHOMEMO_ESC
-                ):
-                    await asyncio.sleep(1.5)
+    async def _send_labels(
+        self,
+        jobs: ProtocolJobSpool,
+        connection: _GenericBackendConnection,
+        runtime_context: PreparedRuntimeContext,
+        total_images: int,
+    ) -> None:
+        is_phomemo = self._effective_protocol_family() is ProtocolFamily.PHOMEMO_ESC
+        for index, job in enumerate(jobs):
+            is_last = index == total_images - 1
+            # Completion is only needed after the final page; intermediate
+            # pages keep the connection and runtime state live.
+            if not is_last and job.wait_for_completion and not is_phomemo:
+                job = ProtocolJob(payload=job.payload, steps=job.steps)
+            try:
+                await send_prepared_job(
+                    self.model,
+                    connection,
+                    job,
+                    timeout=1.0,
+                    reporter=self.reporter,
+                    runtime_context=runtime_context,
+                )
+            except Exception as exc:
+                if index > 0:  # Earlier labels may be printed, whatever became of this.
+                    mark_delivery(exc, uncertain=True)
+                raise
+            if not is_last and not is_phomemo:
+                await asyncio.sleep(1.5)

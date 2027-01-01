@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from PIL import Image
@@ -18,11 +19,22 @@ from sqlmodel import Session, SQLModel
 
 from catlabel.core.models import LabelPreset
 from catlabel.rendering.image_payload import decode_image_payloads
+from catlabel.services import printers
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import apply_operations, create_document
 from catlabel.services.harness import HarnessServices
+from catlabel.transport.bluetooth.types import DeviceTransport
 
 SDK_AVAILABLE = importlib.util.find_spec("mcp") is not None
+
+
+def _printer(name: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        name=name,
+        address="AA:BB:CC:DD:EE:FF",
+        paired=True,
+        transport=DeviceTransport.BLE,
+    )
 
 
 class DocumentEditTests(unittest.TestCase):
@@ -180,11 +192,8 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
                 image.close()
             return {"success": True, "count": len(images), "delivery": "submitted"}
 
-        scan = {
-            "devices": [
-                {"address": "AA:BB:CC:DD:EE:FF", "vendor": "cat", "model_id": "PD01"}
-            ]
-        }
+        printers.scanned_devices_cache[:] = [_printer("PD01")]
+        self.addCleanup(printers.scanned_devices_cache.clear)
         async with self.client() as client:
             design = await self.call(
                 client, "catlabel_design_create", name="MCP fixture"
@@ -235,17 +244,14 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
                 [b.type for b in result.content], ["text", "image", "resource_link"]
             )
             preview = result.structured_content["data"]
-            with patch(
-                "catlabel.services.printers.scan_printers",
-                new=AsyncMock(return_value=scan),
-            ):
-                plan = await self.call(
-                    client,
-                    "catlabel_print_prepare",
-                    preview_id=preview["preview_id"],
-                    expected_preview_hash=preview["preview_hash"],
-                    printer_address=scan["devices"][0]["address"],
-                )
+            plan = await self.call(
+                client,
+                "catlabel_print_prepare",
+                preview_id=preview["preview_id"],
+                expected_preview_hash=preview["preview_hash"],
+                printer_address="aa-bb-cc-dd-ee-ff",
+            )
+            self.assertEqual(plan["manifest"]["printer_address"], "AA:BB:CC:DD:EE:FF")
             with patch(
                 "catlabel.services.harness.execute_owned_print_jobs", new=recorder
             ):
@@ -298,16 +304,11 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
             session.add(preset)
             session.commit()
             preset_id = preset.id
-        devices = [
-            {"address": "AA:BB:CC:DD:EE:FF", "vendor": "niimbot", "model_id": "d11"}
-        ]
+        printers.scanned_devices_cache[:] = [_printer("D11-1234")]
+        self.addCleanup(printers.scanned_devices_cache.clear)
         with (
             patch("catlabel.services.harness.render_via_browser_async", new=renderer),
             patch("catlabel.services.harness.execute_owned_print_jobs", new=driver),
-            patch(
-                "catlabel.services.printers.scan_printers",
-                new=AsyncMock(return_value={"devices": devices}),
-            ),
         ):
             async with self.client() as client:
                 design = await self.call(
@@ -328,7 +329,7 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
                 arguments = {
                     "preview_id": preview["preview_id"],
                     "expected_preview_hash": preview["preview_hash"],
-                    "printer_address": devices[0]["address"],
+                    "printer_address": "AA:BB:CC:DD:EE:FF",
                 }
                 plan = await self.call(client, "catlabel_print_prepare", **arguments)
                 with patch("catlabel.services.harness.RENDER_CONTRACT", 99):
@@ -356,6 +357,44 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             received[0].tobytes(), expected.convert("RGB").tobytes(), job["state"]
         )
+
+    async def test_copies_keep_the_pages_of_a_record_together(self):
+        pages = []
+        for width in (1, 2, 3, 4):
+            with Image.new("RGB", (width, 9)) as page, io.BytesIO() as output:
+                page.save(output, "PNG")
+                pages.append(output.getvalue())
+        stored = self.artifacts.put_many(pages, mime_type="image/png", kind="page")
+        received: list[Image.Image] = []
+
+        async def driver(_address, prepare, *_args, **_kwargs):
+            received.extend(await prepare())
+            return {}
+
+        manifest = {
+            "source_artifacts": stored,
+            "pages_per_record": 2,
+            "copies": 2,
+            "is_rotated": True,
+            **dict.fromkeys(
+                (
+                    "printer_address",
+                    "split_mode",
+                    "dither",
+                    "settings",
+                    "profile",
+                    "hardware",
+                )
+            ),
+        }
+        with patch("catlabel.services.harness.execute_owned_print_jobs", new=driver):
+            await self.services._execute(manifest, AsyncMock())
+        self.assertEqual([image.height for image in received], [1, 2, 1, 2, 3, 4, 3, 4])
+        self.assertEqual({image.width for image in received}, {9})
+        for image in received:
+            image.close()  # Each copy is its own picture, so each can be closed.
+            with self.assertRaises(ValueError):
+                image.getpixel((0, 0))
 
     async def test_a_preset_cannot_be_combined_with_a_document(self):
         async with self.client() as client:

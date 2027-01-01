@@ -5,6 +5,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
 
@@ -51,6 +52,7 @@ class WhitespaceMode(StrEnum):
     PRESERVE = "preserve"
 
 
+@lru_cache(maxsize=4096)
 def _normalized_name(
     value: str,
     *,
@@ -109,6 +111,7 @@ def _optional_string(value: object, field_name: str) -> str | None:
     return value
 
 
+@lru_cache(maxsize=4096)
 def _normalized_mac(value: str | None) -> str:
     return re.sub(r"[^0-9A-F]", "", str(value or "").upper())
 

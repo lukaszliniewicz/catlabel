@@ -5,6 +5,10 @@ Source: 361af97b7559fd7c8f77323b66ccd6a9388b6b44. See NOTICE for attribution.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any, cast
+
 from ..protocol.status import PrinterStatusCode
 
 _MESSAGES = {
@@ -18,6 +22,10 @@ _MESSAGES = {
         "The printer's battery is too low.",
         "Charge the printer.",
     ),
+    PrinterStatusCode.BUSY: (
+        "The printer is still busy.",
+        "Wait until it has finished.",
+    ),
     PrinterStatusCode.NOT_READY: (
         "The printer is not ready.",
         "Check the paper and the cover.",
@@ -27,6 +35,21 @@ _MESSAGES = {
         "Check the paper, the cover and the battery.",
     ),
 }
+
+
+def mark_delivery(error: Exception, *, uncertain: bool) -> None:
+    """Note on an error whether any label may have been printed before it."""
+    cast(Any, error).delivery_uncertain = uncertain
+
+
+@contextmanager
+def before_printing() -> Iterator[None]:
+    """Mark every error in this block as one that came before any label data."""
+    try:
+        yield
+    except Exception as error:
+        mark_delivery(error, uncertain=False)
+        raise
 
 
 class PrinterNotReadyError(RuntimeError):

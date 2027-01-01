@@ -9,6 +9,8 @@ from threading import Lock
 
 from PIL import Image
 
+from ..core.threads import drain
+
 
 def _close_images(images: list[Image.Image] | None) -> None:
     if images is None:
@@ -59,18 +61,6 @@ def _consume_task_result(task: asyncio.Task[None]) -> None:
         task.exception()
 
 
-async def _drain_shielded_task(task: asyncio.Task[None]) -> None:
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            if task.done():
-                break
-        except BaseException:
-            break
-    _consume_task_result(task)
-
-
 async def decode_owned(
     worker: Callable[[], list[Image.Image]],
 ) -> list[Image.Image]:
@@ -99,7 +89,7 @@ async def decode_owned(
         owner.abandon()
         caller_task = asyncio.current_task()
         if caller_task is not None and caller_task.cancelling() > 0:
-            await _drain_shielded_task(task)
+            await drain(task)
         raise cancellation
     except BaseException:
         owner.abandon()

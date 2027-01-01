@@ -15,9 +15,10 @@ from sqlmodel import SQLModel, create_engine
 
 from catlabel.api import routes_print
 from catlabel.core.resource_limits import ResourceLimitError
-from catlabel.printing.admission import DeviceAdmission, canonical_device_address
+from catlabel.printing.admission import canonical_device_address
 from catlabel.printing.errors import PrinterNotReadyError
 from catlabel.protocol.status import PrinterStatusCode
+from catlabel.services import printers
 from catlabel.vendors import VendorRegistry
 
 
@@ -82,14 +83,10 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         SQLModel.metadata.create_all(self.engine)
         self.addCleanup(self.engine.dispose)
 
-        for target, value in (
-            ("engine", self.engine),
-            ("_scanned_devices_cache", []),
-            ("printer_admission", DeviceAdmission()),
-        ):
-            patcher = patch.object(routes_print, target, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        engine_patcher = patch.object(routes_print, "engine", self.engine)
+        engine_patcher.start()
+        self.addCleanup(engine_patcher.stop)
+        self.addCleanup(printers.scanned_devices_cache.clear)
 
         self.clients: dict[str, _FakeClient] = {}
         self.devices: list[SimpleNamespace] = []
@@ -100,7 +97,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
             return self.devices, []
 
         scan_patcher = patch.object(
-            routes_print.SppBackend,
+            printers.SppBackend,
             "scan_with_failures",
             staticmethod(scan_with_failures),
         )
@@ -128,7 +125,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(logger_patcher.stop)
 
         self.device, self.client = self._add_device("AA:BB:CC:DD:EE:FF")
-        routes_print._scanned_devices_cache = [self.device]
+        printers.scanned_devices_cache[:] = [self.device]
 
     def _add_device(self, address: str) -> tuple[SimpleNamespace, _FakeClient]:
         device = SimpleNamespace(
@@ -145,10 +142,10 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         return self.clients[canonical_device_address(device.address)]
 
     async def _execute(self, address: str = "AA:BB:CC:DD:EE:FF", images=None):
-        return await routes_print.execute_print_jobs(
-            address,
-            [object()] if images is None else images,
-        )
+        async def prepare():
+            return [Image.new("L", (1, 1))] if images is None else images
+
+        return await routes_print.execute_owned_print_jobs(address, prepare)
 
     async def _execute_error(self, address: str = "AA:BB:CC:DD:EE:FF") -> HTTPException:
         with self.assertRaises(HTTPException) as raised:
@@ -167,7 +164,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         first_job = asyncio.create_task(self._execute())
         await asyncio.wait_for(printing.wait(), timeout=2)
         # Force a would-be contender to need discovery if admission were later.
-        routes_print._scanned_devices_cache = []
+        printers.scanned_devices_cache.clear()
 
         try:
             busy = await self._execute_error("aa-bb-cc-dd-ee-ff")
@@ -200,7 +197,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         first_client.print_hook = hold_first_print
         second_device, second_client = self._add_device("11:22:33:44:55:66")
         second_client.print_hook = start_second_print
-        routes_print._scanned_devices_cache = [first_device, second_device]
+        printers.scanned_devices_cache[:] = [first_device, second_device]
 
         first_job = asyncio.create_task(self._execute(first_device.address))
         await asyncio.wait_for(first_started.wait(), timeout=2)
@@ -268,7 +265,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_distinct_printer_routes_can_prepare_concurrently(self):
         first_device = self.device
         second_device, first_other_client = self._add_device("11:22:33:44:55:66")
-        routes_print._scanned_devices_cache = [first_device, second_device]
+        printers.scanned_devices_cache[:] = [first_device, second_device]
         render_started = [asyncio.Event(), asyncio.Event()]
         release_preparation = asyncio.Event()
         images: list[Image.Image] = []
@@ -336,7 +333,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         second_device, second_client = self._add_device("winrt:device/ab")
         first_client.print_hook = hold_first_print
         second_client.print_hook = start_second_print
-        routes_print._scanned_devices_cache = [first_device, second_device]
+        printers.scanned_devices_cache[:] = [first_device, second_device]
 
         first_job = asyncio.create_task(self._execute(first_device.address))
         await asyncio.wait_for(first_started.wait(), timeout=2)
@@ -654,12 +651,12 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_receipt_uses_preflight_split_label_count(self):
         self.client.planned_labels = 3
-        receipt = await self._execute(images=[object()])
+        receipt = await self._execute()
         self.assertEqual(receipt["submitted"], 3)
         self.assertEqual(receipt["physical_completion"], "unverified")
 
     async def test_success_receipt_reports_submission_count_not_physical_printing(self):
-        images = [object(), object(), object()]
+        images = [Image.new("L", (1, 1)) for _ in range(3)]
         receipt = await self._execute(images=images)
 
         self.assertEqual(receipt["status"], "submitted")
@@ -668,20 +665,28 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("printed", receipt)
         self.assertEqual(self.client.print_arguments[0][0], images)
 
-    async def test_borrowed_execute_print_jobs_does_not_close_inputs(self):
-        class BorrowedImage:
-            def __init__(self) -> None:
-                self.close_calls = 0
+    async def test_a_known_printer_is_used_without_another_scan(self):
+        await self._execute("aa-bb-cc-dd-ee-ff")
+        self.assertEqual(self.scan_calls, 0)
+        printers.scanned_devices_cache.clear()
+        await self._execute()
+        await self._execute()
+        self.assertEqual(self.scan_calls, 1)
 
-            def close(self) -> None:
-                self.close_calls += 1
-
-        image = BorrowedImage()
-        receipt = await routes_print.execute_print_jobs(self.device.address, [image])
-
-        self.assertEqual(receipt["status"], "submitted")
-        self.assertEqual(image.close_calls, 0)
-        self.assertIs(self.client.print_arguments[0][0][0], image)
+    async def test_a_scan_that_fails_says_what_to_do(self):
+        printers.scanned_devices_cache.clear()
+        broken = AsyncMock(side_effect=RuntimeError("No adapter"))
+        with patch.object(printers.SppBackend, "scan_with_failures", broken):
+            printing = await self._execute_error()
+            with self.assertRaises(HTTPException) as raised:
+                await routes_print.scan_printers()
+        self.assertRegex(_error_detail(printing).pop("error_id"), r"^[0-9a-f]{8}$")
+        for failure in (printing, raised.exception):
+            detail = _error_detail(failure)
+            self.assertEqual(failure.status_code, 503)
+            self.assertEqual(detail["error"], "No adapter")
+            self.assertIn("Check that Bluetooth is enabled", detail["suggestion"])
+            self.assertFalse(detail["delivery_uncertain"])
 
 
 if __name__ == "__main__":

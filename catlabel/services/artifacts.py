@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, cast
 
-from sqlalchemy import delete, or_
+from sqlalchemy import delete, func, or_
 from sqlalchemy.engine import Engine
 from sqlmodel import Field, Session, SQLModel, col, select
 
@@ -77,6 +77,12 @@ def _invalid_integer(value: object, *, minimum: int) -> bool:
     return isinstance(value, bool) or not isinstance(value, int) or value < minimum
 
 
+def _write_failed() -> ArtifactError:
+    return ArtifactError(
+        "artifact_write_failed", "Artifact content could not be stored.", True
+    )
+
+
 class ArtifactStore:
     """Atomically store and verify artifacts beneath one managed directory."""
 
@@ -106,7 +112,23 @@ class ArtifactStore:
         kind: str,
         ttl_seconds: int = 86_400,
     ) -> dict[str, Any]:
-        """Install bytes atomically, then persist their metadata."""
+        """Store one file. See put_many."""
+        return self.put_many(
+            [data], mime_type=mime_type, kind=kind, ttl_seconds=ttl_seconds
+        )[0]
+
+    def put_many(
+        self,
+        items: list[bytes],
+        *,
+        mime_type: str,
+        kind: str,
+        ttl_seconds: int = 86_400,
+    ) -> list[dict[str, Any]]:
+        """Write files of one kind, then record them all in one transaction.
+
+        Only that transaction holds the lock, because the event loop needs it too.
+        """
         self._ensure_open()
         if not mime_type or len(mime_type) > 255:
             raise ArtifactError("invalid_artifact", "MIME type is invalid.")
@@ -115,45 +137,50 @@ class ArtifactStore:
         if _invalid_integer(ttl_seconds, minimum=0):
             raise ArtifactError("invalid_artifact", "Artifact TTL is invalid.")
 
-        size_bytes = len(data)
-        digest = hashlib.sha256(data).hexdigest()
-        artifact_id = str(uuid.uuid4())
-        final_path = self._path(artifact_id)
-        temporary_path = self._root / f".{artifact_id}.tmp"
         now = time.time()
-        record = ArtifactRecord(
-            id=artifact_id,
-            sha256=digest,
-            mime_type=mime_type,
-            kind=kind,
-            size_bytes=size_bytes,
-            created_at=now,
-            expires_at=now + ttl_seconds,
-        )
-
-        with self._lock:
-            self._ensure_open()
-            with Session(self._engine, expire_on_commit=False) as session:
-                _set_busy_timeout(session)
-                used_bytes = session.exec(select(ArtifactRecord.size_bytes)).all()
-            used = sum(used_bytes)
-            if used + size_bytes > self._quota_bytes:
-                raise ArtifactError(
-                    "artifact_quota_exceeded",
-                    "Managed artifact storage quota would be exceeded.",
-                )
-
-            self._write_atomic(temporary_path, final_path, data)
-            try:
+        records = [
+            ArtifactRecord(
+                id=str(uuid.uuid4()),
+                sha256=hashlib.sha256(data).hexdigest(),
+                mime_type=mime_type,
+                kind=kind,
+                size_bytes=len(data),
+                created_at=now,
+                expires_at=now + ttl_seconds,
+            )
+            for data in items
+        ]
+        added = sum(record.size_bytes for record in records)
+        with Session(self._engine) as session:
+            _set_busy_timeout(session)
+            self._check_quota(session, added)
+        try:
+            for record, data in zip(records, items, strict=True):
+                self._write_atomic(self._path(record.id), data)
+            self._sync_directory()
+            with self._lock:
+                self._ensure_open()
+                # A failed commit can have an ambiguous outcome. It leaves the files
+                # for startup reconciliation instead of risking a missing blob.
                 with Session(self._engine, expire_on_commit=False) as session:
                     _set_busy_timeout(session)
-                    session.add(record)
+                    self._check_quota(session, added)
+                    session.add_all(records)
                     session.commit()
-            except Exception:
-                # A failed commit can have an ambiguous outcome. Leave the file
-                # for startup reconciliation instead of risking a missing blob.
-                raise
-        return self._metadata(record)
+        except ArtifactError:
+            for record in records:
+                with suppress(OSError):
+                    self._path(record.id).unlink(missing_ok=True)
+            raise
+        return [self._metadata(record) for record in records]
+
+    def _check_quota(self, session: Session, added: int) -> None:
+        used = session.exec(select(func.sum(ArtifactRecord.size_bytes))).one() or 0
+        if used + added > self._quota_bytes:
+            raise ArtifactError(
+                "artifact_quota_exceeded",
+                "Managed artifact storage quota would be exceeded.",
+            )
 
     def read_bytes(self, artifact_id: str) -> bytes:
         """Read one artifact and reject missing or hash-mismatched content."""
@@ -366,9 +393,8 @@ class ArtifactStore:
     def _path(self, artifact_id: str) -> Path:
         return self._root / f"{_strict_uuid(artifact_id)}.blob"
 
-    def _write_atomic(
-        self, temporary_path: Path, final_path: Path, data: bytes
-    ) -> None:
+    def _write_atomic(self, path: Path, data: bytes) -> None:
+        temporary_path = self._root / f".{path.stem}.tmp"
         try:
             descriptor = os.open(
                 temporary_path,
@@ -379,20 +405,26 @@ class ArtifactStore:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary_path, final_path)
-            if os.name != "nt":
-                directory_flag = getattr(os, "O_DIRECTORY", 0)
-                directory_fd = os.open(self._root, os.O_RDONLY | directory_flag)
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
+            os.replace(temporary_path, path)
         except OSError as exc:
             with suppress(OSError):
                 temporary_path.unlink(missing_ok=True)
-            raise ArtifactError(
-                "artifact_write_failed", "Artifact content could not be stored.", True
-            ) from exc
+            raise _write_failed() from exc
+
+    def _sync_directory(self) -> None:
+        """Make new file names survive a power cut. Windows has no such call."""
+        if os.name == "nt":
+            return
+        try:
+            descriptor = os.open(
+                self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+            )
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+        except OSError as exc:
+            raise _write_failed() from exc
 
     def _cleanup_startup_orphans(self) -> None:
         candidates: list[tuple[str, str]] = []

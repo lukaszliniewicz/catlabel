@@ -234,12 +234,21 @@ class BrowserRenderer:
         try:
             remaining = max(0.0, job.deadline - loop.time())
             return await asyncio.wait_for(asyncio.shield(job.task), timeout=remaining)
-        except TimeoutError:
+        except _RenderAborted as exc:
+            raise RendererStoppedError(
+                "The browser renderer is shutting down."
+            ) from exc
+        except TimeoutError as exc:
             try:
                 await asyncio.shield(self._abort_and_wait(job))
             except BaseException:
                 logger.exception("Browser render cleanup failed after request timeout")
-            raise
+            if str(exc):
+                raise
+            raise TimeoutError(
+                f"Preparing {expected_jobs} label{'s' if expected_jobs != 1 else ''} "
+                f"took longer than {timeout_seconds:.0f} seconds."
+            ) from exc
         except asyncio.CancelledError:
             try:
                 await asyncio.shield(self._abort_and_wait(job))

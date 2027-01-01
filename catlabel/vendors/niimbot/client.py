@@ -396,8 +396,7 @@ class NiimbotClient(BasePrinterClient):
 
         logger.info(f"Attempting native BLE connection to {address}...")
 
-        max_retries = 3
-        for attempt in range(max_retries):
+        async for attempt in self.connection_tries():
             try:
                 self.client = BleakClient(address)
                 await self.client.connect(timeout=10.0)
@@ -481,7 +480,7 @@ class NiimbotClient(BasePrinterClient):
                 logger.info("Connected successfully.")
                 return True
             except Exception as exc:
-                logger.warning(f"Connection attempt {attempt + 1} failed: {exc}")
+                logger.warning(f"Connection attempt {attempt} failed: {exc}")
                 self.last_error = exc
                 if self.client and self.client.is_connected:
                     with suppress(BaseException):
@@ -490,7 +489,6 @@ class NiimbotClient(BasePrinterClient):
                 self.notify_uuid = None
                 self.write_uuid = None
                 self._write_with_response = False
-                await asyncio.sleep(1.5)
 
         logger.error("All connection attempts failed.")
         return False

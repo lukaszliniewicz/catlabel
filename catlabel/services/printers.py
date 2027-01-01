@@ -22,9 +22,11 @@ class ServiceError(Exception):
     def __init__(
         self, status_code: int, detail: Any, *, cause: Exception | None = None
     ):
-        super().__init__(str(detail))
         self.status_code = status_code
-        self.detail = detail
+        self.detail: Any = detail
+        if isinstance(detail, dict):
+            detail = cast(dict[str, Any], detail).get("message", detail)
+        super().__init__(str(detail))
         self.cause = cause
 
 
@@ -39,9 +41,7 @@ class PrinterProfileUpdate(BaseModel):
     paper_preset: str | None = None
 
 
-# This is the one process-local discovery cache used by direct service callers.
-# REST routes pass their legacy module variable as the cache for monkeypatch
-# compatibility, so the route and service never maintain parallel caches.
+# The printers of the last scan. Printing looks here before it scans again.
 scanned_devices_cache: list[Any] = []
 
 
@@ -123,10 +123,23 @@ async def scan_recognized_devices(
     cache: list[Any] | None = None,
     vendor_registry: Any = VendorRegistry,
 ) -> tuple[list[Any], list[Any]]:
-    devices, failures = await scanner.scan_with_failures(
-        include_classic=True,
-        include_ble=True,
-    )
+    try:
+        devices, failures = await scanner.scan_with_failures(
+            include_classic=True,
+            include_ble=True,
+        )
+    except Exception as exc:
+        raise ServiceError(
+            503,
+            {
+                "message": "CatLabel could not scan the computer's Bluetooth adapters.",
+                "stage": "scan",
+                "error": str(exc) or type(exc).__name__,
+                "suggestion": "Check that Bluetooth is enabled, then scan for the printer again.",
+                "delivery_uncertain": False,
+            },
+            cause=exc,
+        ) from exc
     recognized = recognized_scanned_devices(devices, vendor_registry=vendor_registry)
     target_cache = scanned_devices_cache if cache is None else cache
     target_cache[:] = recognized
@@ -151,6 +164,41 @@ async def scan_printers(
         ],
         "failures": [str(failure.error) for failure in failures],
     }
+
+
+async def find_printer(
+    address: str,
+    *,
+    scanner: Any = SppBackend,
+    cache: list[Any] | None = None,
+    vendor_registry: Any = VendorRegistry,
+) -> Any:
+    """Return a printer from the last scan, or scan again if it is not there."""
+
+    def match(devices: list[Any]) -> Any:
+        return next(
+            (item for item in devices if same_device_address(item.address, address)),
+            None,
+        )
+
+    known = match(scanned_devices_cache if cache is None else cache)
+    if known is not None:
+        return known
+    devices, failures = await scan_recognized_devices(
+        scanner=scanner, cache=cache, vendor_registry=vendor_registry
+    )
+    found = match(devices)
+    if found is None:
+        detail: dict[str, Any] = {
+            "message": f"Printer {address} was not found during a fresh Bluetooth scan.",
+            "stage": "scan",
+            "suggestion": "Make sure the printer is on and in range, then scan and select it again.",
+            "delivery_uncertain": False,
+        }
+        if failures:
+            detail["error"] = "; ".join(str(failure.error) for failure in failures)
+        raise ServiceError(404, detail)
+    return found
 
 
 def find_printer_profile(session: Session, address: str) -> PrinterProfile | None:

@@ -162,7 +162,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
                 printers.hardware_catalog_hash(), hashlib.sha256(payload).hexdigest()
             )
 
-    async def test_delivery_hook_runs_after_preflight_and_before_connect(self) -> None:
+    async def test_delivery_hook_runs_between_connecting_and_printing(self) -> None:
         device = SimpleNamespace(
             name="Fixture Printer", address="AA:BB:CC:DD:EE:FF", paired=True
         )
@@ -225,7 +225,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             events,
-            ["preflight", "delivery-start", "connect", "print", "disconnect"],
+            ["preflight", "connect", "delivery-start", "print", "disconnect"],
         )
         self.assertEqual(captured["profile"].energy, 900)
         self.assertEqual(captured["settings"].speed, 7)
@@ -326,7 +326,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             image.getpixel((0, 0))
 
-    async def test_delivery_hook_failure_is_reported_unsent_and_skips_connect(
+    async def test_delivery_hook_failure_is_reported_unsent_and_skips_printing(
         self,
     ) -> None:
         device = SimpleNamespace(
@@ -378,7 +378,9 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.status_code, 503)
         self.assertEqual(raised.exception.detail["stage"], "delivery_start")
         self.assertFalse(raised.exception.detail["delivery_uncertain"])
-        self.assertEqual(events, ["preflight", "delivery-start"])
+        self.assertEqual(
+            events, ["preflight", "connect", "delivery-start", "disconnect"]
+        )
         with self.assertRaises(ValueError):
             image.getpixel((0, 0))
 

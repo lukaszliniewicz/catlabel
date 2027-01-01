@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Iterator
 from contextlib import ExitStack, suppress
+from functools import partial
 
 from PIL import Image, ImageOps
 
@@ -9,7 +10,9 @@ from ...core.resource_limits import (
     ResourceLimitError,
     validate_image_budget,
 )
+from ...core.threads import run_in_thread
 from ...devices import get_ble_transport_profile
+from ...printing.errors import before_printing
 from ...printing.job_spool import ProtocolJobSpool
 from ...printing.runtime.phomemo_released import PhomemoReleasedStatus
 from ...protocol.encoding import pack_line
@@ -83,14 +86,12 @@ class PhomemoClient(BasePrinterClient):
                 ble_attempt,
             ]
 
-        max_retries = 3
-        for _ in range(max_retries):
+        async for _ in self.connection_tries():
             try:
                 await self.transport.connect_attempts(attempts)
             except Exception as exc:
                 self.last_error = exc
                 await self.transport.disconnect()
-                await asyncio.sleep(1.5)
             else:
                 if variant in _RELEASED_STATUS_VARIANTS:
                     try:
@@ -509,48 +510,53 @@ class PhomemoClient(BasePrinterClient):
                     )
                 page_delays.append(image.height * delay_per_line)
 
-        with ProtocolJobSpool() as spool:
-            for image in images:
-                working_image = image.copy()
-                try:
-                    if working_image.width > head_width and not split_mode:
-                        scaled_width, scaled_height = self._head_scaled_size(
-                            working_image.width,
-                            working_image.height,
-                            head_width,
-                        )
-                        resized_image = working_image.resize(
-                            (scaled_width, scaled_height),
-                            Image.Resampling.LANCZOS,
-                        )
-                        previous_image = working_image
-                        working_image = resized_image
-                        previous_image.close()
+        def encode(image: Image.Image) -> None:
+            nonlocal page_index
+            working_image = image.copy()
+            try:
+                if working_image.width > head_width and not split_mode:
+                    scaled_width, scaled_height = self._head_scaled_size(
+                        working_image.width,
+                        working_image.height,
+                        head_width,
+                    )
+                    resized_image = working_image.resize(
+                        (scaled_width, scaled_height),
+                        Image.Resampling.LANCZOS,
+                    )
+                    previous_image = working_image
+                    working_image = resized_image
+                    previous_image.close()
 
-                    if split_mode and working_image.width > head_width:
-                        for left in range(0, working_image.width, head_width):
-                            right = min(left + head_width, working_image.width)
-                            segment = working_image.crop(
-                                (left, 0, right, working_image.height)
-                            )
-                            try:
-                                append_released_page(
-                                    segment,
-                                    is_first_page=page_index == 0,
-                                    is_last_page=page_index == total_jobs - 1,
-                                )
-                                page_index += 1
-                            finally:
-                                segment.close()
-                    else:
-                        append_released_page(
-                            working_image,
-                            is_first_page=page_index == 0,
-                            is_last_page=page_index == total_jobs - 1,
+                if split_mode and working_image.width > head_width:
+                    for left in range(0, working_image.width, head_width):
+                        right = min(left + head_width, working_image.width)
+                        segment = working_image.crop(
+                            (left, 0, right, working_image.height)
                         )
-                        page_index += 1
-                finally:
-                    working_image.close()
+                        try:
+                            append_released_page(
+                                segment,
+                                is_first_page=page_index == 0,
+                                is_last_page=page_index == total_jobs - 1,
+                            )
+                            page_index += 1
+                        finally:
+                            segment.close()
+                else:
+                    append_released_page(
+                        working_image,
+                        is_first_page=page_index == 0,
+                        is_last_page=page_index == total_jobs - 1,
+                    )
+                    page_index += 1
+            finally:
+                working_image.close()
+
+        with ProtocolJobSpool() as spool:
+            with before_printing():
+                for image in images:
+                    await run_in_thread(partial(encode, image))
 
             status = self._released_status
             if status is not None and variant in _RELEASED_STATUS_VARIANTS:
