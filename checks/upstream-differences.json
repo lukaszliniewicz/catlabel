@@ -67,13 +67,6 @@
       }
     },
     {
-      "reason": "To fix: upstream halved the heat of these two in fea985b.",
-      "output": {
-        "mx02": "bc6ba151b776",
-        "mx03": "814adb9fd11c"
-      }
-    },
-    {
       "reason": "To fix: the darkness is one step below the middle.",
       "output": {
         "funny_lx_d": "c4e01ee91d0e"

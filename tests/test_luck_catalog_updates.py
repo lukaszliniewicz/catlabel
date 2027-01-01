@@ -19,6 +19,8 @@ from catlabel.vendors.generic.catalog_updates import (
     ALLOWED_PROFILE_KEYS,
     BASE_COMMIT,
     BASE_PROFILE_KEYS,
+    HEAT_UPDATE,
+    HEAT_UPDATE_COMMIT,
     LUCK_UPDATE_COMMIT,
     LUCK_UPDATE_FILENAME,
     apply_luck_updates,
@@ -265,7 +267,7 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
                 self.assertEqual(parsed.max_density, 5)
         for parsed in base_registry.models:
             if (
-                parsed.profile_key not in BASE_PROFILE_KEYS
+                parsed.profile_key not in BASE_PROFILE_KEYS | HEAT_UPDATE.keys()
                 and parsed.model_no != "luck_apa41"
             ):
                 self.assertEqual(registry.get(parsed.model_no), parsed)
@@ -284,6 +286,11 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
                     "commit": LUCK_UPDATE_COMMIT,
                     "base_commit": BASE_COMMIT,
                     "scope": "Luck A4",
+                },
+                {
+                    "commit": HEAT_UPDATE_COMMIT,
+                    "base_commit": BASE_COMMIT,
+                    "scope": "MX02 and MX03 heat",
                 },
                 {
                     "commit": "3bd80bac89f8894e143ee867c63683b6c7f2f02b",

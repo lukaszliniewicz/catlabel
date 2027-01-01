@@ -13,7 +13,12 @@ from ...protocol.family import ProtocolFamily
 from ...protocol.types import ImageEncoding, ImagePipelineConfig
 from ...raster import PixelFormat
 from .catalog_snapshot import load_snapshot
-from .catalog_updates import LUCK_UPDATE_FILENAME, apply_luck_updates
+from .catalog_updates import (
+    HEAT_UPDATE_COMMIT,
+    LUCK_UPDATE_FILENAME,
+    apply_heat_update,
+    apply_luck_updates,
+)
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 MODELS_PATH = DATA_DIR / "catalog_models.json"
@@ -554,12 +559,19 @@ class PrinterModelRegistry:
                     json.loads(updates_path.read_text(encoding="utf-8")),
                     "Luck A4 updates",
                 )
-                bundle = apply_luck_updates(bundle, updates)
+                bundle = apply_heat_update(apply_luck_updates(bundle, updates))
                 selected_updates.append(
                     {
                         "commit": str(updates["commit"]),
                         "base_commit": str(updates["base_commit"]),
                         "scope": "Luck A4",
+                    }
+                )
+                selected_updates.append(
+                    {
+                        "commit": HEAT_UPDATE_COMMIT,
+                        "base_commit": str(updates["base_commit"]),
+                        "scope": "MX02 and MX03 heat",
                     }
                 )
             catalogs = _mapping(bundle["catalogs"], "catalogs")

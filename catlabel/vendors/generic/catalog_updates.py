@@ -1,4 +1,4 @@
-"""Apply the explicitly selected Luck A4 update to the immutable base catalog."""
+"""Apply the explicitly selected upstream updates to the immutable base catalog."""
 
 from __future__ import annotations
 
@@ -10,6 +10,15 @@ from .catalog_snapshot import validate_snapshot
 BASE_COMMIT = "f676917257b5d1f869e0f13beff03785258e2a2e"
 LUCK_UPDATE_COMMIT = "76b3171bb956603277f7d97863d7e607d3de2e89"
 LUCK_UPDATE_FILENAME = "luck_a4_updates.json"
+HEAT_UPDATE_COMMIT = "fea985b20dbfe06067be122b4b28c5e39b8fb48a"
+# The base catalog prints these two at twice their normal heat.
+HEAT_UPDATE: dict[str, dict[str, dict[str, int]]] = {
+    profile_key: {
+        "image": {"low": 10000, "middle": 10000, "high": 15000},
+        "text": {"low": 15000, "middle": 15000, "high": 20000},
+    }
+    for profile_key in ("mx02", "mx03")
+}
 ALLOWED_MODEL_KEYS = frozenset({"luck_apa41", "luck_apa49"})
 BASE_PROFILE_KEYS = frozenset(
     {
@@ -244,3 +253,13 @@ def apply_luck_updates(bundle: object, updates: object) -> dict[str, Any]:
     catalogs["catalog_paper_presets.json"].update(copy.deepcopy(presets))
     # Deep-copy replacements too: returned mutable JSON must never alias the overlay.
     return validate_snapshot(copy.deepcopy(merged))
+
+
+def apply_heat_update(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Return the bundle with the corrected heat of the MX02 and MX03."""
+    merged = copy.deepcopy(bundle)
+    for profile in merged["catalogs"]["catalog_profiles.json"]:
+        heat = HEAT_UPDATE.get(profile["profile_key"])
+        if heat is not None:
+            profile["print_defaults"]["energy"] = copy.deepcopy(heat)
+    return merged
