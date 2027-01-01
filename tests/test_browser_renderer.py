@@ -158,7 +158,7 @@ class FakeBrowser:
         self.factory.record_loop()
         return self.connected
 
-    async def new_context(self) -> FakeContext:
+    async def new_context(self, **_options: object) -> FakeContext:
         self.factory.record_loop()
         context = FakeContext(self.factory)
         self.factory.contexts.append(context)
@@ -180,6 +180,9 @@ class FakeContext:
         self.close_started_at: float | None = None
         self.close_calls = 0
         self.page: FakePage | None = None
+
+    async def route(self, _pattern: str, _handler: object) -> None:
+        self.factory.record_loop()
 
     async def new_page(self) -> FakePage:
         self.factory.record_loop()
@@ -967,6 +970,31 @@ class SynchronousRendererCompatibilityTests(unittest.TestCase):
         finally:
             for image in images:
                 image.close()
+
+
+class OwnRequestTests(unittest.IsolatedAsyncioTestCase):
+    async def _treatment(self, page: str, requested: str) -> str:
+        route = types.SimpleNamespace(
+            request=types.SimpleNamespace(url=requested),
+            continue_=AsyncMock(),
+            abort=AsyncMock(),
+        )
+        await template._own_requests_only(page)(route)
+        return "blocked" if route.abort.await_count else "allowed"
+
+    async def test_only_the_page_and_its_own_server_are_reached(self) -> None:
+        plain = "http://127.0.0.1:80/index.html?mode=headless"
+        custom = "http://127.0.0.1:8123/index.html"
+        for page, requested, outcome in (
+            (plain, "http://127.0.0.1/index.html?mode=headless", "allowed"),
+            (custom, "http://127.0.0.1:8123/assets/index.js", "allowed"),
+            (custom, "data:image/png;base64,AA==", "allowed"),
+            (custom, "http://127.0.0.1/index.html", "blocked"),
+            (custom, "http://example.com:8123/logo.png", "blocked"),
+            (plain, "https://127.0.0.1/index.html", "blocked"),
+        ):
+            with self.subTest(page=page, requested=requested):
+                self.assertEqual(await self._treatment(page, requested), outcome)
 
 
 if __name__ == "__main__":

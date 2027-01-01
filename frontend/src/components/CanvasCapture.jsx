@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { serializeCanvasDocument } from '../domain/document';
+import { newId } from '../utils/newId';
 import HeadlessPage from './HeadlessPage';
 
 export default function CanvasCapture() {
@@ -9,7 +10,7 @@ export default function CanvasCapture() {
   useEffect(() => {
     const capture = () => new Promise((resolve, reject) => {
       if (pending.current) { reject(new Error('A clean canvas capture is already in progress.')); return; }
-      const state = useStore.getState(), id = crypto.randomUUID();
+      const state = useStore.getState(), id = newId();
       const timer = setTimeout(() => {
         if (pending.current?.id !== id) return;
         pending.current = null; setRequest(null);

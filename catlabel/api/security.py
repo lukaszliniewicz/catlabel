@@ -169,7 +169,9 @@ class LocalSecurityMiddleware:
                             b"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
                         )
                     )
-                    response_headers.append((b"referrer-policy", b"no-referrer"))
+                    # no-referrer would make the browser submit the sign-in form
+                    # with "Origin: null", which is refused above.
+                    response_headers.append((b"referrer-policy", b"same-origin"))
                 message = {**message, "headers": response_headers}
             await send(message)
 

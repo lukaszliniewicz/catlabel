@@ -31,6 +31,11 @@ class ServerTestCase(unittest.TestCase):
     url: ClassVar[str]
 
     @classmethod
+    def server_environment(cls, port: int) -> dict[str, str]:
+        """Add settings for the server under test."""
+        return {}
+
+    @classmethod
     def setUpClass(cls) -> None:
         if "CATLABEL_FRONTEND_DIR" not in os.environ:
             raise RuntimeError(
@@ -59,7 +64,8 @@ class ServerTestCase(unittest.TestCase):
                 "CATLABEL_HOST": "127.0.0.1",
                 "CATLABEL_DATA_DIR": str(scratch / "data"),
                 "CATLABEL_PORT": str(port),
-            },
+            }
+            | cls.server_environment(port),
             stdout=log,
             stderr=subprocess.STDOUT,
         )
@@ -69,6 +75,8 @@ class ServerTestCase(unittest.TestCase):
             try:
                 with urllib.request.urlopen(cls.url, timeout=5):
                     return
+            except urllib.error.HTTPError:
+                return  # It answers; a configured token makes it ask to sign in.
             except (urllib.error.URLError, ConnectionError, TimeoutError):
                 if server.poll() is not None or time.monotonic() > deadline:
                     log.seek(0)
@@ -90,13 +98,14 @@ class EditorTestCase(ServerTestCase):
 
     _playwright: ClassVar[Playwright]
     _browser: ClassVar[Browser]
+    browser_arguments: ClassVar[list[str]] = []
 
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls._playwright = sync_playwright().start()
         cls.addClassCleanup(cls._playwright.stop)
-        cls._browser = cls._playwright.chromium.launch()
+        cls._browser = cls._playwright.chromium.launch(args=cls.browser_arguments)
         cls.addClassCleanup(cls._browser.close)
 
     def setUp(self) -> None:

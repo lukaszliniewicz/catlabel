@@ -148,6 +148,8 @@ class LocalSecurityTests(unittest.TestCase):
         self.assertEqual(login.status_code, 401)
         self.assertIn('for="token"', login.text)
         self.assertNotIn(TOKEN, login.text)
+        # Under no-referrer, browsers submit this form with "Origin: null".
+        self.assertEqual(login.headers["referrer-policy"], "same-origin")
         self.assertEqual(
             client.post("/auth/login", data={"token": TOKEN}).status_code, 403
         )
