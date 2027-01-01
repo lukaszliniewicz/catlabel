@@ -189,7 +189,7 @@ name is not assigned a protocol just because it resembles another model.
 
 | Backend | Examples and scope |
 | --- | --- |
-| Niimbot | D11, D110, D101; B1, B21, B3S, B24, B18. D11S has an experimental 203 DPI profile. |
+| Niimbot | D11, D110, D101, B1, B21, B21S, B3S, B24 and B18. D11S, D11_H, D11 Pro, D110_M, B1 Pro, B21 Pro, N1 and M2_H are experimental. |
 | Phomemo | M02/M02S/M02X/M02 Pro/T02, plus local M03, M04S, M200, D30, Q30, P12, A30 and PM-241 recipes. |
 | Generic | PD01 and catalogued Tiny, Luck, V5G/V5X/V5C, Eleph/ToPrint, Instaprint, Funny LX, Orgstra and selected PrintMaster families. |
 

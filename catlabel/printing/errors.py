@@ -22,6 +22,10 @@ _MESSAGES = {
         "The printer's battery is too low.",
         "Charge the printer.",
     ),
+    PrinterStatusCode.RIBBON: (
+        "The printer's ribbon is missing, used up or of the wrong type.",
+        "Fit a suitable ribbon.",
+    ),
     PrinterStatusCode.BUSY: (
         "The printer is still busy.",
         "Wait until it has finished.",

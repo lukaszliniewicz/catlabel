@@ -80,8 +80,16 @@ def protocol_version(payload: bytes) -> int:
     return 0
 
 
-def encode_d_rows(raster: RasterBuffer) -> tuple[bytes, ...]:
-    """Encode BW1 raster rows as coalesced NIIMBOT empty, sparse, or dense frames."""
+def encode_d_rows(
+    raster: RasterBuffer,
+    *,
+    count_width: int | None = None,
+) -> tuple[bytes, ...]:
+    """Encode BW1 raster rows as coalesced NIIMBOT empty, sparse, or dense frames.
+
+    Each frame counts its black pixels by thirds of the count_width, which is the
+    print head, or in one sum if that is 0.
+    """
     if raster.pixel_format is not PixelFormat.BW1:
         raise ValueError("NIIMBOT requires BW1 raster data")
 
@@ -104,6 +112,7 @@ def encode_d_rows(raster: RasterBuffer) -> tuple[bytes, ...]:
     validate_image_budget(width, height)
     raster.validate()
 
+    count_width = width if count_width is None else count_width
     encoded_frames: list[bytes] = []
     run_start = 0
     run_repeat = 0
@@ -127,7 +136,7 @@ def encode_d_rows(raster: RasterBuffer) -> tuple[bytes, ...]:
                     run_repeat,
                     run_black_count,
                     run_data,
-                    width,
+                    count_width,
                 )
             )
         run_start = row_number
@@ -142,7 +151,7 @@ def encode_d_rows(raster: RasterBuffer) -> tuple[bytes, ...]:
                 run_repeat,
                 run_black_count,
                 run_data,
-                width,
+                count_width,
             )
         )
     return tuple(encoded_frames)
@@ -161,7 +170,7 @@ def _encode_row_run(
     repeat: int,
     black_count: int,
     row_data: bytes | None,
-    width: int,
+    count_width: int,
 ) -> tuple[bytes, ...]:
     frames: list[bytes] = []
     offset = 0
@@ -172,7 +181,7 @@ def _encode_row_run(
             payload = _u16be(current_row) + bytes((chunk_repeat,))
             command = _EMPTY_ROW_COMMAND
         else:
-            counts = _count_pixels(row_data, width)
+            counts = _count_pixels(row_data, count_width)
             header = _u16be(current_row) + bytes(counts) + bytes((chunk_repeat,))
             if black_count <= _INDEXED_ROW_THRESHOLD:
                 payload = header + _index_pixels(row_data)
