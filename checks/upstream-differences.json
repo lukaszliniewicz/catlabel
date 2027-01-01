@@ -127,12 +127,6 @@
       }
     },
     {
-      "reason": "To fix: an 88-dot printer that CatLabel drives as a 384-dot one.",
-      "detection": {
-        "P11": "toprint_hprt_esc_zl1 instead of pocket_printer or toprint_hprt_esc_p11"
-      }
-    },
-    {
       "reason": "To fix: older rules for ambiguous names refuse these, and upstream has settled them since.",
       "detection": {
         "A43": "unknown instead of a43",
@@ -154,6 +148,7 @@
         "GV-MA211": "mx10 instead of mx10 or cmt_0510",
         "Mini Printer": "mini_printer instead of miniprinter_v5g or mini_printer",
         "P10": "p10 instead of p10 or toprint_tspl_p1",
+        "P11": "toprint_hprt_esc_p11 instead of pocket_printer or toprint_hprt_esc_p11",
         "P1_1A": "eleph_tspl_p1 instead of pocket_printer or toprint_tspl_p1 or eleph_tspl_p1",
         "P20 max": "seznikneo instead of seznikneo or toprint_hprt_esc_zl1",
         "P5AI": "p5ai instead of p5ai or toprint_hprt_esc_zl1",

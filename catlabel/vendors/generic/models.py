@@ -16,8 +16,10 @@ from .catalog_snapshot import load_snapshot
 from .catalog_updates import (
     HEAT_UPDATE_COMMIT,
     LUCK_UPDATE_FILENAME,
+    P11_UPDATE_COMMIT,
     apply_heat_update,
     apply_luck_updates,
+    apply_p11_update,
 )
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -573,7 +575,8 @@ class PrinterModelRegistry:
                     json.loads(updates_path.read_text(encoding="utf-8")),
                     "Luck A4 updates",
                 )
-                bundle = apply_heat_update(apply_luck_updates(bundle, updates))
+                bundle = apply_luck_updates(bundle, updates)
+                bundle = apply_p11_update(apply_heat_update(bundle))
                 selected_updates.append(
                     {
                         "commit": str(updates["commit"]),
@@ -586,6 +589,13 @@ class PrinterModelRegistry:
                         "commit": HEAT_UPDATE_COMMIT,
                         "base_commit": str(updates["base_commit"]),
                         "scope": "MX02 and MX03 heat",
+                    }
+                )
+                selected_updates.append(
+                    {
+                        "commit": P11_UPDATE_COMMIT,
+                        "base_commit": str(updates["base_commit"]),
+                        "scope": "ToPrint P11",
                     }
                 )
             catalogs = _mapping(bundle["catalogs"], "catalogs")

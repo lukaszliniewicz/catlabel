@@ -23,6 +23,7 @@ from catlabel.vendors.generic.catalog_updates import (
     HEAT_UPDATE_COMMIT,
     LUCK_UPDATE_COMMIT,
     LUCK_UPDATE_FILENAME,
+    P11_UPDATE_COMMIT,
     apply_luck_updates,
 )
 from catlabel.vendors.generic.models import PrinterModelRegistry
@@ -268,7 +269,7 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
         for parsed in base_registry.models:
             if (
                 parsed.profile_key not in BASE_PROFILE_KEYS | HEAT_UPDATE.keys()
-                and parsed.model_no != "luck_apa41"
+                and parsed.model_no not in {"luck_apa41", "toprint_hprt_esc_zl1"}
             ):
                 self.assertEqual(registry.get(parsed.model_no), parsed)
         self.assertEqual(
@@ -291,6 +292,11 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
                     "commit": HEAT_UPDATE_COMMIT,
                     "base_commit": BASE_COMMIT,
                     "scope": "MX02 and MX03 heat",
+                },
+                {
+                    "commit": P11_UPDATE_COMMIT,
+                    "base_commit": BASE_COMMIT,
+                    "scope": "ToPrint P11",
                 },
                 {
                     "commit": "3bd80bac89f8894e143ee867c63683b6c7f2f02b",

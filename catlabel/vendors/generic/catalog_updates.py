@@ -19,6 +19,11 @@ HEAT_UPDATE: dict[str, dict[str, dict[str, int]]] = {
     }
     for profile_key in ("mx02", "mx03")
 }
+P11_UPDATE_COMMIT = "8ad78ebb6394235bd39ffef23dabe83885158f6d"
+P11_PAPERS = {
+    "toprint_p11_tag": ("Label", "tag"),
+    "toprint_p11_black_mark": ("Black mark", "black_tag"),
+}
 ALLOWED_MODEL_KEYS = frozenset({"luck_apa41", "luck_apa49"})
 BASE_PROFILE_KEYS = frozenset(
     {
@@ -262,4 +267,39 @@ def apply_heat_update(bundle: dict[str, Any]) -> dict[str, Any]:
         heat = HEAT_UPDATE.get(profile["profile_key"])
         if heat is not None:
             profile["print_defaults"]["energy"] = copy.deepcopy(heat)
+    return merged
+
+
+def apply_p11_update(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Return the bundle with the 12 mm ToPrint P11 split from the 48 mm models."""
+    merged = copy.deepcopy(bundle)
+    catalogs = merged["catalogs"]
+    models = catalogs["catalog_models.json"]
+    profiles = catalogs["catalog_profiles.json"]
+    wide = next(m for m in models if m["model_key"] == "toprint_hprt_esc_zl1")
+    wide["detections"][0]["prefixes"].remove("P11")
+    recipe = next(p for p in profiles if p["profile_key"] == wide["profile_key"])
+    key = "toprint_hprt_esc_p11"
+    models.append(
+        {
+            **copy.deepcopy(wide),
+            "model_key": key,
+            "profile_key": key,
+            "detections": [{"prefixes": ["P11"]}],
+        }
+    )
+    profiles.append(
+        {
+            **copy.deepcopy(recipe),
+            "profile_key": key,
+            "paper_presets": list(P11_PAPERS),
+        }
+    )
+    for paper, (label, paper_mode) in P11_PAPERS.items():
+        catalogs["catalog_paper_presets.json"][paper] = {
+            "label": label,
+            "paper_mode": paper_mode,
+            "paper_width_px": 88,
+            "render_width_px": 88,
+        }
     return merged
