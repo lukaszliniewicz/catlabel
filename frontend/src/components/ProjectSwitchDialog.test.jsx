@@ -33,11 +33,11 @@ test('Keep editing and Escape preserve edits, restore focus and uncover backgrou
   useStore.getState().setItems([{ id: 'kept', type: 'text' }]);
   await useStore.getState().loadProject({ id: 2, name: 'Other' });
   await act(() => root.render(<GuardHost />));
-  expect(container.querySelector('[role=dialog]').textContent).toContain('Other');
+  expect(document.querySelector('[role=dialog]').textContent).toContain('Other');
   expect(trigger.hasAttribute('inert')).toBe(true);
-  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Keep editing').click());
+  await act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Keep editing').click());
   expect(useStore.getState().items[0].id).toBe('kept');
-  expect(container.querySelector('[role=dialog]')).toBeNull();
+  expect(document.querySelector('[role=dialog]')).toBeNull();
   expect(trigger.hasAttribute('inert')).toBe(false);
   expect(document.activeElement).toBe(trigger);
   await act(() => useStore.getState().loadProject({ id: 2 }));
@@ -50,7 +50,7 @@ test('explicit discard opens the requested document and resets history', async (
   useStore.getState().setItems([{ id: 'old', type: 'text' }]);
   await useStore.getState().loadProject({ id: 2, revision: 3, name: 'Other', canvas_state: { items: [{ id: 'new', type: 'text' }] } });
   await act(() => root.render(<GuardHost />));
-  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Discard edits and open').click());
+  await act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Discard edits and open').click());
   expect(useStore.getState()).toMatchObject({ currentProjectId: 2, currentProjectRevision: 3, isDocumentDirty: false, history: [] });
   expect(useStore.getState().items[0].id).toBe('new');
 });

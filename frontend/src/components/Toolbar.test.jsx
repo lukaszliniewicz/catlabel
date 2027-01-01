@@ -45,7 +45,7 @@ test('PDF pages commit atomically on the captured page after all images decode',
   const json = vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png, png] });
   await mount(); const revision = useStore.getState().documentRevision;
   await choose('pdf');
-  expect(container.querySelector('[aria-label="Upload Image"]').disabled).toBe(true);
+  expect(container.querySelector('[aria-label="Upload image"]').disabled).toBe(true);
   expect(useStore.getState().items).toEqual([]);
   await load(0); expect(useStore.getState().items).toEqual([]);
   await load(1);

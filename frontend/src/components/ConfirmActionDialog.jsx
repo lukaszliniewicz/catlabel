@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
+import { primaryButton, secondaryButton } from './styles';
 
 export default function ConfirmActionDialog({ title, message, actionLabel, cancelLabel = 'Cancel', busy = false, error = '', onClose, onConfirm, returnFocusRef }) {
   const id = useId();
@@ -12,8 +13,8 @@ export default function ConfirmActionDialog({ title, message, actionLabel, cance
       <p id={`${id}-description`} className="mt-3 text-sm">{message}</p>
       {error && <p role="alert" className="mt-3 text-sm text-red-800 dark:text-red-300">{error}</p>}
       <div className="mt-6 flex flex-wrap justify-end gap-3">
-        <button type="button" data-dialog-initial-focus disabled={busy} onClick={onClose} className="min-h-11 border border-neutral-500 px-4 py-2 text-sm disabled:opacity-50">{cancelLabel}</button>
-        <button type="button" disabled={busy} onClick={onConfirm} className="min-h-11 bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Working…' : actionLabel}</button>
+        <button type="button" data-dialog-initial-focus disabled={busy} onClick={onClose} className={secondaryButton}>{cancelLabel}</button>
+        <button type="button" disabled={busy} onClick={onConfirm} className={primaryButton}>{busy ? 'Working…' : actionLabel}</button>
       </div>
     </section>
   </div>, document.body);

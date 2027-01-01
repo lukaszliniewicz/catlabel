@@ -21,7 +21,7 @@ test('icon results stay bounded and searching resets pagination without aliases'
     const search = dialog.querySelector('input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'cat');
     await act(() => search.dispatchEvent(new Event('input', { bubbles: true })));
-    expect(dialog.querySelector('[role=status]').textContent).toContain('Page 1 of');
+    expect(dialog.querySelector('[role=status]').textContent).toContain('page 1 of');
     expect(results().length).toBeLessThanOrEqual(80);
     expect(results().some(button => button.title === 'Cat')).toBe(true);
     expect(results().every(button => button.title.toLowerCase().includes('cat'))).toBe(true);

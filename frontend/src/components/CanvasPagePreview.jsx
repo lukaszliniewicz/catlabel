@@ -39,30 +39,30 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
             </label>
           )}
           {showControls ? <button type="button" aria-label={`Edit label ${pageNumber}`} aria-current={isActive ? 'page' : undefined}
-            onClick={() => setCurrentPage(pageIndex)} className="min-h-11 text-neutral-600 dark:text-neutral-300 text-[10px] uppercase tracking-widest font-bold">
-            Label {pageNumber} {isActive && '(Active)'}
-          </button> : <span className="text-neutral-600 dark:text-neutral-300 text-[10px] uppercase tracking-widest font-bold">Label {pageNumber}</span>}
+            onClick={() => setCurrentPage(pageIndex)} className={`min-h-11 text-sm ${isActive ? 'font-semibold text-neutral-900 dark:text-white' : 'text-neutral-600 dark:text-neutral-300'}`}>
+            Label {pageNumber}
+          </button> : <span className="text-sm text-neutral-600 dark:text-neutral-300">Label {pageNumber}</span>}
         </div>
         {showControls && (
           <div className="flex gap-3">
             <button type="button"
               disabled={printBusy}
               onClick={() => printPages([pageIndex])}
-              className="min-h-11 px-1 text-[10px] text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-400 uppercase font-bold tracking-widest transition-colors disabled:opacity-50"
+              className="min-h-11 px-1 text-sm text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-400 font-medium transition-colors disabled:opacity-50"
               aria-label={`Print label ${pageNumber}`} title="Print only this label"
             >
               {printBusy ? 'Printing…' : 'Print'}
             </button>
             <button type="button"
               aria-label={`Duplicate label ${pageNumber}`} onClick={() => useStore.getState().duplicatePage(pageIndex)}
-              className="min-h-11 px-1 text-[10px] text-blue-700 dark:text-blue-300 hover:text-blue-600 uppercase font-bold tracking-widest transition-colors"
+              className="min-h-11 px-1 text-sm text-blue-700 dark:text-blue-300 hover:text-blue-600 font-medium transition-colors"
             >
               Duplicate
             </button>
             {pageCount > 1 && (
               <button type="button"
                 aria-label={`Delete label ${pageNumber}`} onClick={() => deletePage(pageIndex)}
-                className="min-h-11 px-1 text-[10px] text-red-700 dark:text-red-300 hover:text-red-600 uppercase font-bold tracking-widest transition-colors"
+                className="min-h-11 px-1 text-sm text-red-700 dark:text-red-300 hover:text-red-600 font-medium transition-colors"
               >
                 Delete
               </button>

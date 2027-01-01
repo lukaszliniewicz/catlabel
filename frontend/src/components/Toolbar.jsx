@@ -33,7 +33,7 @@ const ToolButton = ({ icon: Icon, label, onClick, accept, onFileChange, active =
   >
     <Icon size={18} strokeWidth={2} />
     {children}
-    <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[10px] uppercase font-bold tracking-widest px-2.5 py-1.5 rounded-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-60 shadow-md">
+    <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-xs font-medium px-2.5 py-1.5 rounded-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-60 shadow-md">
       {label}
     </div>
   </Component>
@@ -190,16 +190,16 @@ export default function Toolbar() {
         <ToolButton icon={Undo2} label="Undo (Ctrl+Z)" onClick={undo} active={false} component="button" disabled={!canUndo} />
         <ToolButton icon={Redo2} label="Redo (Ctrl+Y)" onClick={redo} active={false} component="button" disabled={!canRedo} />
         <div className="hidden sm:block w-px h-6 bg-neutral-200 dark:bg-neutral-800 mx-1" />
-        <ToolButton icon={Type} label="Add Text" onClick={handleAddText} />
-        <ToolButton icon={Calendar} label="Add Date" onClick={() => setShowDateModal(true)} />
+        <ToolButton icon={Type} label="Add text" onClick={handleAddText} />
+        <ToolButton icon={Calendar} label="Add date" onClick={() => setShowDateModal(true)} />
       </div>
 
       <div className="hidden sm:block w-px h-6 bg-neutral-200 dark:bg-neutral-800" />
 
       {/* Group: Visuals */}
       <div className="flex items-center gap-1">
-        <ToolButton icon={Smile} label="Icon Only" onClick={() => setShowIconPicker(true)} />
-        <ToolButton icon={ImageIcon} label="Upload Image" accept="image/*" disabled={mediaImport.busy} onFileChange={mediaImport.importImage} />
+        <ToolButton icon={Smile} label="Icon only" onClick={() => setShowIconPicker(true)} />
+        <ToolButton icon={ImageIcon} label="Upload image" accept="image/*" disabled={mediaImport.busy} onFileChange={mediaImport.importImage} />
 
         <div className="relative flex items-center" ref={shapeDropdownRef}>
           <ToolButton
@@ -228,11 +228,11 @@ export default function Toolbar() {
 
       {/* Group: View & Arrange */}
       <div className="flex items-center gap-1">
-        <ToolButton icon={ZoomIn} label="Zoom In" onClick={() => setZoomScale(zoomScale + 0.25)} />
-        <ToolButton icon={ZoomOut} label="Zoom Out" onClick={() => setZoomScale(zoomScale - 0.25)} />
+        <ToolButton icon={ZoomIn} label="Zoom in" onClick={() => setZoomScale(zoomScale + 0.25)} />
+        <ToolButton icon={ZoomOut} label="Zoom out" onClick={() => setZoomScale(zoomScale - 0.25)} />
         <div className="w-px h-4 bg-neutral-200 dark:bg-neutral-800 mx-1" />
-        <ToolButton icon={MoveUp} label="Bring Forward" onClick={() => moveItemZ('up')} />
-        <ToolButton icon={MoveDown} label="Send Backward" onClick={() => moveItemZ('down')} />
+        <ToolButton icon={MoveUp} label="Bring forward" onClick={() => moveItemZ('up')} />
+        <ToolButton icon={MoveDown} label="Send backward" onClick={() => moveItemZ('down')} />
         {selectedItem?.type === 'group' ? (
           <ToolButton icon={Ungroup} label="Ungroup" onClick={ungroupSelected} />
         ) : (
@@ -247,7 +247,7 @@ export default function Toolbar() {
         <ToolButton icon={Barcode} label="Barcode" onClick={handleAddBarcode} />
         <ToolButton
           icon={QrCode}
-          label="QR Code"
+          label="QR code"
           onClick={() => addItem({
             id: Date.now().toString(),
             type: 'qrcode',
@@ -278,7 +278,7 @@ export default function Toolbar() {
 
           {showGenDropdown && (
             <div className="absolute top-full right-0 sm:left-0 mt-2 w-56 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md shadow-xl py-2 z-50 max-h-96 overflow-y-auto">
-              <div className="px-4 pb-2 mt-1 mb-2 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase tracking-widest font-bold text-neutral-400">
+              <div className="px-4 pb-2 mt-1 mb-2 border-b border-neutral-100 dark:border-neutral-800 text-xs font-medium text-neutral-600 dark:text-neutral-300">
                 Layouts
               </div>
               {templates.filter((tpl) => tpl.category === 'Layout').map((tpl) => (
@@ -292,7 +292,7 @@ export default function Toolbar() {
                 </button>
               ))}
 
-              <div className="px-4 pt-3 pb-2 mt-2 mb-2 border-y border-neutral-100 dark:border-neutral-800 text-[10px] uppercase tracking-widest font-bold text-neutral-400">
+              <div className="px-4 pt-3 pb-2 mt-2 mb-2 border-y border-neutral-100 dark:border-neutral-800 text-xs font-medium text-neutral-600 dark:text-neutral-300">
                 Dedicated
               </div>
               {templates.filter((tpl) => tpl.category === 'Dedicated').map((tpl) => (
@@ -314,7 +314,7 @@ export default function Toolbar() {
 
       {/* Group: Actions */}
       <div className="flex items-center gap-1">
-        <ToolButton icon={Trash2} label="Clear Canvas" onClick={clearCanvas} />
+        <ToolButton icon={Trash2} label="Clear canvas" onClick={clearCanvas} />
         <ToolButton icon={PanelRight} label="Toggle properties panel" onClick={toggleProperties} />
       </div>
 

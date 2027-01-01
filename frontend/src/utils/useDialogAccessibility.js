@@ -51,6 +51,7 @@ export const useDialogAccessibility = (onClose, { closeOnEscape = true, returnFo
     if (!dialog) return;
     const uncoverBackground = coverBackground(dialog);
     const focusTarget = dialog?.querySelector('[autofocus], [data-dialog-initial-focus]')
+      || dialog?.querySelector('[data-dialog-body]')?.querySelector(FOCUSABLE)
       || dialog?.querySelector(FOCUSABLE)
       || dialog;
     const initialFocusFrame = requestAnimationFrame(() => {

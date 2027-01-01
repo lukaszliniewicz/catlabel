@@ -31,7 +31,7 @@ export const createUiSlice = (set) => ({
   isPropertiesOpen: !initiallyNarrow,
   toggleProperties: () => set((state) => ({ isPropertiesOpen: !state.isPropertiesOpen,
     ...(state.isNarrowLayout && !state.isPropertiesOpen ? { isSidebarCollapsed: true } : {}) })),
-  aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel AI Assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
+  aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
   aiInput: '',
   aiConvId: null,
   aiSessionVersion: 0,
@@ -65,7 +65,7 @@ export const createUiSlice = (set) => ({
   setAiExternalResults: (val) => set({ aiExternalResults: val }),
   resetAiChat: () => set(state => ({
     aiSessionVersion: state.aiSessionVersion + 1,
-    aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel AI Assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
+    aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
     aiInput: '',
     aiConvId: null,
     aiSessionUsage: { tokens: 0, promptTokens: 0, completionTokens: 0, cost: 0 },

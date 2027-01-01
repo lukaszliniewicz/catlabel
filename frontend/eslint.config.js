@@ -45,7 +45,10 @@ export default [
       'no-restricted-syntax': ['error', {
         selector: "CallExpression[callee.object.name='useStore'][callee.property.name='setState'] Property[key.name=/^(items|pageLayouts|batchRecords|canvas|currentDpi|isRotated|splitMode)/]",
         message: 'Undo does not record useStore.setState. Change the design through a store action.'
-      }]
+      }, ...['Literal[value', 'TemplateElement[value.raw'].map(node => ({
+        selector: `${node}=/(^|\\s)(uppercase|tracking-wide\\w*)(\\s|$)/]`,
+        message: 'Write labels and headings in sentence case, without tracked capitals.'
+      }))]
     }
   },
   {

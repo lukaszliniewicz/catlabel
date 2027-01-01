@@ -36,12 +36,12 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
           {selectedData ? (
             <>
               <div className={`w-2 h-2 rounded-full shrink-0 ${selectedData.transport === 'offline' ? 'bg-neutral-300 dark:bg-neutral-600' : 'bg-blue-500'}`} />
-              <span className="truncate font-bold uppercase tracking-wider">
+              <span className="truncate font-medium">
                 {selectedData.name || selectedData.display_address} ({selectedData.width_mm}mm)
               </span>
             </>
           ) : (
-            <span className="text-neutral-500 uppercase tracking-wider font-bold">Select a printer...</span>
+            <span className="text-neutral-500 font-medium">Select a printer...</span>
           )}
         </div>
         <ChevronDown size={14} className={`text-neutral-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
@@ -53,8 +53,8 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
 
             {printers.length > 0 && (
               <div className="py-1">
-                <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-widest text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-950/50">
-                  Discovered Bluetooth Devices
+                <div className="px-3 py-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-950/50">
+                  Discovered Bluetooth devices
                 </div>
                 {printers.map((p) => (
                   <button
@@ -64,7 +64,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="w-2 h-2 rounded-full shrink-0 bg-blue-500" />
-                      <span className="truncate font-bold uppercase tracking-wider">{p.name || p.display_address} ({p.width_mm}mm)</span>
+                      <span className="truncate font-medium">{p.name || p.display_address} ({p.width_mm}mm)</span>
                     </div>
                   </button>
                 ))}
@@ -73,8 +73,8 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
 
             {manualPrinters.length > 0 && (
               <div className={`py-1 ${printers.length > 0 ? 'border-t border-neutral-100 dark:border-neutral-800' : ''}`}>
-                <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-widest text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-950/50">
-                  Offline Profiles
+                <div className="px-3 py-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-950/50">
+                  Offline profiles
                 </div>
                 {manualPrinters.map((p, index) => (
                   <div
@@ -86,7 +86,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
                       className="flex-1 flex items-center gap-2 truncate py-1"
                     >
                       <div className="w-2 h-2 rounded-full shrink-0 bg-neutral-300 dark:bg-neutral-600" />
-                      <span className="truncate font-bold uppercase tracking-wider">{p.name} ({p.width_mm}mm)</span>
+                      <span className="truncate font-medium">{p.name} ({p.width_mm}mm)</span>
                     </button>
                     <button
                       onClick={(e) => {
@@ -95,7 +95,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
                         if (selectedPrinter === p.address) onSelect('', null);
                       }}
                       className="p-1.5 text-neutral-400 hover:text-red-500 transition-colors rounded-sm shrink-0 ml-2"
-                      aria-label={`Delete offline profile ${p.name}`} title="Delete Profile"
+                      aria-label={`Delete offline profile ${p.name}`} title="Delete profile"
                     >
                       <Trash2 size={14} />
                     </button>

@@ -288,9 +288,9 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
                       <Folder size={12} /> New Subfolder
                     </button>
                     <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'project' }); }}>
-                      <Save size={12} /> Save Current Here
+                      <Save size={12} /> Save current here
                     </button>
-                    <FileUploadButton label="Import package here" accept=".json" className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onChange={event => { setMenuOpen(false); setIsOpen(true); onImport(event, node.id); }}><Upload size={12} /> Import Package Here</FileUploadButton>
+                    <FileUploadButton label="Import package here" accept=".json" className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onChange={event => { setMenuOpen(false); setIsOpen(true); onImport(event, node.id); }}><Upload size={12} /> Import here</FileUploadButton>
                     <div className="h-px bg-neutral-100 dark:bg-neutral-800 my-1"></div>
                   </>
                 )}
@@ -452,17 +452,17 @@ export default function ProjectTree() {
       <div className="flex gap-1 mb-1">
         <button
           onClick={() => setCreatingRoot({ type: 'category' })}
-          className="flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-[10px] uppercase font-bold tracking-wider"
+          className="flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-xs font-medium"
         >
           <Plus size={12} /> Folder
         </button>
         <button
           onClick={() => setCreatingRoot({ type: 'project' })}
-          className="flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-[10px] uppercase font-bold tracking-wider"
+          className="flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-xs font-medium"
         >
           <Save size={12} /> Save as
         </button>
-        <FileUploadButton label="Import project package" accept=".json" disabled={isImporting} className="min-h-8 flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-[10px] uppercase font-bold tracking-wider" onChange={event => handleImport(event, null)}><Upload size={12} /> Import</FileUploadButton>
+        <FileUploadButton label="Import project package" accept=".json" disabled={isImporting} className="min-h-8 flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-xs font-medium" onChange={event => handleImport(event, null)}><Upload size={12} /> Import</FileUploadButton>
       </div>
 
       {isImporting && <p role="status" className="text-xs">Importing project package…</p>}

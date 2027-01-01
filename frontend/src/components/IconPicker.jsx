@@ -1,13 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { icons, X, Search } from 'lucide-react';
-import { useDialogAccessibility } from '../utils/useDialogAccessibility';
+import { icons } from 'lucide-react';
+import Dialog, { Field } from './Dialog';
+import { inputClass, secondaryButton } from './styles';
 
 const ICON_NAMES = Object.keys(icons).sort();
 const PAGE_SIZE = 80;
 
 export default function IconPicker({ onClose, onSelect }) {
-  const dialogRef = useDialogAccessibility(onClose);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIcon, setSelectedIcon] = useState(null);
   const [page, setPage] = useState(0);
@@ -91,63 +90,34 @@ export default function IconPicker({ onClose, onSelect }) {
     return () => { cancelled = true; cancelAnimationFrame(frame); };
   }, [selectedIcon, onSelect]);
 
-  return createPortal(
-    <div className="fixed inset-0 bg-black/50 z-120 flex items-center justify-center p-4 backdrop-blur-xs">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Select icon" tabIndex={-1} className="bg-white dark:bg-neutral-900 w-full max-w-2xl rounded-xl shadow-2xl flex flex-col max-h-[80vh] overflow-hidden border border-neutral-200 dark:border-neutral-800">
-        
-        <div className="flex items-center justify-between p-4 border-b border-neutral-100 dark:border-neutral-800">
-          <h3 className="font-serif text-lg dark:text-white">Select Icon</h3>
-          <button onClick={onClose} aria-label="Close icon picker" className="p-2 text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors">
-            <X size={20} />
+  return <Dialog title="Choose an icon" width="max-w-2xl" onClose={onClose} footer={<>
+    <p role="status" className="flex-1 self-center text-sm">{iconNames.length} icons, page {page + 1} of {pageCount}</p>
+    <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className={secondaryButton}>Previous</button>
+    <button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)} className={secondaryButton}>Next</button>
+  </>}>
+    <Field label="Search by name">
+      <input type="search" value={searchTerm} onChange={event => { setSearchTerm(event.target.value); setPage(0); }} className={inputClass} />
+    </Field>
+    <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-4">
+      {visibleNames.map((name) => {
+        const IconComponent = icons[name];
+        return (
+          <button
+            key={name}
+            onClick={() => setSelectedIcon(name)}
+            className="flex flex-col items-center gap-2 p-3 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors group"
+            title={name}
+            aria-label={name}
+          >
+            <IconComponent className="text-neutral-700 dark:text-neutral-300 group-hover:scale-110 transition-transform" size={24} strokeWidth={2} />
           </button>
-        </div>
-
-        <div className="p-4 border-b border-neutral-100 dark:border-neutral-800">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Search icons..." 
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setPage(0); }}
-              className="w-full pl-10 pr-4 py-2 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm focus:outline-hidden focus:border-blue-500 dark:text-white transition-colors"
-            />
-          </div>
-        </div>
-
-        <div className="p-4 overflow-y-auto grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-4">
-          {visibleNames.map((name) => {
-            const IconComponent = icons[name];
-            return (
-              <button
-                key={name}
-                onClick={() => setSelectedIcon(name)}
-                className="flex flex-col items-center gap-2 p-3 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors group"
-                title={name}
-                aria-label={name}
-              >
-                <IconComponent className="text-neutral-700 dark:text-neutral-300 group-hover:scale-110 transition-transform" size={24} strokeWidth={2} />
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-between gap-3 p-4 border-t border-neutral-100 dark:border-neutral-800 text-sm">
-          <span role="status">{iconNames.length} icons · Page {page + 1} of {pageCount}</span>
-          <div className="flex gap-2">
-            <button disabled={page === 0} onClick={() => setPage(page - 1)} className="px-3 py-2 rounded-sm border disabled:opacity-40">Previous</button>
-            <button disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)} className="px-3 py-2 rounded-sm border disabled:opacity-40">Next</button>
-          </div>
-        </div>
-
+        );
+      })}
+    </div>
+    {selectedIcon && (
+      <div ref={svgRef} className="hidden">
+        {React.createElement(icons[selectedIcon], { size: 24, color: "black", strokeWidth: 2 })}
       </div>
-
-      {selectedIcon && (
-        <div ref={svgRef} className="hidden">
-          {React.createElement(icons[selectedIcon], { size: 24, color: "black", strokeWidth: 2 })}
-        </div>
-      )}
-    </div>,
-    document.body
-  );
+    )}
+  </Dialog>;
 }

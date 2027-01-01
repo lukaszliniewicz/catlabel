@@ -5,7 +5,7 @@ import { AlignCenter, MoveHorizontal, Maximize2, Plus, Bold, Italic, Underline }
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
 import { calculateAutoFitItem } from '../../utils/rendering';
 import { buildElementChange, centerElement, fitElementWidth, resolveElementDimension } from '../../domain/elementEditing';
-import { inputClass, labelClass } from './styles';
+import { inputClass, labelClass } from '../styles';
 import FileUploadButton from '../FileUploadButton';
 import LazyFeature from '../LazyFeature';
 const IconPicker = React.lazy(() => import('../IconPicker'));
@@ -75,20 +75,20 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
             <div className="space-y-4">
               <div>
                 <div className="grid grid-cols-3 gap-2">
-                  <MmScrubberInput name="x" min={-Infinity} label="X Pos" value={resolveElementDimension(selectedItem.x, canvasWidth)} onChange={handleChange} />
-                  <MmScrubberInput name="y" min={-Infinity} label="Y Pos" value={resolveElementDimension(selectedItem.y, canvasHeight)} onChange={handleChange} />
-                  <ScrubberInput name="rotation" min={-Infinity} step={1} label="Rot(°)" value={Math.round(selectedItem.rotation || 0)} onChange={handleChange} />
+                  <MmScrubberInput name="x" min={-Infinity} label="X" value={resolveElementDimension(selectedItem.x, canvasWidth)} onChange={handleChange} />
+                  <MmScrubberInput name="y" min={-Infinity} label="Y" value={resolveElementDimension(selectedItem.y, canvasHeight)} onChange={handleChange} />
+                  <ScrubberInput name="rotation" min={-Infinity} step={1} label="Angle (°)" value={Math.round(selectedItem.rotation || 0)} onChange={handleChange} />
                 </div>
 
                 <div className="flex gap-2 mt-3">
-                  <button onClick={handleCenterAbsolute} title="Center Absolutely" aria-label="Center element on canvas" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
+                  <button onClick={handleCenterAbsolute} title="Centre on the label" aria-label="Center element on canvas" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
                     <AlignCenter size={16} />
                   </button>
-                  <button onClick={handleMakeFullWidth} title="Full Width" aria-label="Fit element to canvas width" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
+                  <button onClick={handleMakeFullWidth} title="Full width" aria-label="Fit element to canvas width" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
                     <MoveHorizontal size={16} />
                   </button>
                   {selectedItem.type === 'text' && (
-                    <button onClick={handleFitToWidth} title="Maximize Font to Width" aria-label="Maximize font to width" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
+                    <button onClick={handleFitToWidth} title="Fit text to the width" aria-label="Maximize font to width" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
                       <Maximize2 size={16} />
                     </button>
                   )}
@@ -98,7 +98,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'text' && (
                 <>
                   <div>
-                    <label className={labelClass} htmlFor={`${tabId}-text`}>Text Content</label>
+                    <label className={labelClass} htmlFor={`${tabId}-text`}>Text content</label>
                     <textarea id={`${tabId}-text`} name="text" value={selectedItem.text} onChange={handleChange} className={inputClass} rows={3} />
                   </div>
 
@@ -109,7 +109,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   </div>
 
                   <div className="mt-3">
-                    <label className={labelClass} htmlFor={`${tabId}-font`}>Font Family</label>
+                    <label className={labelClass} htmlFor={`${tabId}-font`}>Font family</label>
                     <div className="flex gap-2">
                       <select id={`${tabId}-font`} name="font" value={selectedItem.font || settings?.default_font || 'RobotoCondensed.ttf'} onChange={handleChange} className={inputClass}>
                         <option value="arial.ttf">System Arial</option>
@@ -122,10 +122,10 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   </div>
 
                   <div className="flex gap-2 mt-3">
-                    <ScrubberInput name="size" label="Font Size" value={selectedItem.size} onChange={handleChange} />
+                    <ScrubberInput name="size" label="Font size" value={selectedItem.size} onChange={handleChange} />
                     <ScrubberInput
                       name="lineHeight"
-                      label="Line Height"
+                      label="Line height"
                       step={0.05}
                       dragMultiplier={0.01}
                       value={selectedItem.lineHeight ?? (String(selectedItem.text || '').includes('\n') ? 1.15 : 1)}
@@ -136,7 +136,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
 
                   <div className="flex gap-4 mt-2">
                     <div className="flex-1">
-                      <label className={labelClass} htmlFor={`${tabId}-color`}>Text Color</label>
+                      <label className={labelClass} htmlFor={`${tabId}-color`}>Text colour</label>
                       <select id={`${tabId}-color`} name="color" value={selectedItem.color || (selectedItem.invert ? 'white' : 'black')} onChange={handleChange} className={inputClass}>
                         <option value="black">Black</option>
                         <option value="white">White</option>
@@ -153,7 +153,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   </div>
 
                   <div className="flex gap-4 mt-2">
-                    <MmScrubberInput name="width" label="Box Width" value={itemWidth} onChange={handleChange} />
+                    <MmScrubberInput name="width" label="Box width" value={itemWidth} onChange={handleChange} />
                   </div>
 
                   <div className="flex gap-4 mt-2">
@@ -176,16 +176,16 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 mt-2">
-                    <label className="flex items-center gap-2 text-[10px] uppercase font-bold text-neutral-600 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 cursor-pointer">
                       <input type="checkbox" name="no_wrap" checked={selectedItem.no_wrap || false} onChange={handleChange} /> Single Line
                     </label>
-                    <label className="flex items-center gap-2 text-[10px] uppercase font-bold text-neutral-600 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 cursor-pointer">
                       <input type="checkbox" name="fit_to_width" checked={selectedItem.fit_to_width || false} onChange={handleChange} /> Auto-Fit to Box
                     </label>
                     {selectedItem.fit_to_width && (
-                      <label className="col-span-2 flex items-center gap-2 text-[10px] uppercase font-bold text-neutral-500 cursor-pointer bg-neutral-50 dark:bg-neutral-900 p-2 border border-neutral-200 dark:border-neutral-800 mt-1">
+                      <label className="col-span-2 flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer bg-neutral-50 dark:bg-neutral-900 p-2 border border-neutral-200 dark:border-neutral-800 mt-1">
                         <input type="checkbox" checked={selectedItem.batch_scale_mode === 'individual'} onChange={(e) => updateItem(selectedId, { batch_scale_mode: e.target.checked ? 'individual' : 'uniform' })} />
-                        Scale Individually (Varies per record)
+                        Scale individually (varies per record)
                       </label>
                     )}
                   </div>
@@ -196,8 +196,8 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'group' && (
                 <>
                   <div className="mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-                    <button onClick={() => useStore.getState().fitGroupToWidth()} className="w-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 py-2 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 text-[10px] uppercase tracking-widest font-bold">
-                      Scale Group to Canvas Width
+                    <button onClick={() => useStore.getState().fitGroupToWidth()} className="w-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 py-2 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 text-xs font-medium">
+                      Scale group to canvas width
                     </button>
                   </div>
                 </>
@@ -206,25 +206,25 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'icon_text' && (
                 <>
                   <div className="mb-4">
-                    <button onClick={() => setShowIconPicker({ session: useStore.getState().documentSessionId, revision: useStore.getState().documentRevision, page: useStore.getState().currentPage })} className="w-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 py-2 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 text-[10px] uppercase tracking-widest font-bold">
-                      Change Icon
+                    <button onClick={() => setShowIconPicker({ session: useStore.getState().documentSessionId, revision: useStore.getState().documentRevision, page: useStore.getState().currentPage })} className="w-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 py-2 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 text-xs font-medium">
+                      Change icon
                     </button>
                   </div>
                   <div className="flex gap-2 mb-2 bg-neutral-50 dark:bg-neutral-900 p-1 border border-neutral-200 dark:border-neutral-800">
-                    <button onClick={() => updateItem(selectedId, { fit_to_width: true })} className="flex-1 text-[10px] uppercase font-bold text-blue-600 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors">
-                      Auto-Fit to Box
+                    <button onClick={() => updateItem(selectedId, { fit_to_width: true })} className="flex-1 text-xs font-medium text-blue-600 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors">
+                      Auto-fit to box
                     </button>
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor={`${tabId}-group-text`}>Group Text</label>
+                    <label className={labelClass} htmlFor={`${tabId}-group-text`}>Group text</label>
                     <input id={`${tabId}-group-text`} type="text" name="text" value={selectedItem.text} onChange={handleChange} className={inputClass} />
                   </div>
                   <div className="flex gap-4 mt-2">
-                    <ScrubberInput name="size" label="Text Size" value={Number(selectedItem.size || 0)} onChange={handleChange} />
+                    <ScrubberInput name="size" label="Text size" value={Number(selectedItem.size || 0)} onChange={handleChange} />
                     <ScrubberInput name="weight" label="Weight (100-900)" value={selectedItem.weight || 700} onChange={handleChange} />
                   </div>
                   <div className="flex gap-4 mt-2">
-                    <MmScrubberInput name="icon_size" label="Icon Size" value={Number(selectedItem.icon_size || 0)} onChange={handleChange} />
+                    <MmScrubberInput name="icon_size" label="Icon size" value={Number(selectedItem.icon_size || 0)} onChange={handleChange} />
                   </div>
                   <div className="flex gap-4 mt-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
                     <MmScrubberInput name="icon_x" min={-Infinity} label="Icon X" value={Math.round(selectedItem.icon_x)} onChange={handleChange} />
@@ -240,7 +240,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'html' && (
                 <>
                   <div>
-                    <label className={labelClass} htmlFor={`${tabId}-font`}>Font Family</label>
+                    <label className={labelClass} htmlFor={`${tabId}-font`}>Font family</label>
                     <div className="flex gap-2">
                       <select id={`${tabId}-font`} name="font" value={selectedItem.font || settings?.default_font || 'RobotoCondensed.ttf'} onChange={handleChange} className={inputClass}>
                         <option value="arial.ttf">System Arial</option>
@@ -254,13 +254,13 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className={labelClass.replace('mb-1.5', 'mb-0')} htmlFor={`${tabId}-html`}>HTML Content</label>
-                      <button onClick={() => handleFormatHtml('item')} className="text-[9px] text-blue-600 bg-blue-50 px-2 py-0.5 rounded-sm font-bold uppercase hover:bg-blue-100 transition-colors">Format</button>
+                      <button onClick={() => handleFormatHtml('item')} className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-sm font-medium hover:bg-blue-100 transition-colors">Format</button>
                     </div>
                     <textarea id={`${tabId}-html`} name="html" value={selectedItem.html || ''} onChange={handleChange} className={inputClass} rows={8} />
                   </div>
                   <div className="flex gap-4">
-                    <MmScrubberInput name="width" label="Frame Width" value={itemWidth} onChange={handleChange} />
-                    <MmScrubberInput name="height" label="Frame Height" value={itemHeight} onChange={handleChange} />
+                    <MmScrubberInput name="width" label="Frame width" value={itemWidth} onChange={handleChange} />
+                    <MmScrubberInput name="height" label="Frame height" value={itemHeight} onChange={handleChange} />
                   </div>
                 </>
               )}
@@ -304,7 +304,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'qrcode' && (
                 <>
                   <div>
-                    <label className={labelClass} htmlFor={`${tabId}-qr-data`}>QR Data (Supports {'{{ var }}'})</label>
+                    <label className={labelClass} htmlFor={`${tabId}-qr-data`}>QR data (supports {'{{ var }}'})</label>
                     <textarea id={`${tabId}-qr-data`} name="data" value={selectedItem.data} onChange={handleChange} className={inputClass} rows={3} />
                   </div>
                   <div className="flex gap-4">
@@ -317,7 +317,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'barcode' && (
                 <>
                   <div>
-                    <label className={labelClass} htmlFor={`${tabId}-barcode-data`}>Barcode Data</label>
+                    <label className={labelClass} htmlFor={`${tabId}-barcode-data`}>Barcode data</label>
                     <input id={`${tabId}-barcode-data`} type="text" name="data" value={selectedItem.data} onChange={handleChange} className={inputClass} />
                   </div>
                   <div>
@@ -337,31 +337,31 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
 
               {selectedItem && (
                 <div className="mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-                  <label className={labelClass}>Duplicate Element Only</label>
+                  <label className={labelClass}>Duplicate this element</label>
                   <div className="flex gap-4 mb-2">
                     <div className="flex-1">
-                      <label className="block text-[10px] text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-item-copies`}>Copies</label>
+                      <label className="block text-xs text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-item-copies`}>Copies</label>
                       <NumberField id={`${tabId}-item-copies`} min={1} value={dupCopies} onCommit={next => setDupCopies(Math.round(next))} className={inputClass} />
                     </div>
                     <div className="flex-1">
-                      <label className="block text-[10px] text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-gap`}>Gap (mm)</label>
+                      <label className="block text-xs text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-gap`}>Gap (mm)</label>
                       <NumberField id={`${tabId}-gap`} min={0} value={dupGap} onCommit={setDupGap} className={inputClass} />
                     </div>
                   </div>
-                  <button onClick={() => useStore.getState().duplicateItem(selectedId, dupCopies, dupGap)} className="w-full bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200 text-[10px] uppercase tracking-widest font-bold">
-                    Clone Item Down
+                  <button onClick={() => useStore.getState().duplicateItem(selectedId, dupCopies, dupGap)} className="w-full bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200 text-xs font-medium">
+                    Add copies below
                   </button>
                 </div>
               )}
               <div className="mt-2 mb-2 flex gap-4">
                   <div className="flex-1">
-                    <label className={labelClass} htmlFor={`${tabId}-border-style`}>Styling Lines</label>
+                    <label className={labelClass} htmlFor={`${tabId}-border-style`}>Styling lines</label>
                     <select id={`${tabId}-border-style`} name="border_style" value={selectedItem.border_style || 'none'} onChange={handleChange} className={inputClass}>
                       <option value="none">None</option>
-                      <option value="box">Box (Full)</option>
-                      <option value="top">Top Border</option>
-                      <option value="bottom">Bottom Border</option>
-                      <option value="cut_line">Cut Line (Dashed)</option>
+                      <option value="box">Box (full)</option>
+                      <option value="top">Top border</option>
+                      <option value="bottom">Bottom border</option>
+                      <option value="cut_line">Cut line (dashed)</option>
                     </select>
                   </div>
                   <ScrubberInput name="border_thickness" label="Thickness" value={selectedItem.border_thickness || 4} onChange={handleChange} />
@@ -371,9 +371,9 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
             <div className="mt-auto pt-6">
               <button
                 onClick={() => deleteItem(selectedId)}
-                className="w-full bg-transparent text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 px-4 py-2 rounded-none hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors text-xs uppercase tracking-widest font-medium"
+                className="w-full bg-transparent text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 px-4 py-2 rounded-none hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors text-sm font-medium"
               >
-                Delete Item
+                Delete item
               </button>
             </div>
     {showIconPicker && <LazyFeature label="icon picker" onClose={() => setShowIconPicker(false)}><IconPicker

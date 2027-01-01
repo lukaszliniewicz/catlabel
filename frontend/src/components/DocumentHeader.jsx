@@ -1,9 +1,9 @@
-import React, { useEffect, useId, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
 import { shortcutLetter } from '../utils/canvasShortcuts';
-import { useDialogAccessibility } from '../utils/useDialogAccessibility';
+import Dialog, { Field } from './Dialog';
+import { inputClass, primaryButton, secondaryButton } from './styles';
 
 const describeState = ({ saveStatus, isDocumentDirty, currentProjectId }) => {
   if (saveStatus === 'saving') return 'Saving…';
@@ -13,32 +13,22 @@ const describeState = ({ saveStatus, isDocumentDirty, currentProjectId }) => {
 };
 
 function NameDialog({ onClose }) {
-  const id = useId();
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const isSaving = useStore(state => state.saveStatus === 'saving');
-  const ref = useDialogAccessibility(isSaving ? null : onClose);
-  const save = async event => {
-    event.preventDefault();
+  const save = async () => {
     const { saveProject, clearApiError } = useStore.getState();
     if (await saveProject(name.trim())) { onClose(); return; }
     setError(useStore.getState().apiError || 'The design could not be saved.');
     clearApiError();
   };
-  return createPortal(<div className="fixed inset-0 z-10000 flex items-center justify-center bg-black/60 p-4">
-    <form ref={ref} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1} onSubmit={save}
-      className="w-full max-w-md rounded-lg border border-neutral-300 bg-white p-6 text-neutral-900 shadow-xl dark:border-neutral-700 dark:bg-neutral-950 dark:text-white">
-      <h2 id={`${id}-title`} className="text-xl font-semibold">Save design</h2>
-      <label htmlFor={`${id}-name`} className="mt-4 block text-sm">Name</label>
-      <input id={`${id}-name`} data-dialog-initial-focus maxLength={200} value={name} onChange={event => setName(event.target.value)}
-        className="mt-1 min-h-11 w-full border border-neutral-500 bg-transparent px-3" />
-      {error && <p role="alert" className="mt-3 text-sm text-red-800 dark:text-red-300">{error}</p>}
-      <div className="mt-6 flex flex-wrap justify-end gap-3">
-        <button type="button" disabled={isSaving} onClick={onClose} className="min-h-11 border border-neutral-500 px-4 text-sm disabled:opacity-50">Cancel</button>
-        <button type="submit" disabled={isSaving || !name.trim()} className="min-h-11 bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{isSaving ? 'Saving…' : 'Save'}</button>
-      </div>
-    </form>
-  </div>, document.body);
+  return <Dialog title="Save design" isBusy={isSaving} onClose={onClose} onSubmit={save} footer={<>
+    <button type="button" disabled={isSaving} onClick={onClose} className={secondaryButton}>Cancel</button>
+    <button type="submit" disabled={isSaving || !name.trim()} className={primaryButton}>{isSaving ? 'Saving…' : 'Save'}</button>
+  </>}>
+    <Field label="Name"><input maxLength={200} value={name} onChange={event => setName(event.target.value)} className={inputClass} /></Field>
+    {error && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{error}</p>}
+  </Dialog>;
 }
 
 /** Name the open design, show whether it is saved, and save it. */

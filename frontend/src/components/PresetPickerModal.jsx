@@ -1,9 +1,9 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
-import { X, LayoutTemplate, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { useDialogAccessibility } from '../utils/useDialogAccessibility';
+import Dialog from './Dialog';
+import { headingClass } from './styles';
 
 function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect }) {
   const disabled = ((printerMediaType === 'pre-cut' && p.media_type === 'continuous') || (printerMediaType === 'continuous' && p.media_type === 'pre-cut')) && !recommended;
@@ -18,6 +18,7 @@ function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect
 
   return (
     <button
+      type="button"
       onClick={() => {
         if (!disabled) {
           onSelect(p);
@@ -56,7 +57,7 @@ function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect
       </div>
       <div className="w-full text-center">
         <div className="text-xs font-bold dark:text-white truncate w-full" title={p.name}>{p.name}</div>
-        <div className="text-[10px] text-neutral-500 mt-1">{p.width_mm} × {p.height_mm} mm</div>
+        <div className="text-xs text-neutral-500 mt-1">{p.width_mm} × {p.height_mm} mm</div>
       </div>
     </button>
   );
@@ -66,9 +67,7 @@ function PresetSection({ title, presets, recommended = false, activePresetId, pr
   if (presets.length === 0) return null;
   return (
     <div className="mb-6">
-      <h4 className={`text-[10px] font-bold uppercase tracking-widest mb-3 pb-1 border-b ${recommended ? 'text-amber-600 dark:text-amber-500 border-amber-200 dark:border-amber-900/50' : 'text-neutral-400 border-neutral-100 dark:border-neutral-800'}`}>
-        {title}
-      </h4>
+      <h3 className={`${headingClass} mb-3`}>{title}</h3>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {presets.map((p) => <PresetCard key={p.id} p={p} recommended={recommended} activePresetId={activePresetId} printerMediaType={printerMediaType} onSelect={onSelect} />)}
       </div>
@@ -77,7 +76,6 @@ function PresetSection({ title, presets, recommended = false, activePresetId, pr
 }
 
 export default function PresetPickerModal({ onClose }) {
-  const dialogRef = useDialogAccessibility(onClose);
   const { labelPresets, applyPreset, selectedPrinterInfo } = useStore(useShallow((state) => ({
     labelPresets: state.labelPresets, applyPreset: state.applyPreset, selectedPrinterInfo: state.selectedPrinterInfo
   })));
@@ -95,27 +93,10 @@ export default function PresetPickerModal({ onClose }) {
     onClose();
   };
 
-  return createPortal(
-    <div className="fixed inset-0 bg-black/50 z-105 flex items-center justify-center p-4 backdrop-blur-xs">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Choose label preset" tabIndex={-1} className="bg-white dark:bg-neutral-950 w-full max-w-3xl rounded-xl shadow-2xl flex flex-col max-h-[85vh] border border-neutral-200 dark:border-neutral-800">
-        <div className="flex items-center justify-between p-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-          <div className="flex items-center gap-2">
-            <LayoutTemplate className="text-blue-500" size={20} />
-            <h3 className="font-serif text-lg dark:text-white">Canvas Presets</h3>
-          </div>
-          <button onClick={onClose} aria-label="Close preset picker" className="p-2 text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors">
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="p-6 overflow-y-auto flex-1">
-          <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title={`Recommended for ${selectedPrinterInfo?.vendor_display || 'Your Printer'}`} presets={recommendedPresets} recommended />
-          <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Continuous Roll Labels" presets={continuousPresets} />
-          <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Pre-cut Labels" presets={precutPresets} />
-          <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Universal / Other" presets={universalPresets} />
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
+  return <Dialog title="Choose a label size" width="max-w-3xl" onClose={onClose}>
+    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title={`Recommended for ${selectedPrinterInfo?.vendor_display || 'your printer'}`} presets={recommendedPresets} recommended />
+    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Continuous roll" presets={continuousPresets} />
+    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Pre-cut labels" presets={precutPresets} />
+    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Any paper" presets={universalPresets} />
+  </Dialog>;
 }

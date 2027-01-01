@@ -20,7 +20,7 @@ function SidebarButton({ icon: Icon, label, onClick, primary = false, collapsed,
       onClick={onClick}
       disabled={disabled}
       title={collapsed ? label : undefined}
-      className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-start'} gap-3 px-4 py-2.5 rounded-none transition-colors text-xs uppercase tracking-wider font-medium
+      className={`w-full flex items-center ${collapsed ? 'justify-center' : 'justify-start'} gap-3 px-4 py-2.5 rounded-none transition-colors text-sm font-medium
         ${primary
           ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/40'
           : 'bg-transparent text-neutral-900 dark:text-white border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-900'}`}
@@ -139,7 +139,7 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
       </div>
 
       {!isSidebarCollapsed && (
-        <div className="flex gap-3 text-[10px] uppercase tracking-widest text-neutral-600 dark:text-neutral-300">
+        <div className="flex gap-3 text-xs text-neutral-600 dark:text-neutral-300">
           <button onClick={() => setTheme('light')} className={`hover:text-neutral-900 dark:hover:text-white transition-colors ${theme === 'light' ? 'text-neutral-900 dark:text-white font-bold' : ''}`}>Light</button>
           <button onClick={() => setTheme('dark')} className={`hover:text-neutral-900 dark:hover:text-white transition-colors ${theme === 'dark' ? 'text-neutral-900 dark:text-white font-bold' : ''}`}>Dark</button>
           <button onClick={() => setTheme('auto')} className={`hover:text-neutral-900 dark:hover:text-white transition-colors ${theme === 'auto' ? 'text-neutral-900 dark:text-white font-bold' : ''}`}>Auto</button>
@@ -152,9 +152,9 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
 
       {!isSidebarCollapsed ? (
         <div className="space-y-3">
-          <h2 className="text-[10px] font-bold text-neutral-600 dark:text-neutral-300 uppercase tracking-widest border-b border-neutral-100 dark:border-neutral-800 pb-2">Printers</h2>
+          <h2 className="text-sm font-semibold text-neutral-900 dark:text-white border-b border-neutral-100 dark:border-neutral-800 pb-2">Printers</h2>
 
-          <SidebarButton collapsed={isSidebarCollapsed} icon={Wifi} disabled={isScanning} label={isScanning ? 'Scanning...' : 'Scan for Printers'} onClick={handleScan} />
+          <SidebarButton collapsed={isSidebarCollapsed} icon={Wifi} disabled={isScanning} label={isScanning ? 'Scanning...' : 'Scan for printers'} onClick={handleScan} />
 
           <SidebarButton collapsed={false} icon={Printer} label="Printer setup" onClick={() => setShowOnboarding(true)} />
 
@@ -184,59 +184,59 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
                 <span className="text-xs font-bold w-6 text-center select-none">{printCopies}</span>
                 <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={() => setPrintCopies(printCopies + 1)} className="px-3 py-2.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:pointer-events-none">+</button>
               </div>
-              <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={handlePrintSingle} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 hover:bg-black/5 dark:hover:bg-white/5 text-xs uppercase tracking-wider font-bold transition-colors disabled:pointer-events-none">
+              <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={handlePrintSingle} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 hover:bg-black/5 dark:hover:bg-white/5 text-sm font-medium transition-colors disabled:pointer-events-none">
                 <Printer size={16} /> {isPreparing ? 'Preparing…' : isPrinting ? 'Printing…' : 'Print'}
               </button>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-1 mb-1">
-                <span className="text-[10px] font-bold text-neutral-600 dark:text-neutral-300 uppercase tracking-widest">Copies per Label</span>
+                <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300">Copies per label</span>
                 <div className={`flex items-center border rounded-xs overflow-hidden ${printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' ? 'border-neutral-300 dark:border-neutral-700 opacity-50' : 'border-neutral-300 dark:border-neutral-700'}`}>
                   <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={() => setPrintCopies(Math.max(1, printCopies - 1))} className="px-2 py-1 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors">-</button>
-                  <span className="text-[10px] font-bold w-6 text-center select-none dark:text-white">{printCopies}</span>
+                  <span className="text-xs font-bold w-6 text-center select-none dark:text-white">{printCopies}</span>
                   <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={() => setPrintCopies(printCopies + 1)} className="px-2 py-1 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors">+</button>
                 </div>
               </div>
-              <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={handlePrintAll} className={`flex items-center justify-center gap-2 w-full border px-4 py-2.5 text-xs uppercase tracking-wider font-bold transition-colors ${printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' ? 'opacity-50 cursor-not-allowed border-neutral-300 bg-neutral-100 text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900' : 'border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400 dark:hover:bg-blue-900/40'}`}>
-                <Printer size={16} /> {isPreparing ? 'Preparing…' : isPrinting ? 'Printing…' : `Print All (${pageCount})`}
+              <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline'} onClick={handlePrintAll} className={`flex items-center justify-center gap-2 w-full border px-4 py-2.5 text-sm font-medium transition-colors ${printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' ? 'opacity-50 cursor-not-allowed border-neutral-300 bg-neutral-100 text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900' : 'border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400 dark:hover:bg-blue-900/40'}`}>
+                <Printer size={16} /> {isPreparing ? 'Preparing…' : isPrinting ? 'Printing…' : `Print all (${pageCount})`}
               </button>
-              <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' || selectedPagesForPrint.length === 0} onClick={handlePrintSelected} className={`flex items-center justify-center gap-2 w-full border px-4 py-2.5 text-xs uppercase tracking-wider font-bold transition-colors ${printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' || selectedPagesForPrint.length === 0 ? 'opacity-50 cursor-not-allowed border-neutral-300 bg-transparent text-neutral-400 dark:border-neutral-800 dark:text-neutral-600' : 'border-blue-200 bg-transparent text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/20'}`}>
-                <Printer size={16} /> {isPreparing ? 'Preparing…' : isPrinting ? 'Printing…' : `Print Selected (${selectedPagesForPrint.length})`}
+              <button disabled={printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' || selectedPagesForPrint.length === 0} onClick={handlePrintSelected} className={`flex items-center justify-center gap-2 w-full border px-4 py-2.5 text-sm font-medium transition-colors ${printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' || selectedPagesForPrint.length === 0 ? 'opacity-50 cursor-not-allowed border-neutral-300 bg-transparent text-neutral-400 dark:border-neutral-800 dark:text-neutral-600' : 'border-blue-200 bg-transparent text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/20'}`}>
+                <Printer size={16} /> {isPreparing ? 'Preparing…' : isPrinting ? 'Printing…' : `Print selected (${selectedPagesForPrint.length})`}
               </button>
             </div>
           )}
         </div>
       ) : (
-        <SidebarButton collapsed={isSidebarCollapsed} icon={Printer} label="Print Options" onClick={handlePrintCollapsed} primary />
+        <SidebarButton collapsed={isSidebarCollapsed} icon={Printer} label="Print options" onClick={handlePrintCollapsed} primary />
       )}
 
       {!isSidebarCollapsed ? (
         <div className="space-y-3">
-          <h2 className="text-[10px] font-bold text-neutral-600 dark:text-neutral-300 uppercase tracking-widest border-b border-neutral-100 dark:border-neutral-800 pb-2">Canvas Presets</h2>
+          <h2 className="text-sm font-semibold text-neutral-900 dark:text-white border-b border-neutral-100 dark:border-neutral-800 pb-2">Canvas presets</h2>
           <button
             onClick={() => setShowPresetPicker(true)}
             className="w-full flex items-center justify-between bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-none p-2 text-xs text-neutral-900 dark:text-white hover:border-blue-500 transition-colors mb-2"
           >
             <span className="truncate pr-2">
-              {activePreset ? `${activePreset.name} (${activePreset.width_mm}x${activePreset.height_mm}mm)` : 'Custom Size (Unsaved)'}
+              {activePreset ? `${activePreset.name} (${activePreset.width_mm}x${activePreset.height_mm}mm)` : 'Custom size'}
             </span>
             <ChevronDown size={14} className="text-neutral-500 shrink-0" />
           </button>
 
           <button
             onClick={() => setShowSavePresetModal(true)}
-            className="w-full text-[10px] uppercase font-bold text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 py-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
+            className="w-full text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 py-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
           >
-            Save Current as Preset
+            Save current as preset
           </button>
         </div>
       ) : (
-        <SidebarButton collapsed={isSidebarCollapsed} icon={LayoutTemplate} label="Presets (Expand to view)" onClick={toggleSidebar} />
+        <SidebarButton collapsed={isSidebarCollapsed} icon={LayoutTemplate} label="Presets (expand to view)" onClick={toggleSidebar} />
       )}
 
       {isSidebarCollapsed ? (
-        <SidebarButton collapsed={isSidebarCollapsed} icon={Archive} label="Saved Projects (Expand to view)" onClick={toggleSidebar} />
+        <SidebarButton collapsed={isSidebarCollapsed} icon={Archive} label="Saved projects" onClick={toggleSidebar} />
       ) : (
         <div className="space-y-3">
           <button
@@ -245,7 +245,7 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
             className="flex w-full items-center justify-between cursor-pointer border-b border-neutral-100 dark:border-neutral-800 pb-2 group"
             onClick={() => setShowProjects(!showProjects)}
           >
-            <h2 className="text-[10px] font-bold text-neutral-600 dark:text-neutral-300 uppercase tracking-widest group-hover:text-neutral-900 dark:group-hover:text-white transition-colors">Saved Projects</h2>
+            <h2 className="text-sm font-semibold text-neutral-900 dark:text-white">Saved projects</h2>
             {showProjects ? (
               <ChevronDown size={14} className="text-neutral-400 group-hover:text-neutral-900 dark:group-hover:text-white transition-colors" />
             ) : (

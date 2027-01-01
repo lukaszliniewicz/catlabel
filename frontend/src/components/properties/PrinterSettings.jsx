@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
-import { inputClass, labelClass } from './styles';
+import { inputClass, labelClass } from '../styles';
 import { NumberField } from '../NumericInput';
 import { darknessName, shownDarkness } from '../../domain/printer';
 
@@ -70,24 +70,24 @@ export default function PrinterSettings() {
 
   return <>
     <div className="space-y-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Printer Config</h2>
+      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Printer settings</h2>
 
       <div className="text-xs text-blue-600 dark:text-blue-400 mb-2">
         {selectedPrinter
-          ? hardwareDefaults ? `Hardware Defaults: ${hardwareDefaults}` : 'This printer uses its own hardware defaults.'
+          ? hardwareDefaults ? `Hardware defaults: ${hardwareDefaults}` : 'This printer uses its own hardware defaults.'
           : 'Select a printer to configure device-specific overrides.'}
       </div>
 
       <div>
-        <label className="flex items-center gap-2 text-[10px] uppercase font-bold text-neutral-600 dark:text-neutral-400 cursor-pointer border px-3 py-2 border-neutral-200 dark:border-neutral-800 rounded-sm hover:bg-neutral-50 dark:hover:bg-neutral-900 w-full mb-4">
+        <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-400 cursor-pointer border px-3 py-2 border-neutral-200 dark:border-neutral-800 rounded-sm hover:bg-neutral-50 dark:hover:bg-neutral-900 w-full mb-4">
           <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />
-          Enable Dithering (Best for Photos)
+          Dithering (best for photos)
         </label>
       </div>
 
       {pInfo.media_type === 'continuous' && pInfo.protocol_family?.includes('p12') && (
         <div className="mb-4 p-3 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm">
-          <label className={labelClass}>Adjust Tape Length</label>
+          <label className={labelClass}>Adjust tape length</label>
           <div className="flex items-center gap-2 mt-2">
             <button
               onClick={() => setCanvasGeometry(Math.max(getMmToPx(5), canvasWidth - getMmToPx(5)), canvasHeight, isRotated)}
@@ -111,7 +111,7 @@ export default function PrinterSettings() {
       {caps.density?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-density`}>
-            {usesRawDensity ? 'Print Density Override' : 'Print Darkness'} ({minDensity} - {maxDensity})
+            {usesRawDensity ? 'Print density override' : 'Print darkness'} ({minDensity} - {maxDensity})
           </label>
           {usesRawDensity ? (
             <NumberField id={`${tabId}-density`}
@@ -141,7 +141,7 @@ export default function PrinterSettings() {
             </select>
           )}
           {usesRawDensity && (
-            <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
+            <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
               {allowsAutomaticDensity ? `0 = Auto${caps.density.default != null ? ` (${caps.density.default})` : ''}. ` : ''}
               Protocol range: {minDensity} - {maxDensity}.
               {recommendedMinDensity != null && recommendedMaxDensity != null
@@ -155,7 +155,7 @@ export default function PrinterSettings() {
 
       {caps.speed?.available && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-speed`}>Speed Override (0 = Auto)</label>
+          <label className={labelClass} htmlFor={`${tabId}-speed`}>Speed override (0 = auto)</label>
           <NumberField id={`${tabId}-speed`}
             name="speed"
             min={0}
@@ -165,8 +165,8 @@ export default function PrinterSettings() {
             disabled={!isLoaded}
             className={inputClass}
           />
-          <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
-            {pInfo.model ? `Hardware Default: ${caps.speed.default || 0}. Max: ${maxSpeed}.` : 'Select a printer to view limits.'}
+          <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
+            {pInfo.model ? `Hardware default: ${caps.speed.default || 0}. Max: ${maxSpeed}.` : 'Select a printer to view limits.'}
           </p>
         </div>
       )}
@@ -177,7 +177,7 @@ export default function PrinterSettings() {
 
       {caps.energy?.available && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-energy`}>Energy Override (0 = Auto)</label>
+          <label className={labelClass} htmlFor={`${tabId}-energy`}>Energy override (0 = auto)</label>
           <NumberField id={`${tabId}-energy`}
             name="energy"
             min={0}
@@ -188,15 +188,15 @@ export default function PrinterSettings() {
             disabled={!isLoaded}
             className={inputClass}
           />
-          <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
-            {pInfo.model ? `Safe Range: ${minEnergy} - ${maxEnergy}. Default: ${caps.energy.default || 5000}.` : 'Select a printer to view limits.'}
+          <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
+            {pInfo.model ? `Safe range: ${minEnergy} - ${maxEnergy}. Default: ${caps.energy.default || 5000}.` : 'Select a printer to view limits.'}
           </p>
         </div>
       )}
 
       {caps.feed?.available && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-feed`}>Feed Lines (Tear Padding)</label>
+          <label className={labelClass} htmlFor={`${tabId}-feed`}>Feed lines (tear padding)</label>
           <NumberField id={`${tabId}-feed`}
             name="feed_lines"
             min={0}
@@ -230,7 +230,7 @@ export default function PrinterSettings() {
               </optgroup>
             ))}
           </select>
-          <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
+          <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
             Choose the paper in the printer. A wider label is scaled down to fit it.
           </p>
         </div>
@@ -238,7 +238,7 @@ export default function PrinterSettings() {
 
       {papers.length === 0 && supportedPaperModes.length > 0 && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-paper-mode`}>Paper Mode</label>
+          <label className={labelClass} htmlFor={`${tabId}-paper-mode`}>Paper mode</label>
           <select id={`${tabId}-paper-mode`}
             name="paper_mode"
             value={printerProfile?.paper_mode || supportedPaperModes[0]?.value || ''}
@@ -252,7 +252,7 @@ export default function PrinterSettings() {
               </option>
             ))}
           </select>
-          <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
+          <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
             Controls media alignment for printers whose firmware supports labels, marks, folders, or tattoo paper.
           </p>
         </div>

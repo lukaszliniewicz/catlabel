@@ -23,7 +23,7 @@ export default function AIAssistant() {
       <div className="pb-3 border-b border-neutral-100 dark:border-neutral-800 space-y-3 shrink-0">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-lg font-serif tracking-tight text-neutral-900 dark:text-white">
-            <Sparkles size={18} className="text-blue-500" /> AI Assistant
+            <Sparkles size={18} className="text-blue-500" /> AI assistant
           </h2>
           <button
             onClick={() => useStore.getState().setShowAiConfig(true)}
@@ -34,7 +34,7 @@ export default function AIAssistant() {
           </button>
         </div>
 
-        <div className="flex bg-neutral-100 dark:bg-neutral-900 p-1 rounded-md text-[10px] font-bold uppercase tracking-widest">
+        <div className="flex bg-neutral-100 dark:bg-neutral-900 p-1 rounded-md text-xs font-medium">
           <button
             onClick={() => selectAiMode('live')}
             aria-pressed={aiMode === 'live'}
@@ -44,7 +44,7 @@ export default function AIAssistant() {
                 : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
             }`}
           >
-            Live Agent (API)
+            Live agent (API)
           </button>
           <button
             onClick={() => selectAiMode('external')}
@@ -55,7 +55,7 @@ export default function AIAssistant() {
                 : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
             }`}
           >
-            External (Copy/Paste)
+            External (copy/paste)
           </button>
         </div>
       </div>
@@ -65,7 +65,7 @@ export default function AIAssistant() {
       {aiMode === 'live' ? (
         <>
           <div className="flex items-center justify-between py-3 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-            <div className="text-[10px] uppercase tracking-widest font-bold text-neutral-600 dark:text-neutral-300">
+            <div className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
               Uses your configured LiteLLM provider
             </div>
             <div className="flex gap-1">
@@ -75,7 +75,7 @@ export default function AIAssistant() {
                   live.setShowHistory(false);
                 }}
                 className="min-h-11 min-w-11 p-1.5 text-neutral-600 dark:text-neutral-300 hover:text-blue-500 transition-colors"
-                title="New Chat"
+                title="New chat"
               >
                 <Plus size={16} />
               </button>
@@ -86,14 +86,14 @@ export default function AIAssistant() {
                     ? 'text-blue-500'
                     : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
                 }`}
-                title="Chat History"
+                title="Chat history"
               >
                 <History size={16} />
               </button>
               <button
                 onClick={live.handleCopyHistory}
                 className="min-h-11 min-w-11 p-1.5 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white transition-colors"
-                title="Copy Raw Session Trace"
+                title="Copy raw session trace"
               >
                 {live.copied ? <Check size={16} className="text-green-500" /> : <Copy size={16} />}
               </button>
