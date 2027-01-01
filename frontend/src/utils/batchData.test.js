@@ -41,6 +41,14 @@ describe('batch data safety and parsing', () => {
     expect(() => parseCsvRecords('name\n"unfinished')).toThrow(/unterminated/i);
   });
 
+  test.each([
+    ['name,notes;internal;extra\nTea,green', ['name', 'notes;internal;extra']],
+    ['Price, EUR;Weight, kg\n1;2', ['Price, EUR', 'Weight, kg']],
+    ['Price, EUR;Weight\n1,50;2', ['Price, EUR', 'Weight']],
+  ])('the first rows settle which separator %j uses', (text, headers) => {
+    expect(parseCsvRecords(text).headers).toEqual(headers);
+  });
+
   test('reads the separator from the header and keeps decimal commas', () => {
     const semicolons = parseCsvRecords('name;price;\r\n"Tea; green";1,50;;\r\nCoffee;2,00\r\n');
     expect(semicolons.headers).toEqual(['name', 'price']);

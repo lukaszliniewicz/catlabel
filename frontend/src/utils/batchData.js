@@ -128,13 +128,20 @@ export const decodeCsv = (bytes, language = navigator.language) => {
   }
 };
 
-/** The header tells which separator a file uses. Without one, it is a single column. */
+/**
+ * Choose the separator that splits the first rows as often as the header. If several do,
+ * or none, take the most frequent one. Without any, the file is a single column.
+ */
 const findSeparator = (text) => {
-  const header = text.trimStart().replace(/"(?:[^"]|"")*"/g, '').split(/[\r\n]/, 1)[0];
-  const count = (separator) => header.split(separator).length - 1;
-  // On a tie the commas belong to the names, as in "Price, EUR;Weight, kg".
-  const [best] = [';', '\t', ','].sort((left, right) => count(right) - count(left));
-  return count(best) > 0 ? best : null;
+  const [header, ...rows] = text.replace(/"(?:[^"]|"")*"/g, '').split(/[\r\n]+/).filter(line => line.trim()).slice(0, 6);
+  const count = (line, separator) => line.split(separator).length - 1;
+  // On a tie the commas belong to the names, as in "Price, EUR;Weight".
+  const [best] = [';', '\t', ',']
+    .map(separator => ({ separator, columns: count(header || '', separator) }))
+    .filter(({ columns }) => columns > 0)
+    .map(choice => ({ ...choice, fits: rows.every(row => count(row, choice.separator) === choice.columns) }))
+    .sort((left, right) => right.fits - left.fits || right.columns - left.columns);
+  return best?.separator ?? null;
 };
 
 const parseCsvRows = (input) => {
