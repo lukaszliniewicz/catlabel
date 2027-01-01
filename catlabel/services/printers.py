@@ -36,6 +36,7 @@ class PrinterProfileUpdate(BaseModel):
     energy: int | None = None
     feed_lines: int | None = None
     paper_mode: str | None = None
+    paper_preset: str | None = None
 
 
 # This is the one process-local discovery cache used by direct service callers.
@@ -195,6 +196,9 @@ def update_printer_profile(
                 changes["paper_mode"] = PaperMode(changes["paper_mode"]).value
             except ValueError as exc:
                 raise ServiceError(400, "Unsupported paper mode", cause=exc) from exc
+        if "paper_mode" in changes:
+            # Another type of paper cannot keep the exact paper chosen before.
+            changes.setdefault("paper_preset", None)
         for name, value in changes.items():
             setattr(profile, name, value)
 

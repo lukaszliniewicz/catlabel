@@ -27,6 +27,7 @@ export default function PrinterSettings() {
   const pInfo = selectedPrinterInfo || {};
   const caps = pInfo.capabilities || {};
   const supportedPaperModes = Array.isArray(pInfo.supported_paper_modes) ? pInfo.supported_paper_modes : [];
+  const papers = pInfo.papers || [];
   const maxSpeed = caps.speed?.max || 100;
   const minEnergy = caps.energy?.min || 1000;
   const maxEnergy = caps.energy?.max || 65535;
@@ -208,7 +209,34 @@ export default function PrinterSettings() {
         </div>
       )}
 
-      {supportedPaperModes.length > 0 && (
+      {papers.length > 0 && (
+        <div>
+          <label className={labelClass} htmlFor={`${tabId}-paper`}>Paper</label>
+          <select id={`${tabId}-paper`}
+            name="paper_preset"
+            value={printerProfile?.paper_preset || ''}
+            onChange={e => updatePrinterProfile({
+              paper_preset: e.target.value,
+              paper_mode: papers.find(({ key }) => key === e.target.value).paper_mode,
+            })}
+            disabled={!isLoaded}
+            className={inputClass}
+          >
+            {supportedPaperModes.map(mode => (
+              <optgroup key={mode.value} label={mode.label}>
+                {papers.filter(paper => paper.paper_mode === mode.value).map(paper => (
+                  <option key={paper.key} value={paper.key}>{paper.label}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
+            Choose the paper in the printer. A wider label is scaled down to fit it.
+          </p>
+        </div>
+      )}
+
+      {papers.length === 0 && supportedPaperModes.length > 0 && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-paper-mode`}>Paper Mode</label>
           <select id={`${tabId}-paper-mode`}

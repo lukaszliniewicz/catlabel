@@ -58,6 +58,18 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(updated.speed, "null returns to the printer's default")
         self.assertEqual(updated.energy, 5)
         self.assertEqual(updated.paper_mode, "plain", "an unsent setting stays")
+        for change, expected in (
+            ({"paper_preset": "roll_56mm"}, "roll_56mm"),
+            ({"speed": 3}, "roll_56mm"),
+            ({"paper_mode": "tag"}, None),
+        ):
+            with self.subTest(change=change):
+                updated = printers.update_printer_profile(
+                    profile.mac_address,
+                    PrinterProfileUpdate.model_validate(change),
+                    db_engine=self.engine,
+                )
+                self.assertEqual(updated.paper_preset, expected)
         for spelling in ("AA:BB:CC:DD:EE:FF", "aa:bb:cc:dd:ee:ff", "AABBCCDDEEFF"):
             with self.subTest(spelling=spelling):
                 found = printers.get_printer_profile(spelling, db_engine=self.engine)

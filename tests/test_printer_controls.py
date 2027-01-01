@@ -75,6 +75,34 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(offered["density"], 130)
         self.assertGreater(min(offered.values()), 50)
 
+    async def test_the_exact_paper_is_used_and_listed(self) -> None:
+        hardware = VendorRegistry.identify_device("APA41_123", None, ADDRESS)
+        self.assertIn(
+            {"key": "luck_a4_roll_56mm", "label": "56 mm roll", "paper_mode": "plain"},
+            hardware["papers"],
+        )
+        for paper_mode, paper_preset, width in (
+            (None, None, 1648),
+            ("folder", None, 1616),
+            ("plain", "luck_a4_roll_56mm", 432),
+            ("folder", "luck_a4_folder_a5", 1108),
+            ("folder", "a paper of another printer", 1616),
+        ):
+            with self.subTest(paper_mode=paper_mode, paper_preset=paper_preset):
+                client = client_module.GenericClient(
+                    SimpleNamespace(name="APA41_123", address=ADDRESS),
+                    hardware,
+                    PrinterProfile(
+                        mac_address=ADDRESS,
+                        paper_mode=paper_mode,
+                        paper_preset=paper_preset,
+                    ),
+                    Settings(),
+                )
+                self.assertEqual(client._selected_paper().render_width_px, width)
+        plain = VendorRegistry.identify_device("GT01", None, ADDRESS)
+        self.assertEqual(plain["papers"], [], "one paper per type needs no list")
+
     async def test_an_unknown_printer_keeps_the_heat_setting(self) -> None:
         hardware = VendorRegistry.identify_device("Nobody knows me", None, ADDRESS)
         self.assertEqual(hardware["model_id"], "generic")

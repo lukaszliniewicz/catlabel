@@ -119,3 +119,16 @@ test('a printer without a default darkness offers Auto and shows it', async () =
   expect(select.selectedOptions[0].textContent).toBe('Auto');
   expect([...select.options].map(option => option.textContent)).toContain('3 - Normal');
 });
+
+test('a printer with several papers of one type lets the user choose the exact one', async () => {
+  const papers = [['roll_216', '216 mm roll', 'plain'], ['roll_56', '56 mm roll', 'plain'], ['a5', 'A5 sheet', 'folder']].map(([key, label, paper_mode]) => ({ key, label, paper_mode }));
+  useStore.setState({ printerProfile: { ...shown, paper_mode: 'plain', paper_preset: 'roll_216' }, savedPrinterProfile: { ...shown, paper_mode: 'plain', paper_preset: 'roll_216' }, selectedPrinterInfo: {
+    capabilities, papers, supported_paper_modes: [{ value: 'plain', label: 'Plain roll' }, { value: 'folder', label: 'Folder' }] } });
+  const { pending } = requests(); await mount();
+  const select = container.querySelector('select[name=paper_preset]');
+  expect(container.querySelector('select[name=paper_mode]')).toBeNull();
+  expect([...select.querySelectorAll('optgroup')].map(group => [group.label, group.children.length])).toEqual([['Plain roll', 2], ['Folder', 1]]);
+  await act(() => { select.value = 'a5'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(pending[0].sent).toEqual({ paper_mode: 'folder', paper_preset: 'a5' });
+  await pending[0].resolve();
+});

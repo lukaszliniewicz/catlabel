@@ -1,9 +1,22 @@
+from typing import Any
+
 from ...protocol.families import get_protocol_behavior
 from ...protocol.families.v5g import V5G_DENSITY_MAX, V5G_DENSITY_MIN
 from ..manifest import VendorManifest
 from ..utils import _registry_models, extract_raw_hardware_info
 from .client import GenericClient
 from .models import PrinterModelRegistry
+
+
+def _papers(model: Any) -> list[dict]:
+    """List the papers of a printer that takes several of the same type."""
+    modes = [paper.paper_mode for paper in model.paper_presets]
+    if len(set(modes)) == len(modes):
+        return []  # The paper mode alone says which one is meant.
+    return [
+        {"key": paper.key, "label": paper.label, "paper_mode": paper.paper_mode}
+        for paper in model.paper_presets
+    ]
 
 
 class GenericManifest(VendorManifest):
@@ -133,6 +146,7 @@ class GenericManifest(VendorManifest):
 
             raw["vendor_display"] = self.display_name
             raw["capabilities"] = self._build_capabilities(raw)
+            raw["papers"] = _papers(model)
             results.append(raw)
 
         return results
@@ -233,6 +247,7 @@ class GenericManifest(VendorManifest):
                 raw["protocol_variant"] = match.protocol_variant
             if raw["vendor"] not in ("niimbot", "phomemo"):
                 raw["vendor_display"] = self.display_name
+                raw["papers"] = _papers(model)
                 raw["capabilities"] = self._build_capabilities(raw)
                 return raw
 

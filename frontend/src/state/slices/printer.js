@@ -224,13 +224,17 @@ export const createPrinterSlice = (set, get) => ({
       const normalizedPaperMode = supportedPaperValues.length > 0
         ? (supportedPaperValues.includes(profile?.paper_mode) ? profile.paper_mode : supportedPaperValues[0])
         : null;
+      const papers = info?.papers || [];
+      const paper = papers.find(({ key }) => key === profile?.paper_preset)
+        || papers.find(({ paper_mode }) => paper_mode === normalizedPaperMode);
 
       if (requestId !== printerProfileRequestId || get().selectedPrinter !== mac) return;
       const shown = {
         speed: normalizedSpeed,
         energy: normalizedEnergy,
         feed_lines: normalizedFeed,
-        paper_mode: normalizedPaperMode
+        paper_mode: normalizedPaperMode,
+        paper_preset: paper?.key ?? null
       };
       set({ printerProfile: shown, savedPrinterProfile: shown });
     } catch (e) {

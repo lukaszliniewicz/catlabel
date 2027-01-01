@@ -326,14 +326,15 @@ class GenericClient(BasePrinterClient):
         return self.model.image_pipeline
 
     def _selected_paper(self):
-        requested_paper_mode = getattr(self.printer_profile, "paper_mode", None)
+        papers = self.model.paper_presets
+        chosen = getattr(self.printer_profile, "paper_preset", None)
+        mode = getattr(self.printer_profile, "paper_mode", None)
         return next(
-            (
-                preset
-                for preset in self.model.paper_presets
-                if requested_paper_mode and preset.paper_mode == requested_paper_mode
+            (paper for paper in papers if chosen and paper.key == chosen),
+            next(
+                (paper for paper in papers if mode and paper.paper_mode == mode),
+                self.model.paper_preset(),
             ),
-            self.model.paper_preset(),
         )
 
     def _paper_image_layout(self) -> PaperImageLayout:

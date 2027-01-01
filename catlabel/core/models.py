@@ -14,6 +14,7 @@ class PrinterProfile(SQLModel, table=True):
     energy: int | None = None
     feed_lines: int | None = None
     paper_mode: str | None = None
+    paper_preset: str | None = None
 
 
 class Font(SQLModel, table=True):
