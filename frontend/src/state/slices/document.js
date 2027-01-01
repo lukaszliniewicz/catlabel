@@ -16,13 +16,12 @@ export const createDocumentSlice = (set, get) => ({
         historyIndex: newIndex,
         selectedId: null,
         selectedIds: [],
-        _isUndoRedo: true,
         canUndo: newIndex > 0,
         canRedo: true
       };
     }
     return state;
-  }),
+  }, false, { history: 'travel' }),
   redo: () => set((state) => {
     if (state.history && state.historyIndex < state.history.length - 1) {
       const newIndex = state.historyIndex + 1;
@@ -32,13 +31,12 @@ export const createDocumentSlice = (set, get) => ({
         historyIndex: newIndex,
         selectedId: null,
         selectedIds: [],
-        _isUndoRedo: true,
         canUndo: true,
         canRedo: newIndex < state.history.length - 1
       };
     }
     return state;
-  }),
+  }, false, { history: 'travel' }),
   items: [],
   canvasWidth: 384,
   canvasHeight: 384,
@@ -316,6 +314,7 @@ export const createDocumentSlice = (set, get) => ({
     };
   }),
   updateItem: (id, newAttrs) => set((state) => {
+    if (!state.items.some(item => item.id === id)) return state;
     const newItems = state.items.map((item) => {
       if (item.id === id) {
         const updatedItem = { ...item, ...newAttrs };

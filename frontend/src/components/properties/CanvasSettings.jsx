@@ -2,7 +2,7 @@ import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from './styles';
-import { MmScrubberInput, ScrubberInput } from '../NumericInput';
+import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
 
 export default function CanvasSettings({ multCopies, setMultCopies }) {
   const { canvasWidth, canvasHeight, canvasBorder, setCanvasBorder, canvasBorderThickness, setCanvasBorderThickness, setCanvasGeometry, getMmToPx, isRotated, setIsRotated, splitMode, setSplitMode, selectedPrinterInfo } = useStore(useShallow(state => ({
@@ -100,7 +100,7 @@ export default function CanvasSettings({ multCopies, setMultCopies }) {
       <div className="flex gap-4">
         <div className="flex-1">
           <label className="block text-[10px] text-neutral-600 dark:text-neutral-300 font-bold uppercase mb-1" htmlFor={`${tabId}-page-copies`}>Copies to Add</label>
-          <input id={`${tabId}-page-copies`} type="number" min="1" value={multCopies} onChange={e => setMultCopies(parseInt(e.target.value) || 1)} className={inputClass} />
+          <NumberField id={`${tabId}-page-copies`} min={1} value={multCopies} onCommit={next => setMultCopies(Math.round(next))} className={inputClass} />
         </div>
       </div>
       <button onClick={() => useStore.getState().multiplyWorkspace(multCopies)} className="w-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 py-2 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 text-[10px] uppercase tracking-widest font-bold">

@@ -1,6 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { Ellipse, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva';
-import Konva from 'konva';
 import { applyVars, calculateAutoFitItem, computeOptimalTextSize, resolveDim, useCodeGenerator } from '../utils/rendering';
 import { useStore } from '../store';
 import { useCanvasImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
@@ -18,31 +17,12 @@ const RasterizedHtml = ({ html, width, height, font = 'Arial' }) => {
 
 const URLImage = ({ src, width, height }) => {
   const image = useCanvasImage(src);
-  const dither = useStore((state) => state.dither);
-  const imageRef = useRef(null);
-
-  useEffect(() => {
-    if (image && imageRef.current && !dither) {
-      imageRef.current.cache();
-    } else {
-      imageRef.current?.clearCache();
-    }
-  }, [image, dither, width, height]);
 
   if (!image) {
     return <Rect width={width} height={height} fill="transparent" />;
   }
 
-  return (
-    <KonvaImage 
-      ref={imageRef}
-      image={image} 
-      width={width} 
-      height={height}
-      filters={dither ? [] : [Konva.Filters.Threshold]}
-      threshold={128}
-    />
-  );
+  return <KonvaImage image={image} width={width} height={height} />;
 };
 
 const CodeImage = ({ type, data, barcodeType, width, height }) => {

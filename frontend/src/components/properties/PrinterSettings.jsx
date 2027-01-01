@@ -1,17 +1,18 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from './styles';
-import { apiJson } from '../../utils/apiClient';
-import { isPrinterProfile } from '../../domain/printer';
-
-const profileSnapshot = profile => JSON.stringify([profile?.speed, profile?.energy, profile?.feed_lines, profile?.paper_mode || null]);
+import { NumberField } from '../NumericInput';
 
 export default function PrinterSettings() {
-  const { selectedPrinter, selectedPrinterInfo, printerProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
+  const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, printerProfileSave, updatePrinterProfile, savePrinterProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
     selectedPrinter: state.selectedPrinter,
     selectedPrinterInfo: state.selectedPrinterInfo,
     printerProfile: state.printerProfile,
+    savedPrinterProfile: state.savedPrinterProfile,
+    printerProfileSave: state.printerProfileSave,
+    updatePrinterProfile: state.updatePrinterProfile,
+    savePrinterProfile: state.savePrinterProfile,
     dither: state.dither,
     setDither: state.setDither,
     canvasWidth: state.canvasWidth,
@@ -40,26 +41,17 @@ export default function PrinterSettings() {
     caps.energy?.available && `Energy ${caps.energy.default ?? 'Auto'}`,
   ].filter(Boolean).join(', ');
 
-  const request = useRef(0);
-  const [save, setSave] = useState({ status: 'idle' });
-  const samePrinter = save.printer === selectedPrinter;
-  const isSaving = samePrinter && save.status === 'saving';
-  const snapshot = profileSnapshot(printerProfile);
+  const isLoaded = Boolean(selectedPrinter && savedPrinterProfile);
   const handleProfileChange = (e) => {
     const { name, value } = e.target;
     if (name === 'paper_mode') {
-      useStore.setState((state) => ({
-        printerProfile: {
-          ...state.printerProfile,
-          paper_mode: value || null
-        }
-      }));
+      updatePrinterProfile({ paper_mode: value || null });
       return;
     }
 
     const rawValue = Number(value);
 
-    let nextValue = Number.isFinite(rawValue) ? rawValue : 0;
+    let nextValue = Number.isFinite(rawValue) ? Math.round(rawValue) : 0;
 
     if (name === 'speed') {
       nextValue = Math.max(0, Math.min(nextValue, maxSpeed));
@@ -71,30 +63,9 @@ export default function PrinterSettings() {
       nextValue = Math.max(0, nextValue);
     }
 
-    useStore.setState((state) => ({
-      printerProfile: {
-        ...state.printerProfile,
-        [name]: nextValue
-      }
-    }));
+    updatePrinterProfile({ [name]: nextValue });
   };
 
-  const handleSaveProfile = async () => {
-    if (!selectedPrinter || isSaving) return;
-    const id = ++request.current;
-    const printer = selectedPrinter;
-    const profile = { ...useStore.getState().printerProfile };
-    setSave({ status: 'saving', printer });
-    try {
-      const result = await apiJson(`/api/printers/${printer}/profile`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...profile, paper_mode: profile.paper_mode || '' })
-      }, { validate: isPrinterProfile });
-      if (request.current === id) setSave({ status: 'saved', printer, snapshot: profileSnapshot(result) });
-    } catch (error) {
-      if (request.current === id) setSave({ status: 'failed', printer, error: error.message || 'Failed to save the printer profile.' });
-    }
-  };
   return <>
     <div className="space-y-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
       <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Printer Config</h2>
@@ -141,15 +112,14 @@ export default function PrinterSettings() {
             {usesRawDensity ? 'Print Density Override' : 'Print Darkness'} ({minDensity} - {maxDensity})
           </label>
           {usesRawDensity ? (
-            <input id={`${tabId}-density`}
-              type="number"
+            <NumberField id={`${tabId}-density`}
               name="energy"
               min={allowsAutomaticDensity ? 0 : minDensity}
               max={maxDensity}
               step={1}
               value={printerProfile?.energy ?? (allowsAutomaticDensity ? 0 : caps.density.default ?? minDensity)}
-              onChange={handleProfileChange}
-              disabled={!selectedPrinter}
+              onCommit={next => handleProfileChange({ target: { name: 'energy', value: next } })}
+              disabled={!isLoaded}
               className={inputClass}
             />
           ) : (
@@ -157,9 +127,10 @@ export default function PrinterSettings() {
               name="energy"
               value={printerProfile?.energy ?? caps.density.default ?? 3}
               onChange={handleProfileChange}
-              disabled={!selectedPrinter}
+              disabled={!isLoaded}
               className={inputClass}
             >
+              {allowsAutomaticDensity && <option value={0}>Auto</option>}
               {Array.from({ length: Math.max(0, maxDensity - minDensity + 1) }, (_, i) => minDensity + i).map((level) => (
                 <option key={level} value={level}>
                   {level} - {level <= 2 ? 'Light' : level >= (maxDensity - 1) ? 'Dark' : 'Normal'}
@@ -183,14 +154,13 @@ export default function PrinterSettings() {
       {caps.speed?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-speed`}>Speed Override (0 = Auto)</label>
-          <input id={`${tabId}-speed`}
-            type="number"
+          <NumberField id={`${tabId}-speed`}
             name="speed"
             min={0}
             max={maxSpeed}
             value={printerProfile?.speed || 0}
-            onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            onCommit={next => handleProfileChange({ target: { name: 'speed', value: next } })}
+            disabled={!isLoaded}
             className={inputClass}
           />
           <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
@@ -206,15 +176,14 @@ export default function PrinterSettings() {
       {caps.energy?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-energy`}>Energy Override (0 = Auto)</label>
-          <input id={`${tabId}-energy`}
-            type="number"
+          <NumberField id={`${tabId}-energy`}
             name="energy"
             min={0}
             max={maxEnergy}
             step={caps.energy.step || 500}
             value={printerProfile?.energy || 0}
-            onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            onCommit={next => handleProfileChange({ target: { name: 'energy', value: next } })}
+            disabled={!isLoaded}
             className={inputClass}
           />
           <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
@@ -226,13 +195,12 @@ export default function PrinterSettings() {
       {caps.feed?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-feed`}>Feed Lines (Tear Padding)</label>
-          <input id={`${tabId}-feed`}
-            type="number"
+          <NumberField id={`${tabId}-feed`}
             name="feed_lines"
             min={0}
             value={printerProfile?.feed_lines ?? (caps.feed.default || 50)}
-            onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            onCommit={next => handleProfileChange({ target: { name: 'feed_lines', value: next } })}
+            disabled={!isLoaded}
             className={inputClass}
           />
         </div>
@@ -245,7 +213,7 @@ export default function PrinterSettings() {
             name="paper_mode"
             value={printerProfile?.paper_mode || supportedPaperModes[0]?.value || ''}
             onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            disabled={!isLoaded}
             className={inputClass}
           >
             {supportedPaperModes.map((mode) => (
@@ -260,18 +228,13 @@ export default function PrinterSettings() {
         </div>
       )}
 
-      <p role="status" aria-live="polite">{samePrinter && save.status === 'saved' && snapshot === save.snapshot ? 'Printer settings saved.' : samePrinter && save.status === 'saved' ? 'Printer settings changed since the last save.' : ''}</p>
-      {samePrinter && save.status === 'failed' && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{save.error}</p>}
-      <button
-        onClick={handleSaveProfile}
-        disabled={isSaving || !selectedPrinter}
-        className={`w-full mt-4 py-3 rounded-none transition-colors text-xs uppercase tracking-widest font-bold border
-          ${isSaving
-            ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700'
-            : 'bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent hover:bg-neutral-800 dark:hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed'}`}
-      >
-        {isSaving ? 'Saving printer settings…' : 'Save Printer Settings'}
-      </button>
+      {isLoaded && <p role="status" aria-live="polite" className="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ idle: 'Changes are saved for this printer as you make them.', saving: 'Saving printer settings…', saved: 'Printer settings saved.', failed: '' }[printerProfileSave.status]}
+      </p>}
+      {printerProfileSave.status === 'failed' && <div role="alert" className="text-sm text-red-800 dark:text-red-300">
+        {printerProfileSave.error}
+        <button type="button" onClick={savePrinterProfile} className="ml-2 min-h-11 px-2 underline">Try again</button>
+      </div>}
     </div>
 
   </>;

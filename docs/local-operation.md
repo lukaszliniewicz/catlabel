@@ -27,7 +27,9 @@ Every `/api` request, including GET, requires `X-CatLabel-Client: 1`. The bundle
 curl -H 'X-CatLabel-Client: 1' http://localhost:8000/api/health
 ```
 
-If a token is configured, also send `Authorization: Bearer <token>`, or use the browser session cookie. All API methods are protected because some existing GET endpoints scan devices or initialize local data. API and sign-in responses use `Cache-Control: no-store`.
+If a token is configured, also send `Authorization: Bearer <token>`, or use the browser session cookie. All API methods are protected because some existing GET endpoints scan devices or initialize local data. API and sign-in responses use `Cache-Control: no-store`. Browsers may keep the hashed files under `/assets`, and check for a newer page every time.
+
+Labels rendered on the server, by an agent or through the print API, sign in with the same token. They load nothing from other websites, so upload pictures instead of linking to them.
 
 ## Saved AI credentials
 

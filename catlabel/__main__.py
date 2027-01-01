@@ -4,6 +4,7 @@ import webbrowser
 
 import uvicorn
 
+from . import __version__
 from .core.server_security import ServerSecurity
 
 
@@ -25,7 +26,9 @@ def open_browser_when_ready(
             return False
         sleeper(poll_interval)
 
-    browser_open(browser_url or f"http://localhost:{port}")
+    # A new address per version, because a browser may still hold the page that an
+    # earlier version served without cache rules.
+    browser_open(f"{browser_url or f'http://localhost:{port}'}/?v={__version__}")
     return True
 
 

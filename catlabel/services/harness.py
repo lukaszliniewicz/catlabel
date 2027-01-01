@@ -295,7 +295,6 @@ class HarnessServices:
         ):
             raise ValueError("Select existing unique pages.")
         render_document = copy.deepcopy(document)
-        render_document["__secure_network__"] = True
         # Show the label as it reads. _execute turns it for the print head, once.
         render_document["isRotated"] = False
         render_document["pageLayouts"] = [

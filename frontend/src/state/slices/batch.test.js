@@ -89,3 +89,13 @@ test('preparation progress rejects stale callbacks and cannot move backwards', a
   useStore.getState().reportPrintPreparation(id, 1);
   expect(useStore.getState().printPreparationProgress).toEqual({ completed: 0, total: 1 });
 });
+
+test('a print request never moves to a printer chosen while its settings were being saved', async () => {
+  let saved;
+  useStore.setState({ savePrinterProfile: () => new Promise(resolve => { saved = resolve; }) });
+  const request = useStore.getState().printPages([0]);
+  useStore.setState({ selectedPrinter: '11:22:33:44:55:66' });
+  saved(true); await request;
+  expect(useStore.getState()).toMatchObject({ pendingPrintJob: null, isPreparingForPrint: false });
+  expect(useStore.getState().apiError).toContain('another printer was selected');
+});

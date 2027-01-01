@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import {
+  changedPrinterSettings,
   isPrinterProfile,
   isPrinterScanResponse,
   isPrinterSupportedModelsResponse,
@@ -122,4 +123,15 @@ test('printer profile preserves backend nullable settings', () => {
     feed_lines: '0',
     paper_mode: null,
   })).toBe(false);
+});
+
+test('only changed printer settings are listed and automatic ones become null', () => {
+  const saved = { speed: 4, energy: 3, feed_lines: 50, paper_mode: 'label' };
+  const changed = (edits, density) => changedPrinterSettings(saved, { ...saved, ...edits }, { density });
+  expect(changed({})).toEqual({});
+  expect(changed({ speed: 0, feed_lines: 0 })).toEqual({ speed: null, feed_lines: 0 });
+  expect(changed({ paper_mode: null })).toEqual({ paper_mode: null });
+  expect(changed({ energy: 0 }, { available: true, allow_auto: true })).toEqual({ energy: null });
+  expect(changed({ energy: 0 }, { available: true, min: 0, allow_auto: false })).toEqual({ energy: 0 });
+  expect(changed({ energy: 0 }, { available: false })).toEqual({ energy: null });
 });

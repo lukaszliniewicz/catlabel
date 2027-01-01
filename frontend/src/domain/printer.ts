@@ -91,6 +91,30 @@ export interface PrinterProfile {
   [metadata: string]: unknown;
 }
 
+const PRINTER_SETTINGS = ['speed', 'energy', 'feed_lines', 'paper_mode'] as const;
+
+export type PrinterSettings = Pick<PrinterProfile, typeof PRINTER_SETTINGS[number]>;
+
+/**
+ * List only what was edited, because the panel also shows defaults that nobody chose.
+ * Null returns a setting to the printer's own default, which the panel shows as 0.
+ */
+export const changedPrinterSettings = (
+  saved: PrinterSettings,
+  edited: PrinterSettings,
+  capabilities?: Partial<PrinterCapabilities>,
+): Partial<PrinterSettings> => {
+  const zeroIsAutomatic = {
+    speed: true,
+    energy: !capabilities?.density?.available || Boolean(capabilities.density.allow_auto),
+    feed_lines: false,
+    paper_mode: false,
+  };
+  return Object.fromEntries(PRINTER_SETTINGS
+    .filter(name => edited[name] !== saved[name])
+    .map(name => [name, edited[name] === 0 && zeroIsAutomatic[name] ? null : edited[name]]));
+};
+
 type UnknownRecord = Record<string, unknown>;
 type ValueGuard<T> = (value: unknown) => value is T;
 

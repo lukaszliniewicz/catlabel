@@ -7,41 +7,95 @@ import PrinterSettings from './PrinterSettings';
 let root, container;
 const original = useStore.getState();
 const profile = { id: 1, name: null, mac_address: 'printer-a', transport: 'BLE', default_darkness: 3, speed: 0, energy: 3, feed_lines: 50, paper_mode: null };
+const shown = { speed: 0, energy: 3, feed_lines: 50, paper_mode: null };
+const capabilities = { density: { available: true, min: 1, max: 5 } };
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  useStore.setState({ ...original, selectedPrinter: 'printer-a', selectedPrinterInfo: { capabilities: { density: { available: true, min: 1, max: 5 } } }, printerProfile: profile }, true);
+  useStore.setState({ ...original, selectedPrinter: 'printer-a', selectedPrinterInfo: { capabilities }, printerProfile: shown, savedPrinterProfile: shown }, true);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(() => root.unmount()); container.remove(); useStore.setState(original, true); vi.restoreAllMocks(); });
 const mount = () => act(() => root.render(<PrinterSettings />));
-const save = () => act(() => [...container.querySelectorAll('button')].find(button => button.textContent.includes('Save Printer Settings')).click());
-test('pending and failed saves never announce success and retain the edited profile', async () => {
-  let reject;
-  vi.spyOn(apiClient, 'apiJson').mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
-  await mount(); await save();
-  expect(container.textContent).toContain('Saving printer settings'); expect(container.textContent).not.toContain('settings saved');
-  await act(() => reject(new Error('Printer profile rejected')));
-  expect(container.querySelector('[role=alert]').textContent).toBe('Printer profile rejected');
-  expect(container.textContent).not.toContain('settings saved'); expect(useStore.getState().printerProfile.energy).toBe(3);
+const choose = value => act(() => {
+  const select = container.querySelector('select[name=energy]');
+  select.value = value; select.dispatchEvent(new Event('change', { bubbles: true }));
 });
-test('acknowledgement belongs to submitted values and keeps edits made during the request', async () => {
-  let resolve;
-  const api = vi.spyOn(apiClient, 'apiJson').mockImplementation(() => new Promise(done => { resolve = done; }));
-  await mount(); await save();
-  expect(JSON.parse(api.mock.calls[0][1].body).paper_mode).toBe('');
-  await act(() => useStore.setState({ printerProfile: { ...profile, energy: 4 } }));
-  await act(() => resolve(profile));
-  expect(container.textContent).toContain('changed since the last save'); expect(useStore.getState().printerProfile.energy).toBe(4);
-});
-test('older printer save cannot replace a later printer acknowledgement', async () => {
+const requests = () => {
   const pending = [];
-  vi.spyOn(apiClient, 'apiJson').mockImplementation(() => new Promise(resolve => pending.push(resolve)));
-  await mount(); await save();
-  await act(() => useStore.setState({ selectedPrinter: 'printer-b', printerProfile: { ...profile, energy: 4 } }));
-  await save(); await act(() => pending[1]({ ...profile, energy: 4 }));
+  const api = vi.spyOn(apiClient, 'apiJson').mockImplementation((url, options) => new Promise((resolve, reject) => pending.push({
+    url, sent: options?.body && JSON.parse(options.body), resolve: () => act(async () => resolve(profile)), reject: error => act(async () => reject(error))
+  })));
+  return { api, pending };
+};
+test('each change is saved by itself and never together with the defaults on display', async () => {
+  const { pending } = requests();
+  await mount(); expect(container.textContent).toContain('saved for this printer as you make them');
+  await choose('4');
+  expect(pending).toMatchObject([{ url: '/api/printers/printer-a/profile', sent: { energy: 4 } }]);
+  expect(container.textContent).toContain('Saving printer settings'); expect(container.textContent).not.toContain('settings saved');
+  await pending[0].resolve();
   expect(container.textContent).toContain('Printer settings saved');
-  await act(() => pending[0](profile));
-  expect(container.textContent).toContain('Printer settings saved'); expect(container.textContent).not.toContain('changed since');
+});
+test('changes made during a save follow it in order, including a change back', async () => {
+  const { pending } = requests();
+  await mount(); await choose('4'); await choose('5'); await choose('3');
+  expect(pending).toHaveLength(1);
+  await pending[0].resolve();
+  expect(pending[1].sent).toEqual({ energy: 3 });
+  await pending[1].resolve();
+  expect(pending).toHaveLength(2); expect(container.textContent).toContain('Printer settings saved');
+});
+test('a failed save keeps the change, says so and can be repeated', async () => {
+  const { pending } = requests();
+  await mount(); await choose('4'); await pending[0].reject(new Error('Printer profile rejected'));
+  expect(container.querySelector('[role=alert]').textContent).toContain('Printer profile rejected');
+  expect(container.textContent).not.toContain('settings saved'); expect(useStore.getState().printerProfile.energy).toBe(4);
+  await act(() => container.querySelector('[role=alert] button').click());
+  expect(pending[1].sent).toEqual({ energy: 4 }); await pending[1].resolve();
+  expect(container.querySelector('[role=alert]')).toBeNull();
+});
+test('a change that may have been stored is sent again after changing it back', async () => {
+  const { pending } = requests();
+  await mount(); await choose('4'); await pending[0].reject(new Error('answer lost')); await choose('3');
+  expect(pending[1].sent).toEqual({ energy: 3 });
+  await pending[1].resolve();
+  expect(container.querySelector('[role=alert]')).toBeNull(); expect(container.textContent).toContain('Printer settings saved');
+});
+test('another printer waits until the changes of the previous one are stored', async () => {
+  const { pending } = requests();
+  await mount(); await choose('4');
+  let selected;
+  await act(async () => { selected = useStore.getState().setSelectedPrinter('printer-b', { dpi: 203, capabilities }); });
+  expect(useStore.getState().selectedPrinter).toBe('printer-a');
+  await pending[0].resolve();
+  expect(pending.map(({ url, sent }) => [url, sent])).toEqual([
+    ['/api/printers/printer-a/profile', { energy: 4 }], ['/api/printers/printer-b/profile', undefined]
+  ]);
+  await pending[1].resolve(); await act(() => selected);
+  expect(useStore.getState()).toMatchObject({ selectedPrinter: 'printer-b', printerProfile: { energy: 3 } });
+});
+test('printing waits for changed settings and stops when they cannot be stored', async () => {
+  const { pending } = requests();
+  await mount(); await choose('4');
+  let printing;
+  await act(async () => { printing = useStore.getState().printPages([0]); });
+  expect(useStore.getState().isPreparingForPrint).toBe(false);
+  await pending[0].reject(new Error('offline')); await act(() => printing);
+  expect(useStore.getState()).toMatchObject({ isPreparingForPrint: false, apiError: expect.stringContaining('Nothing was printed') });
+  await act(async () => { printing = useStore.getState().printPages([0]); });
+  await pending[1].resolve(); await act(() => printing);
+  expect(useStore.getState().isPreparingForPrint).toBe(true);
+});
+test('settings stay locked until the selected printer has loaded', async () => {
+  let load;
+  vi.spyOn(apiClient, 'apiJson').mockImplementation(() => new Promise(resolve => { load = resolve; }));
+  await mount();
+  let selected;
+  await act(() => { selected = useStore.getState().setSelectedPrinter('printer-b', { dpi: 203, capabilities }); });
+  expect(container.querySelector('select[name=energy]').disabled).toBe(true);
+  await act(async () => { load({ ...profile, mac_address: 'printer-b', energy: 5 }); await selected; });
+  expect(container.querySelector('select[name=energy]').disabled).toBe(false);
+  expect(container.querySelector('select[name=energy]').value).toBe('5');
 });
 test('dithering reflects external store changes without an unrelated panel render', async () => {
   await mount(); await act(() => useStore.getState().setDither(false));

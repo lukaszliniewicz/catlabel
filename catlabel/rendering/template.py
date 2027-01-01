@@ -4,6 +4,7 @@ import asyncio
 import logging
 import math
 import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -87,6 +88,24 @@ def _headless_url() -> str:
             "with /index.html?mode=headless."
         )
     return configured
+
+
+def _own_requests_only(page_url: str) -> Callable[[Any], Awaitable[None]]:
+    page = urlsplit(page_url)
+
+    async def handle(route: Any) -> None:
+        requested = urlsplit(route.request.url)
+        if requested.scheme in {"data", "blob"} or (
+            requested.scheme == page.scheme
+            and requested.hostname == page.hostname
+            # Browsers leave the standard port out of an address.
+            and (requested.port or 80) == (page.port or 80)
+        ):
+            await route.continue_()
+        else:
+            await route.abort("blockedbyclient")
+
+    return handle
 
 
 def _decode_browser_image(data_url_or_b64: str) -> Image.Image:
@@ -453,29 +472,15 @@ class BrowserRenderer:
             browser = await self._ensure_browser()
             check_active()
             access_token = os.environ.get("CATLABEL_ACCESS_TOKEN", "")
-            if canvas_state.get("__secure_network__") is True and access_token:
-                context = await browser.new_context(
-                    extra_http_headers={"Authorization": "Bearer " + access_token}
-                )
-            else:
-                context = await browser.new_context()
+            context = await browser.new_context(
+                extra_http_headers={"Authorization": f"Bearer {access_token}"}
+                if access_token
+                else None
+            )
             job.context = context
             check_active()
-            if canvas_state.get("__secure_network__") is True:
-                allowed = urlsplit(job.url)
-
-                async def filter_network(route: Any) -> None:
-                    requested = urlsplit(route.request.url)
-                    if requested.scheme in {"data", "blob"} or (
-                        requested.scheme == allowed.scheme
-                        and requested.hostname == allowed.hostname
-                        and requested.port == allowed.port
-                    ):
-                        await route.continue_()
-                    else:
-                        await route.abort("blockedbyclient")
-
-                await context.route("**/*", filter_network)
+            # Labels never contact other sites, so those cannot see the token either.
+            await context.route("**/*", _own_requests_only(job.url))
             page = await context.new_page()
             check_active()
 

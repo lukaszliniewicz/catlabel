@@ -38,7 +38,17 @@ export const createBatchSlice = (set, get) => ({
     return { selectedPagesForPrint: [...current, pageIndex] };
   }),
   printPages: async (pageIndices) => {
+    const requestedPrinter = get().selectedPrinter;
+    const saving = get().savePrinterProfile();
+    if (saving && !(await saving)) {
+      set({ apiError: 'Nothing was printed, because the changed printer settings could not be saved.' });
+      return;
+    }
     const state = get();
+    if (state.selectedPrinter !== requestedPrinter) {
+      set({ apiError: 'Nothing was printed, because another printer was selected in the meantime. Print again to use it.' });
+      return;
+    }
 
     if (state.isPreparingForPrint || state.isPrinting) {
       return;

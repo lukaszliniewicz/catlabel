@@ -1,3 +1,8 @@
+/** List the {{ names }} in a text. Names starting with $ are built in, such as {{ $date }}. */
+export const findVariables = (text) => (
+  Array.from(String(text ?? '').matchAll(/{{\s*([^{}$\s][^{}]*?)\s*}}/g), ([, name]) => name)
+);
+
 export const applyVars = (str, record) => {
   if (!str) return str;
 
@@ -7,7 +12,7 @@ export const applyVars = (str, record) => {
     Object.keys(record).forEach((key) => {
       const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`{{\\s*${escapedKey}\\s*}}`, 'g');
-      result = result.replace(regex, String(record[key] ?? ''));
+      result = result.replace(regex, () => String(record[key] ?? ''));
     });
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { apiJson, isObjectPayload } from '../utils/apiClient';
 import limits from '../../../catlabel/data/resource_limits.json';
+import { newId } from '../utils/newId';
 
 const changedMessage = 'The design changed during import. Nothing was added; choose the file again when ready.';
 const sameDocument = (state, captured) => state.documentSessionId === captured.documentSessionId
@@ -106,7 +107,7 @@ export default function useMediaImport() {
         if (pixels > limits.max_render_pixels) throw new Error('Imported pages exceed the supported total image pixel budget. Nothing was added.');
         const width = Math.min(dimensions.width, captured.canvasWidth);
         const height = width * dimensions.height / dimensions.width;
-        imported.push({ id: crypto.randomUUID(), type: 'image', src: source, x: 0, y, width, height, pageIndex: captured.currentPage });
+        imported.push({ id: newId(), type: 'image', src: source, x: 0, y, width, height, pageIndex: captured.currentPage });
         y += height + 10;
       }
       if (active.controller.signal.aborted) throw active.controller.signal.reason;

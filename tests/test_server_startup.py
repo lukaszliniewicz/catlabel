@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
+from catlabel import __version__
 from catlabel.__main__ import open_browser_when_ready
 
 
@@ -17,7 +18,7 @@ class ServerStartupTests(unittest.TestCase):
             browser_open=opened_urls.append,
         )
         self.assertTrue(opened)
-        self.assertEqual(opened_urls, ["http://192.168.1.20:8000"])
+        self.assertEqual(opened_urls, [f"http://192.168.1.20:8000/?v={__version__}"])
 
     def test_browser_opens_only_after_server_reports_ready(self) -> None:
         server = SimpleNamespace(started=False, should_exit=False)
@@ -38,7 +39,7 @@ class ServerStartupTests(unittest.TestCase):
 
         self.assertTrue(opened)
         self.assertEqual(sleeps, [0.25])
-        self.assertEqual(opened_urls, ["http://localhost:8123"])
+        self.assertEqual(opened_urls, [f"http://localhost:8123/?v={__version__}"])
 
     def test_browser_does_not_open_if_server_exits_during_startup(self) -> None:
         server = SimpleNamespace(started=False, should_exit=False)

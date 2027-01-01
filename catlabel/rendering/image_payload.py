@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Sequence
+from contextlib import suppress
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ..core.resource_limits import (
     MAX_IMAGE_BYTES,
@@ -14,6 +15,19 @@ from ..core.resource_limits import (
     ResourceLimitError,
     validate_image_budget,
 )
+
+
+def flatten_on_white(picture: Image.Image) -> Image.Image:
+    """Show a picture as paper would: upright, and white where it is transparent."""
+    picture.load()
+    with suppress(Exception):  # A damaged camera note should not cost the picture.
+        ImageOps.exif_transpose(picture, in_place=True)
+    if not picture.has_transparency_data:
+        return picture.convert("RGB")
+    with picture.convert("RGBA") as layer:
+        paper = Image.new("RGB", layer.size, "white")
+        paper.paste(layer, mask=layer)
+        return paper
 
 
 def decode_image_payloads(
@@ -35,7 +49,7 @@ def decode_image_payloads(
                 raise ResourceLimitError("An image exceeds the byte limit.")
             with Image.open(BytesIO(decoded)) as source:
                 pixels = validate_image_budget(source.width, source.height, pixels)
-                rendered = source.convert("RGB")
+                rendered = flatten_on_white(source)
             images.append(rendered)
             if rotate:
                 rotated = rendered.rotate(90, expand=True)

@@ -1,4 +1,5 @@
 import resourceLimits from '../../../catlabel/data/resource_limits.json';
+import { findVariables } from '../domain/variables';
 
 export const MAX_BATCH_RECORDS = resourceLimits.max_batch_records;
 export const MAX_PRINT_JOBS = resourceLimits.max_print_jobs;
@@ -96,7 +97,6 @@ const collectTemplateText = (item) => {
 };
 
 export const extractTemplateVariables = ({ items = [], pageLayouts = [] } = {}) => {
-  const variables = new Set();
   const values = [
     ...(Array.isArray(items) ? items : []).flatMap(collectTemplateText),
     ...(Array.isArray(pageLayouts) ? pageLayouts : []).flatMap((layout) => [
@@ -105,16 +105,48 @@ export const extractTemplateVariables = ({ items = [], pageLayouts = [] } = {}) 
     ])
   ];
 
-  values.forEach((value) => {
-    const matches = String(value || '').match(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g) || [];
-    matches.forEach((match) => variables.add(match.replace(/[{}]/g, '').trim()));
-  });
+  return [...new Set(values.flatMap(findVariables))];
+};
 
-  return [...variables];
+export const LEGACY_ENCODINGS = [
+  { value: 'windows-1250', label: 'Central European (Windows-1250)' },
+  { value: 'windows-1252', label: 'Western European (Windows-1252)' }
+];
+const CENTRAL_EUROPEAN = new Set(['bs', 'cs', 'hr', 'hu', 'pl', 'ro', 'sk', 'sl', 'sq']);
+
+/** Excel often saves CSV in an old regional encoding, which a file does not name. */
+export const decodeCsv = (bytes, language = navigator.language) => {
+  const [first, second] = new Uint8Array(bytes);
+  const wide = first === 0xff && second === 0xfe ? 'utf-16le' : first === 0xfe && second === 0xff ? 'utf-16be' : null;
+  if (wide) return { text: new TextDecoder(wide).decode(bytes), encoding: wide };
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'utf-8' };
+  } catch {
+    const central = CENTRAL_EUROPEAN.has(String(language).slice(0, 2).toLowerCase());
+    const encoding = central ? 'windows-1250' : 'windows-1252';
+    return { text: new TextDecoder(encoding).decode(bytes), encoding };
+  }
+};
+
+/**
+ * Choose the separator that splits the first rows as often as the header. If several do,
+ * or none, take the most frequent one. Without any, the file is a single column.
+ */
+const findSeparator = (text) => {
+  const [header, ...rows] = text.replace(/"(?:[^"]|"")*"/g, '').split(/[\r\n]+/).filter(line => line.trim()).slice(0, 6);
+  const count = (line, separator) => line.split(separator).length - 1;
+  // On a tie the commas belong to the names, as in "Price, EUR;Weight".
+  const [best] = [';', '\t', ',']
+    .map(separator => ({ separator, columns: count(header || '', separator) }))
+    .filter(({ columns }) => columns > 0)
+    .map(choice => ({ ...choice, fits: rows.every(row => count(row, choice.separator) === choice.columns) }))
+    .sort((left, right) => right.fits - left.fits || right.columns - left.columns);
+  return best?.separator ?? null;
 };
 
 const parseCsvRows = (input) => {
   const text = String(input || '').replace(/^\uFEFF/, '');
+  const separator = findSeparator(text);
   const rows = [];
   let row = [];
   let field = '';
@@ -138,7 +170,7 @@ const parseCsvRows = (input) => {
 
     if (char === '"' && field.length === 0) {
       quoted = true;
-    } else if (char === ',') {
+    } else if (char === separator) {
       row.push(field);
       field = '';
     } else if (char === '\n' || char === '\r') {
@@ -163,6 +195,7 @@ export const parseCsvRecords = (input, limit = MAX_BATCH_RECORDS) => {
   if (rows.length === 0) return { headers: [], records: [] };
 
   const headers = rows[0].map((header) => header.trim());
+  while (headers.length > 1 && !headers.at(-1)) headers.pop();
   if (headers.some((header) => !header)) {
     throw new Error('Every CSV column must have a non-empty header.');
   }
@@ -173,8 +206,32 @@ export const parseCsvRecords = (input, limit = MAX_BATCH_RECORDS) => {
   const dataRows = rows.slice(1);
   if (dataRows.length > limit) throw limitError('This CSV', dataRows.length, limit);
 
+  dataRows.forEach((values, index) => {
+    if (values.slice(headers.length).some((value) => value.trim())) {
+      throw new Error(`Row ${index + 2} has more values than there are columns. Put quotes around a value that contains the separator.`);
+    }
+  });
+
   const records = dataRows.map((values) => Object.fromEntries(
     headers.map((header, index) => [header, values[index]?.trim() || ''])
   ));
   return { headers, records };
+};
+
+const comparable = (name) => name.normalize('NFC').toLocaleLowerCase().replace(/[\s_-]+/g, '');
+
+/** Pair each variable with the column of the same name, whatever its case and spacing. */
+export const matchColumns = (variables, headers) => Object.fromEntries(variables.map((variable) => [
+  variable,
+  headers.includes(variable) ? variable
+    : headers.find((header) => comparable(header) === comparable(variable)) ?? ''
+]));
+
+/** Rename the chosen columns to their variables, keep the others and leave skipped variables blank. */
+export const renameColumns = (records, mapping) => {
+  const renamed = new Set(Object.values(mapping).filter(Boolean));
+  return records.map((record) => ({
+    ...Object.fromEntries(Object.entries(record).filter(([header]) => !renamed.has(header))),
+    ...Object.fromEntries(Object.entries(mapping).map(([variable, header]) => [variable, header ? record[header] : '']))
+  }));
 };

@@ -9,7 +9,7 @@ from PIL import Image, ImageFont
 from catlabel.rendering.converters.base import RasterConverter
 from catlabel.rendering.converters.pdf import PdfConverter
 from catlabel.rendering.converters.text import TextConverter
-from catlabel.rendering.renderer import _flattened_data
+from catlabel.rendering.renderer import _flattened_data, image_to_bw_pixels
 
 
 class RenderingContractTests(unittest.TestCase):
@@ -32,6 +32,14 @@ class RenderingContractTests(unittest.TestCase):
                 ):
                     warnings.simplefilter("ignore", DeprecationWarning)
                     self.assertEqual(list(_flattened_data(image)), pixels)
+
+    def test_dark_areas_print_black_without_dithering(self) -> None:
+        for colour in ("#333333", "navy", "red"):
+            with self.subTest(colour=colour):
+                image = Image.new("RGB", (8, 8), colour)
+                self.assertEqual(image_to_bw_pixels(image, dither=False), [1] * 64)
+        greys = Image.frombytes("L", (4, 1), bytes([0, 127, 128, 255]))
+        self.assertEqual(image_to_bw_pixels(greys, dither=False), [1, 1, 0, 0])
 
     def test_flattened_data_rejects_rgb_images(self) -> None:
         with self.assertRaisesRegex(ValueError, "mode 'L' or '1'"):

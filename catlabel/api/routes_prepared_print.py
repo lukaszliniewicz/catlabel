@@ -17,6 +17,7 @@ from ..core.resource_limits import (
     ResourceLimitError,
     validate_image_budget,
 )
+from ..rendering.image_payload import flatten_on_white
 from ..rendering.owned_decode import decode_owned
 from ..services.prepared_prints import (
     PreparedPrintCapacityError,
@@ -89,7 +90,7 @@ def _decode_prepared_png(
             if source.format != "PNG":
                 raise PreparedPrintInvalidImage("Prepared page must be a PNG.")
             validate_image_budget(source.width, source.height, pixels_so_far)
-            image = source.convert("RGB")
+            image = flatten_on_white(source)
         if rotate:
             rotated = image.rotate(90, expand=True)
             image.close()
