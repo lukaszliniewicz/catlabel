@@ -42,24 +42,18 @@ def rle_encode_line(line: list[int]) -> list[int]:
     return runs
 
 
+_BINARY_DIGITS = b"0" + b"1" * 255
+
+
 def pack_line(line: Sequence[int], lsb_first: bool) -> bytes:
     """Pack a 1-bit line into bytes, with selectable bit order."""
-    out = bytearray()
-    for i in range(0, len(line), 8):
-        chunk = list(line[i : i + 8])
-        if len(chunk) < 8:
-            chunk.extend([0] * (8 - len(chunk)))
-        value = 0
-        if lsb_first:
-            for bit, pix in enumerate(chunk):
-                if pix:
-                    value |= 1 << bit
-        else:
-            for bit, pix in enumerate(chunk):
-                if pix:
-                    value |= 1 << (7 - bit)
-        out.append(value)
-    return bytes(out)
+    size = (len(line) + 7) // 8
+    if size == 0:
+        return b""
+    digits = bytes(line).translate(_BINARY_DIGITS).ljust(size * 8, b"0")
+    if lsb_first:
+        return int(digits[::-1], 2).to_bytes(size, "little")
+    return int(digits, 2).to_bytes(size, "big")
 
 
 def build_line_packets(

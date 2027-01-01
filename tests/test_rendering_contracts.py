@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import unittest
-import warnings
 from unittest.mock import patch
 
 from PIL import Image, ImageFont
@@ -9,41 +8,17 @@ from PIL import Image, ImageFont
 from catlabel.rendering.converters.base import RasterConverter
 from catlabel.rendering.converters.pdf import PdfConverter
 from catlabel.rendering.converters.text import TextConverter
-from catlabel.rendering.renderer import _flattened_data, image_to_bw_pixels
+from catlabel.rendering.renderer import image_to_bw_pixels
 
 
 class RenderingContractTests(unittest.TestCase):
-    def test_flattened_data_matches_scalar_pixels_for_l_and_1(self) -> None:
-        for mode, pixels in (("L", [0, 41, 128, 255]), ("1", [0, 255, 0, 255])):
-            with self.subTest(mode=mode):
-                image = Image.new(mode, (2, 2))
-                image.putdata(pixels)
-
-                self.assertEqual(list(_flattened_data(image)), pixels)
-
-                with (
-                    patch.object(
-                        Image.Image,
-                        "get_flattened_data",
-                        None,
-                        create=True,
-                    ),
-                    warnings.catch_warnings(),
-                ):
-                    warnings.simplefilter("ignore", DeprecationWarning)
-                    self.assertEqual(list(_flattened_data(image)), pixels)
-
     def test_dark_areas_print_black_without_dithering(self) -> None:
         for colour in ("#333333", "navy", "red"):
             with self.subTest(colour=colour):
                 image = Image.new("RGB", (8, 8), colour)
-                self.assertEqual(image_to_bw_pixels(image, dither=False), [1] * 64)
+                self.assertEqual(image_to_bw_pixels(image, dither=False), b"\x01" * 64)
         greys = Image.frombytes("L", (4, 1), bytes([0, 127, 128, 255]))
-        self.assertEqual(image_to_bw_pixels(greys, dither=False), [1, 1, 0, 0])
-
-    def test_flattened_data_rejects_rgb_images(self) -> None:
-        with self.assertRaisesRegex(ValueError, "mode 'L' or '1'"):
-            _flattened_data(Image.new("RGB", (1, 1)))
+        self.assertEqual(image_to_bw_pixels(greys, dither=False), b"\x01\x01\x00\x00")
 
     def test_default_font_renders_text_and_uses_its_metrics(self) -> None:
         converter = TextConverter()

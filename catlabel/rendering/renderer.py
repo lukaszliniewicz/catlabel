@@ -1,22 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from typing import cast
+from collections.abc import Sequence
 
 from PIL import Image, ImageFilter, ImageOps, ImageStat
 
 from ..raster import PixelFormat, RasterBuffer, RasterSet
 from .converters.base import Page
 
-
-def _flattened_data(image: Image.Image) -> Iterable[int]:
-    if image.mode not in ("L", "1"):
-        raise ValueError(f"Expected image mode 'L' or '1', got {image.mode!r}")
-    getter = getattr(image, "get_flattened_data", None)
-    if callable(getter):
-        # Pillow returns scalar pixels for the supported grayscale and bilevel modes.
-        return cast(Iterable[int], getter())
-    return cast(Iterable[int], image.getdata())
+# Grey values from 0 for black to 255 for white, turned into printer pixels.
+_BLACK_BELOW_MIDDLE = b"\x01" * 128 + b"\x00" * 128
+_SIXTEEN_LEVELS = bytes(15 - min(15, (value + 15) // 16) for value in range(256))
 
 
 def apply_page_transforms(
@@ -35,12 +28,10 @@ def apply_page_transforms(
     ]
 
 
-def image_to_bw_pixels(img: Image.Image, dither: bool) -> list[int]:
+def image_to_bw_pixels(img: Image.Image, dither: bool) -> bytes:
     if dither:
         img = img.convert("1")
-        data = list(_flattened_data(img))
-        return [1 if p == 0 else 0 for p in data]
-    return [1 if p < 128 else 0 for p in _flattened_data(img.convert("L"))]
+    return img.convert("L").tobytes().translate(_BLACK_BELOW_MIDDLE)
 
 
 def _auto_gray_gamma(gray: Image.Image) -> float:
@@ -96,14 +87,14 @@ def _preprocess_gray_image(
 
 
 def _gray_values_to_raster(
-    gray_values: list[int],
+    gray_values: bytes,
     width: int,
     pixel_format: PixelFormat,
 ) -> RasterBuffer:
     if pixel_format == PixelFormat.GRAY8:
         return RasterBuffer(pixels=gray_values, width=width, pixel_format=pixel_format)
     if pixel_format == PixelFormat.GRAY4:
-        pixels = [15 - min(15, (value + 15) // 16) for value in gray_values]
+        pixels = gray_values.translate(_SIXTEEN_LEVELS)
         return RasterBuffer(pixels=pixels, width=width, pixel_format=pixel_format)
     raise ValueError(f"Unsupported grayscale raster format: {pixel_format.value}")
 
@@ -113,11 +104,11 @@ def _image_to_gray_values(
     *,
     gamma_handle: bool = False,
     gamma_value: float | None = None,
-) -> list[int]:
+) -> bytes:
     gray_image = (
         _preprocess_gray_image(img, gamma_value) if gamma_handle else img.convert("L")
     )
-    return list(_flattened_data(gray_image))
+    return gray_image.tobytes()
 
 
 def image_to_gray_raster(
@@ -179,7 +170,7 @@ def image_to_raster_set(
             seen.add(pixel_format)
 
     rasters = {}
-    gray_values: list[int] | None = None
+    gray_values: bytes | None = None
     for pixel_format in unique_formats:
         if pixel_format == PixelFormat.BW1:
             rasters[pixel_format] = image_to_raster(

@@ -42,7 +42,7 @@ class PrintMasterCoreTests(unittest.TestCase):
         self.assertNotIn(b"\x1b\x64", m110)
         self.assertNotIn(b"\x1b\x4a", m110)
         self.assertNotIn(b"\x1b\x61", m110)
-        self.assertEqual(raster.pixels, [0] * 384)
+        self.assertEqual(list(raster.pixels), [0] * 384)
 
     def test_density_omission_clamping_and_speed_zero(self) -> None:
         raster = RasterBuffer([1] * 384, 384, PixelFormat.BW1)

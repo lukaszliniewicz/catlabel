@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 
 
@@ -17,34 +17,37 @@ class PixelFormat(StrEnum):
         return Enum.__format__(self, format_spec)
 
 
+_HIGHEST_VALUE = {PixelFormat.BW1: 1, PixelFormat.GRAY4: 15, PixelFormat.GRAY8: 255}
+
+
 @dataclass(frozen=True)
 class RasterBuffer:
     pixels: Sequence[int]
     width: int
     pixel_format: PixelFormat = PixelFormat.BW1
+    _is_valid: bool = field(default=False, init=False, repr=False, compare=False)
 
     def validate(self) -> None:
+        """Check the pixels once, and keep them as bytes so that they stay valid."""
+        if self._is_valid:
+            return
         if self.width <= 0:
             raise ValueError("Width must be greater than zero")
         if len(self.pixels) % self.width != 0:
             raise ValueError("Pixels length must be a multiple of width")
-
-        if self.pixel_format == PixelFormat.BW1:
-            invalid = next(
-                (value for value in self.pixels if value not in (0, 1)), None
-            )
-            if invalid is not None:
-                raise ValueError("BW1 raster values must be 0 or 1")
-            return
-
-        upper_bound = 15 if self.pixel_format == PixelFormat.GRAY4 else 255
-        invalid = next(
-            (value for value in self.pixels if value < 0 or value > upper_bound), None
-        )
-        if invalid is not None:
+        highest = _HIGHEST_VALUE[self.pixel_format]
+        plain = isinstance(self.pixels, (bytes, bytearray))
+        try:
+            # bytes() would copy the raw storage of an array or a memoryview.
+            pixels = bytes(self.pixels if plain else iter(self.pixels))
+        except ValueError:  # Not even a byte.
+            pixels = None
+        if pixels is None or pixels.translate(None, bytes(range(highest + 1))):
             raise ValueError(
-                f"{self.pixel_format.value} raster values must fit in 0..{upper_bound}"
+                f"{self.pixel_format.value} raster values must fit in 0..{highest}"
             )
+        object.__setattr__(self, "pixels", pixels)
+        object.__setattr__(self, "_is_valid", True)
 
     @property
     def height(self) -> int:
@@ -57,7 +60,7 @@ class RasterBuffer:
         start = start_row * self.width
         end = start + (row_count * self.width)
         return RasterBuffer(
-            pixels=list(self.pixels[start:end]),
+            pixels=self.pixels[start:end],
             width=self.width,
             pixel_format=self.pixel_format,
         )
