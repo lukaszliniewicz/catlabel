@@ -27,6 +27,13 @@ def canonical_device_address(address: str) -> str:
     return normalized
 
 
+def same_device_address(left: str, right: str) -> bool:
+    try:
+        return canonical_device_address(left) == canonical_device_address(right)
+    except ValueError:
+        return False
+
+
 class DeviceBusyError(RuntimeError):
     """Raised when another job already owns a printer address."""
 

@@ -27,7 +27,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
         SQLModel.metadata.create_all(self.engine)
         self.addCleanup(self.engine.dispose)
 
-    def test_profile_read_is_pure_until_defaults_are_requested(self) -> None:
+    def test_profile_is_stored_on_change_and_found_by_any_spelling(self) -> None:
         profile = printers.get_printer_profile(
             "AA:BB:CC:DD:EE:FF", db_engine=self.engine
         )
@@ -43,31 +43,29 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
                 ).first()
             )
 
-        persisted = printers.get_printer_profile(
-            "AA:BB:CC:DD:EE:FF", db_engine=self.engine, create_defaults=True
-        )
-        self.assertIsNotNone(persisted)
-        assert persisted is not None
-
         updated = printers.update_printer_profile(
-            persisted.mac_address,
+            profile.mac_address,
             PrinterProfileUpdate(speed=4, paper_mode="plain"),
             db_engine=self.engine,
         )
         self.assertEqual(updated.speed, 4)
         self.assertEqual(updated.paper_mode, "plain")
         updated = printers.update_printer_profile(
-            persisted.mac_address,
+            "aa-bb-cc-dd-ee-ff",
             PrinterProfileUpdate(speed=None, energy=5),
             db_engine=self.engine,
         )
         self.assertIsNone(updated.speed, "null returns to the printer's default")
         self.assertEqual(updated.energy, 5)
         self.assertEqual(updated.paper_mode, "plain", "an unsent setting stays")
+        for spelling in ("AA:BB:CC:DD:EE:FF", "aa:bb:cc:dd:ee:ff", "AABBCCDDEEFF"):
+            with self.subTest(spelling=spelling):
+                found = printers.get_printer_profile(spelling, db_engine=self.engine)
+                self.assertEqual((found.id, found.energy), (updated.id, 5))
 
         with self.assertRaises(ServiceError) as raised:
             printers.update_printer_profile(
-                persisted.mac_address,
+                profile.mac_address,
                 PrinterProfileUpdate(paper_mode="unsupported"),
                 db_engine=self.engine,
             )

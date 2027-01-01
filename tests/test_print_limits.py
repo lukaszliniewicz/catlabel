@@ -257,15 +257,13 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 image.getpixel((0, 0))
 
-        with patch.object(routes_print, "canonical_device_address") as validate:
-            empty_receipt = await routes_print.print_images_direct(
-                routes_print.ImagePrintRequest(mac_address="", images=[])
-            )
+        empty_receipt = await routes_print.print_images_direct(
+            routes_print.ImagePrintRequest(mac_address="", images=[])
+        )
         self.assertEqual(
             empty_receipt,
             {"status": "empty", "submitted": 0, "physical_completion": "unverified"},
         )
-        validate.assert_not_called()
 
     async def test_cancel_during_decode_waits_for_and_closes_late_result(self) -> None:
         started = Event()

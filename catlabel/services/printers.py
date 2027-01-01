@@ -11,6 +11,7 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from ..core.models import PrinterProfile
+from ..printing.admission import same_device_address
 from ..transport.bluetooth import SppBackend
 from ..vendors import VendorRegistry
 
@@ -151,23 +152,26 @@ async def scan_printers(
     }
 
 
-def get_printer_profile(
-    mac_address: str,
-    *,
-    db_engine: Engine,
-    create_defaults: bool = False,
-) -> PrinterProfile | None:
+def find_printer_profile(session: Session, address: str) -> PrinterProfile | None:
+    """Return the saved settings of a printer, however its address is spelled."""
+    exact = session.exec(
+        select(PrinterProfile).where(PrinterProfile.mac_address == address)
+    ).first()
+    return exact or next(
+        (
+            profile
+            for profile in session.exec(select(PrinterProfile))
+            if same_device_address(profile.mac_address, address)
+        ),
+        None,
+    )
+
+
+def get_printer_profile(mac_address: str, *, db_engine: Engine) -> PrinterProfile:
+    """Return the saved settings, or unsaved defaults for a new printer."""
     with Session(db_engine) as session:
-        profile = session.exec(
-            select(PrinterProfile).where(PrinterProfile.mac_address == mac_address)
-        ).first()
-        if profile is None:
-            profile = PrinterProfile(mac_address=mac_address)
-            if create_defaults:
-                session.add(profile)
-                session.commit()
-                session.refresh(profile)
-        return profile
+        profile = find_printer_profile(session, mac_address)
+        return profile or PrinterProfile(mac_address=mac_address)
 
 
 def update_printer_profile(
@@ -179,9 +183,7 @@ def update_printer_profile(
     from ..protocol.types import PaperMode
 
     with Session(db_engine) as session:
-        profile = session.exec(
-            select(PrinterProfile).where(PrinterProfile.mac_address == mac_address)
-        ).first()
+        profile = find_printer_profile(session, mac_address)
         if profile is None:
             profile = PrinterProfile(mac_address=mac_address)
 

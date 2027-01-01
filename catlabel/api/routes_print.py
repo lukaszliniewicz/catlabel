@@ -15,7 +15,7 @@ from ..core.resource_limits import (
     batch_record_count,
     validate_render_budget,
 )
-from ..printing.admission import canonical_device_address, printer_admission
+from ..printing.admission import printer_admission
 from ..rendering.image_payload import decode_image_payloads
 from ..rendering.owned_decode import decode_owned
 from ..rendering.template import (
@@ -114,13 +114,6 @@ def _render_http_error(exc: Exception) -> HTTPException:
     )
 
 
-def _same_device_address(left: str, right: str) -> bool:
-    try:
-        return canonical_device_address(left) == canonical_device_address(right)
-    except ValueError:
-        return False
-
-
 class PrintRequest(BaseModel):
     mac_address: str
     variables: dict[str, str] = Field(default_factory=dict)
@@ -191,11 +184,7 @@ async def scan_printers():
 
 @router.get("/api/printers/{mac_address}/profile")
 def get_printer_profile(mac_address: str):
-    return printer_service.get_printer_profile(
-        mac_address,
-        db_engine=engine,
-        create_defaults=True,
-    )
+    return printer_service.get_printer_profile(mac_address, db_engine=engine)
 
 
 @router.put("/api/printers/{mac_address}/profile")
