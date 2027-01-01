@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import sys
+import tempfile
+import time
 import unittest
 from datetime import date
+from pathlib import Path
 from typing import Any
 
-from tools.check import compare_debt, review_audits
+from tools.check import compare_debt, review_audits, run_live
 
 
 class DebtPolicyTests(unittest.TestCase):
@@ -80,6 +84,17 @@ class AuditPolicyTests(unittest.TestCase):
             ["Exception for example CVE-2026-1 expired on 2026-12-31"],
         )
 
+    def test_a_duplicate_cannot_hide_an_expired_exception(self) -> None:
+        expired = dict(self.exception, expires="2026-12-31")
+        for exceptions in ([expired, self.exception], [self.exception, expired]):
+            self.assertCountEqual(
+                self.review([self.finding], exceptions),
+                [
+                    "Exception for example CVE-2026-1 is listed twice",
+                    "Exception for example CVE-2026-1 expired on 2026-12-31",
+                ],
+            )
+
     def test_an_unused_or_unexplained_exception_fails(self) -> None:
         self.assertEqual(
             self.review([], [dict(self.exception, reason="")]),
@@ -88,6 +103,30 @@ class AuditPolicyTests(unittest.TestCase):
                 "Exception for example CVE-2026-1 matches nothing; remove it",
             ],
         )
+
+
+class LiveCommandTests(unittest.TestCase):
+    def test_a_timeout_also_stops_the_processes_it_started(self) -> None:
+        child = (
+            "import pathlib, sys, time\n"
+            "while True:\n"
+            "    pathlib.Path(sys.argv[1]).write_text(str(time.time()))\n"
+            "    time.sleep(0.05)\n"
+        )
+        parent = "import subprocess, sys; subprocess.run([sys.executable, '-c', *sys.argv[1:]])"
+        with tempfile.TemporaryDirectory(prefix="catlabel-live-") as directory:
+            heartbeat = Path(directory) / "heartbeat"
+            command = [sys.executable, "-c", parent, child, str(heartbeat)]
+            self.assertFalse(run_live(command, Path(directory), timeout=3))
+            self.assertTrue(heartbeat.exists())
+            last = heartbeat.read_text()
+            time.sleep(0.5)
+            self.assertEqual(heartbeat.read_text(), last)
+
+    def test_the_exit_code_decides_the_result(self) -> None:
+        for code, passed in ((0, True), (3, False)):
+            command = [sys.executable, "-c", f"raise SystemExit({code})"]
+            self.assertIs(run_live(command, Path.cwd(), timeout=60), passed)
 
 
 if __name__ == "__main__":

@@ -251,7 +251,7 @@ class BleSetupDeadlineTests(unittest.TestCase):
                     self.assertRaises(TimeoutError),
                 ):
                     socket.connect(("fake", 0))
-                self.assertLess(time.monotonic() - started, GENEROUS)
+                self.assertLess(time.monotonic() - started, EXPIRING * 10)
                 self.assertFalse(socket._connected)
                 self.assertIsNone(socket._client)
                 self.assertIsNone(socket._loop)

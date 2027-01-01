@@ -58,12 +58,15 @@ class EditorTestCase(unittest.TestCase):
             + ["--host", "127.0.0.1", "--port", str(port)],
             cwd=scratch,
             env=os.environ
-            | {"CATLABEL_DATA_DIR": str(scratch / "data"), "CATLABEL_PORT": str(port)},
+            | {
+                "CATLABEL_ACCEPTANCE_PROBE": "1",  # Do not download fonts.
+                "CATLABEL_DATA_DIR": str(scratch / "data"),
+                "CATLABEL_PORT": str(port),
+            },
             stdout=log,
             stderr=subprocess.STDOUT,
         )
-        cls.addClassCleanup(server.wait, timeout=15)
-        cls.addClassCleanup(server.terminate)
+        cls.addClassCleanup(cls._stop_server, server)
         deadline = time.monotonic() + STARTUP_SECONDS
         while True:
             try:
@@ -74,6 +77,15 @@ class EditorTestCase(unittest.TestCase):
                     log.seek(0)
                     raise RuntimeError(f"Server did not start:\n{log.read()}") from None
                 time.sleep(0.2)
+
+    @staticmethod
+    def _stop_server(server: subprocess.Popen[bytes]) -> None:
+        server.terminate()
+        try:
+            server.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
 
     def setUp(self) -> None:
         context = self._browser.new_context(viewport={"width": 1440, "height": 900})

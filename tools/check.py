@@ -7,6 +7,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -59,18 +60,33 @@ def run_live(
 ) -> bool:
     """Stream output, so that a hung command shows where it stopped."""
     sys.stdout.flush()
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=check_environment() | extra_environment,
+        start_new_session=os.name != "nt",
+    )
     try:
-        result = subprocess.run(
-            command,
-            cwd=cwd,
-            env=check_environment() | extra_environment,
-            check=False,
-            timeout=timeout,
-        )
+        return process.wait(timeout) == 0
     except subprocess.TimeoutExpired:
         print(f"Stopped after {timeout:.0f} s: {command}", file=sys.stderr, flush=True)
         return False
-    return result.returncode == 0
+    finally:
+        if process.poll() is None:
+            stop_process_tree(process)
+
+
+def stop_process_tree(process: subprocess.Popen[bytes]) -> None:
+    """Stop a command together with the servers and browsers that it started."""
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            capture_output=True,
+            check=False,
+        )
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def tool_json(command: list[str], cwd: Path = ROOT) -> Any:
@@ -298,27 +314,28 @@ def review_audits(
 ) -> list[str]:
     """Describe every advisory or exception that needs attention."""
     problems: list[str] = []
-    unused = {
-        (entry["tool"], entry["package"], entry["id"]): entry for entry in exceptions
-    }
-    reviewed = set(unused)
-    for (_, package, identifier), entry in unused.items():
-        name = f"Exception for {package} {identifier}"
+    unused: set[tuple[str, str, str]] = set()
+    for entry in exceptions:
+        name = f"Exception for {entry['package']} {entry['id']}"
+        key = (entry["tool"], entry["package"], entry["id"])
+        if key in unused:
+            problems.append(f"{name} is listed twice")
+        unused.add(key)
         if not entry["owner"] or not entry["reason"]:
             problems.append(f"{name} needs an owner and a reason")
         if date.fromisoformat(entry["expires"]) < today:
             problems.append(f"{name} expired on {entry['expires']}")
+    reviewed = frozenset(unused)
     for tool, findings in current.items():
         for finding in findings:
             names = {finding["id"], *finding.get("aliases", [])}
             matches = {(tool, finding["package"], name) for name in names} & reviewed
             if not matches:
                 problems.append(f"New advisory: {json.dumps(finding, sort_keys=True)}")
-            for match in matches:
-                unused.pop(match, None)
+            unused -= matches
     problems.extend(
         f"Exception for {package} {identifier} matches nothing; remove it"
-        for _, package, identifier in unused
+        for _, package, identifier in sorted(unused)
     )
     return problems
 
