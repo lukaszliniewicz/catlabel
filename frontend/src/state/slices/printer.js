@@ -1,8 +1,10 @@
 import { resolveDpi, scaleItemForDpi } from '../../domain/document';
 import { buildTemplateHtml, recalcAutoFit } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
-import { isPrinterProfile } from '../../domain/printer';
+import { changedPrinterSettings, isPrinterProfile } from '../../domain/printer';
 import { errorMessage } from '../errors';
+
+const EMPTY_PROFILE = { speed: 0, energy: 0, feed_lines: 50, paper_mode: null };
 
 let printerProfileRequestId = 0;
 
@@ -45,7 +47,21 @@ export const createPrinterSlice = (set, get) => ({
       if (profile) await get().setSelectedPrinter(profile.address, profile);
     } catch (error) { set({ apiError: errorMessage(error, 'The remembered offline profile could not be restored.') }); }
   },
-  printerProfile: { speed: 0, energy: 0, feed_lines: 50, paper_mode: null },
+  printerProfile: EMPTY_PROFILE,
+  // What the selected printer has stored, as the panel shows it. Null until it has loaded.
+  savedPrinterProfile: null,
+  savePrinterProfile: async () => {
+    const { selectedPrinter, selectedPrinterInfo, printerProfile: edited, savedPrinterProfile: saved } = get();
+    if (!selectedPrinter || !saved) return;
+    const changes = changedPrinterSettings(saved, edited, selectedPrinterInfo?.capabilities);
+    if (Object.keys(changes).length > 0) {
+      await apiJson(`/api/printers/${selectedPrinter}/profile`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes)
+      }, { validate: isPrinterProfile });
+    }
+    // Another printer, or a reload of this one, brings its own stored settings.
+    if (get().savedPrinterProfile === saved) set({ savedPrinterProfile: edited });
+  },
   setSelectedPrinter: async (mac, info) => {
     const requestId = ++printerProfileRequestId;
     try {
@@ -122,6 +138,9 @@ export const createPrinterSlice = (set, get) => ({
     set({
       selectedPrinter: mac,
       selectedPrinterInfo: info,
+      // Never show one printer's settings while another printer's are loading.
+      printerProfile: EMPTY_PROFILE,
+      savedPrinterProfile: null,
       currentDpi: activeDpi,
       canvasWidth: newW,
       canvasHeight: newH,
@@ -134,96 +153,18 @@ export const createPrinterSlice = (set, get) => ({
       } : l)
     });
 
-    if (!mac) {
-      set({ printerProfile: { speed: 0, energy: 0, feed_lines: 50, paper_mode: null } });
-      return;
-    }
+    if (!mac) return;
 
     try {
-      let profile = await apiJson(`/api/printers/${mac}/profile`, {}, { validate: isPrinterProfile });
+      const profile = await apiJson(`/api/printers/${mac}/profile`, {}, { validate: isPrinterProfile });
       if (requestId !== printerProfileRequestId || get().selectedPrinter !== mac) return;
       const caps = info?.capabilities || {};
-
-      // =========================================================================
-      // INTELLIGENT OFFLINE-TO-PHYSICAL PROFILE MIGRATION
-      // =========================================================================
-      if (info && info.transport !== 'offline') {
-        const isVirginProfile =
-          (profile?.speed ?? 0) <= 0 &&
-          (profile?.energy ?? 0) <= 0 &&
-          (profile?.feed_lines ?? 50) === 50;
-
-        if (isVirginProfile) {
-          const manualPrinters = (get().manualPrinters || []).filter(
-            (printer) => printer && printer.address && printer.address !== mac
-          );
-
-          const infoModelId = String(info.model_id || '').trim().toLowerCase();
-          const infoVendor = String(info.vendor || '').trim().toLowerCase();
-          const infoProtocolFamily = String(info.protocol_family || '').trim().toLowerCase();
-          const infoMediaType = String(info.media_type || '').trim().toLowerCase();
-
-          let bestMatch = infoModelId
-            ? manualPrinters.find(
-                (printer) => String(printer.model_id || '').trim().toLowerCase() === infoModelId
-              )
-            : null;
-
-          if (!bestMatch && infoVendor && infoProtocolFamily && infoMediaType) {
-            bestMatch = manualPrinters.find((printer) =>
-              String(printer.vendor || '').trim().toLowerCase() === infoVendor &&
-              String(printer.protocol_family || '').trim().toLowerCase() === infoProtocolFamily &&
-              String(printer.media_type || '').trim().toLowerCase() === infoMediaType
-            );
-          }
-
-          if (bestMatch) {
-            try {
-              const manProfile = await apiJson(`/api/printers/${bestMatch.address}/profile`, {}, { validate: isPrinterProfile });
-              if (requestId !== printerProfileRequestId || get().selectedPrinter !== mac) return;
-              const migratedSpeed = Number(manProfile?.speed ?? 0);
-              const migratedEnergy = Number(manProfile?.energy ?? 0);
-              const migratedFeedLines = Number(manProfile?.feed_lines ?? 50);
-
-              const migratedPaperMode = manProfile?.paper_mode || null;
-              const hasCustomSettings =
-                migratedSpeed > 0 ||
-                migratedEnergy > 0 ||
-                migratedFeedLines !== 50 ||
-                !!migratedPaperMode;
-
-              if (hasCustomSettings) {
-                profile = {
-                  ...profile,
-                  speed: migratedSpeed > 0 ? migratedSpeed : profile?.speed,
-                  energy: migratedEnergy > 0 ? migratedEnergy : profile?.energy,
-                  feed_lines: migratedFeedLines !== 50 ? migratedFeedLines : profile?.feed_lines,
-                  paper_mode: migratedPaperMode || profile?.paper_mode
-                };
-
-                profile = await apiJson(`/api/printers/${mac}/profile`, {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(profile)
-                }, { validate: isPrinterProfile });
-
-                console.log(
-                  `[Profile Sync] Safely migrated settings from compatible offline profile (${bestMatch.name}) to physical device ${mac}.`
-                );
-              }
-            } catch (mergeError) {
-              console.error("Failed to migrate offline profile settings", mergeError);
-            }
-          }
-        }
-      }
-      // =========================================================================
-
       const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
       const profileEnergy = Number(profile?.energy);
       const hasProfileEnergy = profile?.energy !== null && profile?.energy !== undefined && Number.isFinite(profileEnergy);
-      const hasDensityOverride = hasProfileEnergy && profileEnergy > 0;
+      const zeroIsADensity = caps.density?.min === 0 && !caps.density.allow_auto;
+      const hasDensityOverride = hasProfileEnergy && (profileEnergy > 0 || zeroIsADensity);
       const normalizedEnergy = caps.density?.available
         ? (caps.density.allow_auto && !hasDensityOverride
             ? 0
@@ -258,22 +199,17 @@ export const createPrinterSlice = (set, get) => ({
         : null;
 
       if (requestId !== printerProfileRequestId || get().selectedPrinter !== mac) return;
-      set({
-        printerProfile: {
-          ...profile,
-          speed: normalizedSpeed,
-          energy: normalizedEnergy,
-          feed_lines: normalizedFeed,
-          paper_mode: normalizedPaperMode
-        }
-      });
+      const shown = {
+        speed: normalizedSpeed,
+        energy: normalizedEnergy,
+        feed_lines: normalizedFeed,
+        paper_mode: normalizedPaperMode
+      };
+      set({ printerProfile: shown, savedPrinterProfile: shown });
     } catch (e) {
-      console.error("Failed to fetch or merge printer profile", e);
+      console.error("Failed to fetch printer profile", e);
       if (requestId === printerProfileRequestId && get().selectedPrinter === mac) {
-        set({
-          printerProfile: { speed: 0, energy: 0, feed_lines: 50, paper_mode: null },
-          apiError: errorMessage(e, 'Failed to load the printer profile.')
-        });
+        set({ apiError: errorMessage(e, 'Failed to load the printer profile.') });
       }
     }
   }

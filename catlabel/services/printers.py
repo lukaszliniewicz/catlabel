@@ -28,6 +28,8 @@ class ServiceError(Exception):
 
 
 class PrinterProfileUpdate(BaseModel):
+    """Changed settings only. Null removes the printer's own value for a setting."""
+
     model_config = ConfigDict(extra="forbid")
     speed: int | None = None
     energy: int | None = None
@@ -183,21 +185,16 @@ def update_printer_profile(
         if profile is None:
             profile = PrinterProfile(mac_address=mac_address)
 
-        if update.speed is not None:
-            profile.speed = update.speed
-        if update.energy is not None:
-            profile.energy = update.energy
-        if update.feed_lines is not None:
-            profile.feed_lines = update.feed_lines
-        if update.paper_mode is not None:
+        changes = update.model_dump(exclude_unset=True)
+        if changes.get("paper_mode") == "":
+            changes["paper_mode"] = None
+        if changes.get("paper_mode") is not None:
             try:
-                profile.paper_mode = (
-                    None
-                    if update.paper_mode == ""
-                    else PaperMode(update.paper_mode).value
-                )
+                changes["paper_mode"] = PaperMode(changes["paper_mode"]).value
             except ValueError as exc:
                 raise ServiceError(400, "Unsupported paper mode", cause=exc) from exc
+        for name, value in changes.items():
+            setattr(profile, name, value)
 
         session.add(profile)
         session.commit()

@@ -2,16 +2,15 @@ import React, { useId, useRef, useState } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from './styles';
-import { apiJson } from '../../utils/apiClient';
-import { isPrinterProfile } from '../../domain/printer';
-
-const profileSnapshot = profile => JSON.stringify([profile?.speed, profile?.energy, profile?.feed_lines, profile?.paper_mode || null]);
+import { changedPrinterSettings } from '../../domain/printer';
 
 export default function PrinterSettings() {
-  const { selectedPrinter, selectedPrinterInfo, printerProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
+  const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, savePrinterProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
     selectedPrinter: state.selectedPrinter,
     selectedPrinterInfo: state.selectedPrinterInfo,
     printerProfile: state.printerProfile,
+    savedPrinterProfile: state.savedPrinterProfile,
+    savePrinterProfile: state.savePrinterProfile,
     dither: state.dither,
     setDither: state.setDither,
     canvasWidth: state.canvasWidth,
@@ -44,7 +43,8 @@ export default function PrinterSettings() {
   const [save, setSave] = useState({ status: 'idle' });
   const samePrinter = save.printer === selectedPrinter;
   const isSaving = samePrinter && save.status === 'saving';
-  const snapshot = profileSnapshot(printerProfile);
+  const isLoaded = Boolean(selectedPrinter && savedPrinterProfile);
+  const isChanged = isLoaded && Object.keys(changedPrinterSettings(savedPrinterProfile, printerProfile)).length > 0;
   const handleProfileChange = (e) => {
     const { name, value } = e.target;
     if (name === 'paper_mode') {
@@ -80,17 +80,13 @@ export default function PrinterSettings() {
   };
 
   const handleSaveProfile = async () => {
-    if (!selectedPrinter || isSaving) return;
+    if (!isLoaded || isSaving) return;
     const id = ++request.current;
     const printer = selectedPrinter;
-    const profile = { ...useStore.getState().printerProfile };
     setSave({ status: 'saving', printer });
     try {
-      const result = await apiJson(`/api/printers/${printer}/profile`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...profile, paper_mode: profile.paper_mode || '' })
-      }, { validate: isPrinterProfile });
-      if (request.current === id) setSave({ status: 'saved', printer, snapshot: profileSnapshot(result) });
+      await savePrinterProfile();
+      if (request.current === id) setSave({ status: 'saved', printer });
     } catch (error) {
       if (request.current === id) setSave({ status: 'failed', printer, error: error.message || 'Failed to save the printer profile.' });
     }
@@ -149,7 +145,7 @@ export default function PrinterSettings() {
               step={1}
               value={printerProfile?.energy ?? (allowsAutomaticDensity ? 0 : caps.density.default ?? minDensity)}
               onChange={handleProfileChange}
-              disabled={!selectedPrinter}
+              disabled={!isLoaded}
               className={inputClass}
             />
           ) : (
@@ -157,9 +153,10 @@ export default function PrinterSettings() {
               name="energy"
               value={printerProfile?.energy ?? caps.density.default ?? 3}
               onChange={handleProfileChange}
-              disabled={!selectedPrinter}
+              disabled={!isLoaded}
               className={inputClass}
             >
+              {allowsAutomaticDensity && <option value={0}>Auto</option>}
               {Array.from({ length: Math.max(0, maxDensity - minDensity + 1) }, (_, i) => minDensity + i).map((level) => (
                 <option key={level} value={level}>
                   {level} - {level <= 2 ? 'Light' : level >= (maxDensity - 1) ? 'Dark' : 'Normal'}
@@ -190,7 +187,7 @@ export default function PrinterSettings() {
             max={maxSpeed}
             value={printerProfile?.speed || 0}
             onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            disabled={!isLoaded}
             className={inputClass}
           />
           <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
@@ -214,7 +211,7 @@ export default function PrinterSettings() {
             step={caps.energy.step || 500}
             value={printerProfile?.energy || 0}
             onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            disabled={!isLoaded}
             className={inputClass}
           />
           <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">
@@ -232,7 +229,7 @@ export default function PrinterSettings() {
             min={0}
             value={printerProfile?.feed_lines ?? (caps.feed.default || 50)}
             onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            disabled={!isLoaded}
             className={inputClass}
           />
         </div>
@@ -245,7 +242,7 @@ export default function PrinterSettings() {
             name="paper_mode"
             value={printerProfile?.paper_mode || supportedPaperModes[0]?.value || ''}
             onChange={handleProfileChange}
-            disabled={!selectedPrinter}
+            disabled={!isLoaded}
             className={inputClass}
           >
             {supportedPaperModes.map((mode) => (
@@ -260,11 +257,11 @@ export default function PrinterSettings() {
         </div>
       )}
 
-      <p role="status" aria-live="polite">{samePrinter && save.status === 'saved' && snapshot === save.snapshot ? 'Printer settings saved.' : samePrinter && save.status === 'saved' ? 'Printer settings changed since the last save.' : ''}</p>
+      <p role="status" aria-live="polite">{samePrinter && save.status === 'saved' && !isChanged ? 'Printer settings saved.' : samePrinter && save.status === 'saved' ? 'Printer settings changed since the last save.' : ''}</p>
       {samePrinter && save.status === 'failed' && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{save.error}</p>}
       <button
         onClick={handleSaveProfile}
-        disabled={isSaving || !selectedPrinter}
+        disabled={isSaving || !isLoaded}
         className={`w-full mt-4 py-3 rounded-none transition-colors text-xs uppercase tracking-widest font-bold border
           ${isSaving
             ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700'

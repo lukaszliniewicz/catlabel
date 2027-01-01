@@ -56,6 +56,14 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(updated.speed, 4)
         self.assertEqual(updated.paper_mode, "plain")
+        updated = printers.update_printer_profile(
+            persisted.mac_address,
+            PrinterProfileUpdate(speed=None, energy=5),
+            db_engine=self.engine,
+        )
+        self.assertIsNone(updated.speed, "null returns to the printer's default")
+        self.assertEqual(updated.energy, 5)
+        self.assertEqual(updated.paper_mode, "plain", "an unsent setting stays")
 
         with self.assertRaises(ServiceError) as raised:
             printers.update_printer_profile(
