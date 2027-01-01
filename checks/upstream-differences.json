@@ -74,12 +74,6 @@
       }
     },
     {
-      "reason": "To fix: upstream corrected the print mode and the start packet in fea985b.",
-      "output": {
-        "ytb01": "d7bdade4e393"
-      }
-    },
-    {
       "reason": "To fix: the darkness is one step below the middle.",
       "output": {
         "funny_lx_d": "c4e01ee91d0e"

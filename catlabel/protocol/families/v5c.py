@@ -16,13 +16,15 @@ def _hex_bytes(value: str) -> bytes:
 
 V5C_CONNECT_INIT_PACKET = _hex_bytes("5688AA0001000000FF")
 V5C_QUERY_STATUS_PACKET = _hex_bytes("5688A10001000000FF")
+# Fixed bytes, as in TiMini-Print: 01 stands where the checksum would be 07.
+V5C_PRINT_START_PACKET = _hex_bytes("5688A30001000101FF")
 V5C_NOTIFY_PAUSE = _hex_bytes("5688A70101000107FF")
 V5C_NOTIFY_RESUME = _hex_bytes("5688A70101000000FF")
 # Compressed V5C jobs are emitted in 20-row bands.
 _V5C_BAND_ROWS = 20
 
 
-def _settings_payload(blackening: int, is_text: bool) -> bytes:
+def _settings_payload(blackening: int, encoding: ImageEncoding) -> bytes:
     level = max(1, min(5, blackening))
     # The protocol exposes only three density states even though the user-level
     # blackening setting has five steps.
@@ -32,7 +34,7 @@ def _settings_payload(blackening: int, is_text: bool) -> bytes:
         density = 0x03
     else:
         density = 0x02
-    mode = 0x01 if is_text else 0x02
+    mode = 0x02 if encoding is ImageEncoding.V5C_A5 else 0x01
     return bytes([density, mode])
 
 
@@ -80,10 +82,10 @@ def build_job(request: PrintJobRequest) -> ProtocolPlan:
         (
             make_packet(
                 0xA2,
-                _settings_payload(request.blackening, request.is_text),
+                _settings_payload(request.blackening, request.image_pipeline.encoding),
                 request.protocol_family,
             ),
-            make_packet(0xA3, bytes([0x01]), request.protocol_family),
+            V5C_PRINT_START_PACKET,
         )
     )
     raster = (
