@@ -2,11 +2,16 @@ name: Checks
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -15,6 +20,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -25,7 +31,8 @@ jobs:
           version: '0.11.29'
           python-version: '3.11.15'
           activate-environment: true
-          enable-cache: false
+          enable-cache: true
+          cache-dependency-glob: requirements-check.lock
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .node-version
@@ -54,12 +61,14 @@ jobs:
       - name: Native tests and shared checks
         if: runner.os != 'Linux'
         run: python -m tools.check --lane full --without-typing --report check-results/static.json
-      - name: Resolved dependency advisory gate
+      - name: Editor in Chromium
         if: runner.os == 'Linux'
-        run: python -m tools.check --lane audit --report check-results/audit.json
+        run: |
+          python -m playwright install --with-deps --only-shell chromium
+          python -m tools.check --lane browser
       - name: Preserve uncapped diagnostics
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: checks-${{ matrix.os }}
           path: check-results/

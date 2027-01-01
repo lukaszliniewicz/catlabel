@@ -18,6 +18,7 @@ class ApplicationPathsTests(unittest.TestCase):
         cwd: Path,
         *,
         data_directory: Path | None = None,
+        frontend_directory: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         environment = {
             "HOME": str(cwd),
@@ -33,6 +34,8 @@ class ApplicationPathsTests(unittest.TestCase):
                 environment[name] = os.environ[name]
         if data_directory is not None:
             environment["CATLABEL_DATA_DIR"] = str(data_directory)
+        if frontend_directory is not None:
+            environment["CATLABEL_FRONTEND_DIR"] = str(frontend_directory)
 
         return subprocess.run(
             [sys.executable, "-c", code],
@@ -187,6 +190,27 @@ class ApplicationPathsTests(unittest.TestCase):
         payload = self._assert_successful_json(result)
         self.assertEqual(payload["error"], "CATLABEL_DATA_DIR must be an absolute path")
         self.assertEqual(payload["entries"], [])
+
+    def test_frontend_directory_can_name_another_absolute_build(self) -> None:
+        code = "\n".join(
+            [
+                "import json",
+                "from catlabel.core import paths",
+                "print(json.dumps({'frontend': str(paths.FRONTEND_DIRECTORY)}))",
+            ]
+        )
+        with tempfile.TemporaryDirectory(prefix="catlabel-path-build-") as temporary:
+            cwd = Path(temporary).resolve()
+            build = cwd / "another build"
+            result = self._run_fresh_import(code, cwd, frontend_directory=build)
+            rejected = self._run_fresh_import(
+                code, cwd, frontend_directory=Path("relative-build")
+            )
+
+        payload = self._assert_successful_json(result)
+        self.assertEqual(payload["frontend"], str(build))
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("CATLABEL_FRONTEND_DIR must be an absolute path", rejected.stderr)
 
     @unittest.skipIf(os.name == "nt", "Question marks are invalid Windows filenames")
     def test_sqlite_uses_the_literal_data_path_with_url_delimiters(self) -> None:

@@ -1,0 +1,56 @@
+name: Dependency audit
+
+# Advisories change without any commit, so this does not gate unrelated work.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  push:
+    branches: [main]
+    paths: &audited
+      - .github/workflows/audit.yml
+      - checks/audit-exceptions.json
+      - frontend/package-lock.json
+      - pixi.lock
+      - requirements-check.lock
+      - tools/check.py
+  pull_request:
+    paths: *audited
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up pinned uv and Python
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: '0.11.29'
+          python-version: '3.11.15'
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: requirements-check.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - run: uv pip sync --require-hashes requirements-check.lock
+      - run: npm install --global npm@11.16.0
+      - name: Installed Python and locked frontend advisories
+        run: python -m tools.check --lane audit --report check-results/audit.json
+      - name: Preserve the advisory report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: audit
+          path: check-results/
+          if-no-files-found: warn
