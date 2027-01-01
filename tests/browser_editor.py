@@ -60,6 +60,29 @@ class EditorTests(EditorTestCase):
         self.page.get_by_role("button", name="Text: Text").click()
         expect(position).to_have_value("0")
 
+    def test_a_polish_excel_file_fills_the_labels(self) -> None:
+        self.page.get_by_role("button", name="Add text").click()
+        self.page.get_by_role("textbox", name="Content").fill(
+            "{{ nazwa }}, {{ cena netto }}"
+        )
+        self.page.get_by_role("tab", name="Batch data").click()
+        self.page.get_by_role("button", name="Import CSV").click()
+        dialog = self.page.get_by_role("dialog", name="Import batch data")
+        rows = "Nazwa;Cena netto;Kod;\r\nMasło;1,50;7;\r\nŻur;2,00;8;\r\n"
+        dialog.locator("input[type=file]").set_input_files(
+            {
+                "name": "ceny.csv",
+                "mimeType": "text/csv",
+                "buffer": rows.encode("windows-1250"),
+            }
+        )
+        expect(dialog.get_by_role("status")).to_contain_text("2 rows")
+        dialog.get_by_label("text encoding").select_option("windows-1250")
+        expect(dialog.get_by_role("cell", name="Masło")).to_be_visible()
+        dialog.get_by_role("button", name="Apply").click()
+        for field, value in (("nazwa", "Masło"), ("cena netto", "1,50"), ("Kod", "7")):
+            expect(self.page.get_by_label(f"Row 1, {field}")).to_have_value(value)
+
     def test_the_small_arrows_of_a_number_field_apply_at_once(self) -> None:
         self.page.get_by_role("button", name="Add text").click()
         size = self.page.get_by_label("Font Size")

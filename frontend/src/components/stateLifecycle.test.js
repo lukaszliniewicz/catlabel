@@ -89,14 +89,12 @@ test('headless payloads publish their own completion once', async () => {
 });
 
 test('CSV overrides survive canvas edits and new variables get matching defaults', async () => {
-  vi.stubGlobal('FileReader', class {
-    readAsText() { this.onload({ target: { result: 'name,alias,new\nOriginal,Custom,Added' } }); }
-  });
+  const csv = { arrayBuffer: async () => new TextEncoder().encode('name,alias,new\nOriginal,Custom,Added') };
   useStore.setState({ items: [{ id: 'text', type: 'text', text: '{{ name }}' }] });
   await render(BatchPrintModal, { onClose: vi.fn() });
   const upload = container.querySelector('input[type=file]');
-  Object.defineProperty(upload, 'files', { value: [new File(['unused'], 'labels.csv')] });
-  await act(() => upload.dispatchEvent(new Event('change', { bubbles: true })));
+  Object.defineProperty(upload, 'files', { value: [csv] });
+  await act(async () => upload.dispatchEvent(new Event('change', { bubbles: true })));
   await changeSelect(container.querySelector('select'), 'alias');
   await act(() => useStore.setState({ items: [{ id: 'text', type: 'text', text: '{{ name }} {{ new }}' }] }));
   const selectors = container.querySelectorAll('select');
