@@ -71,8 +71,10 @@ compatibility; they do not establish physical output.
 
 Those records remain in the pinned source data for auditability but are filtered
 from the executable registry. Unknown, ambiguous, unsupported, and deferred
-devices resolve to CatLabel's generic sentinel. This is intentional: a smaller
-truthful support list is safer than selecting an incorrect wire protocol.
+devices resolve to CatLabel's generic sentinel, which never prints. This is
+intentional: a smaller truthful support list is safer than selecting an incorrect wire
+protocol. A scan lists such devices under `unrecognized`, and the user can say which
+model they are.
 
 Names that several printers share are described in
 [upstream-parity.md](upstream-parity.md#names-and-connections).

@@ -6,7 +6,6 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -19,15 +18,10 @@ from catlabel.services import printers, projects
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import create_document
 from catlabel.services.harness import HarnessServices
-from catlabel.transport.bluetooth.types import DeviceTransport
+from catlabel.transport.bluetooth.types import DeviceInfo, DeviceTransport
 from tests.browser_support import ServerTestCase
 
-PRINTER = SimpleNamespace(
-    name="D11-1234",
-    address="AA:BB:CC:DD:EE:FF",
-    paired=True,
-    transport=DeviceTransport.BLE,
-)
+PRINTER = DeviceInfo("D11-1234", "AA:BB:CC:DD:EE:FF", True, DeviceTransport.BLE)
 
 
 def _ink(image: Image.Image) -> tuple[int, int, int, int]:

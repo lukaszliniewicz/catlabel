@@ -54,9 +54,12 @@ class BasePrinterClient(ABC):
             raise HTTPException(
                 status_code=503,
                 detail=(
-                    "This model needs Classic Bluetooth, and the scan found only the "
-                    "printer's Bluetooth LE side. Pair it in the computer's Bluetooth "
+                    "This model prints over Classic Bluetooth, and the scan did not "
+                    "find the printer there. Pair it in the computer's Bluetooth "
                     "settings, then scan again."
+                    if order[0] is DeviceTransport.CLASSIC
+                    else "This model prints over Bluetooth LE, and the scan did not "
+                    "find the printer there. Scan again close to the printer."
                 ),
             )
         return attempts

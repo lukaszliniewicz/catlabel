@@ -1,7 +1,9 @@
+from typing import Any
+
 from .manifest import VendorManifest
 
 
-def model_key(info: dict) -> str:
+def model_key(info: dict[str, Any]) -> str:
     return f"{info['vendor']}:{info['model_id']}"
 
 
@@ -71,7 +73,7 @@ class VendorRegistry:
         return {**info, "detection_candidates": candidates} if candidates else info
 
     @classmethod
-    def get_model(cls, key: str | None) -> dict | None:
+    def get_model(cls, key: str | None) -> dict[str, Any] | None:
         """Return the model that a user chose, as "vendor:model_id"."""
         vendor_id, _, model_id = (key or "").partition(":")
         plugin = cls._plugins.get(vendor_id)

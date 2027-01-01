@@ -1,8 +1,9 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from '../styles';
 import { NumberField } from '../NumericInput';
+import PrinterModelDialog from '../PrinterModelDialog';
 import { darknessName, shownDarkness } from '../../domain/printer';
 
 export default function PrinterSettings() {
@@ -24,6 +25,7 @@ export default function PrinterSettings() {
     isRotated: state.isRotated,
   })));
   const tabId = useId();
+  const [isChoosingModel, setIsChoosingModel] = useState(false);
   const pInfo = selectedPrinterInfo || {};
   const caps = pInfo.capabilities || {};
   const supportedPaperModes = Array.isArray(pInfo.supported_paper_modes) ? pInfo.supported_paper_modes : [];
@@ -71,6 +73,14 @@ export default function PrinterSettings() {
   return <>
     <div className="space-y-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
       <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Printer settings</h2>
+
+      {selectedPrinter && pInfo.detection_status && <div className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300">
+        <p>Model: <span className="font-semibold">{pInfo.model_name || pInfo.model_id}</span>{' '}
+          <button type="button" onClick={() => setIsChoosingModel(true)} className="min-h-11 px-1 font-medium underline underline-offset-2">Change model</button></p>
+        {pInfo.detection_status === 'recognized' && pInfo.detection_candidates?.length > 0
+          && <p>Other printers also call themselves “{pInfo.name}”. If labels come out wrong, change the model.</p>}
+        {isChoosingModel && <PrinterModelDialog device={pInfo} onClose={() => setIsChoosingModel(false)} />}
+      </div>}
 
       <div className="text-xs text-blue-600 dark:text-blue-400 mb-2">
         {selectedPrinter

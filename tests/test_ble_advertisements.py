@@ -34,10 +34,7 @@ class BleAdvertisementTests(unittest.TestCase):
             load.return_value.detect_from_device_name.assert_called_once_with(
                 "Evidence", "opaque-id", manufacturer_data={0x1234: b"\x00\xff\x59"}
             )
-        registry = SimpleNamespace(
-            identify_device=lambda *_args: {"vendor": "generic", "model_id": "known"}
-        )
-        result = scan_result_payload(device, vendor_registry=registry)
+        result = scan_result_payload(device, {"vendor": "generic"})
         self.assertEqual(result["manufacturer_data"], {"4660": "00ff59"})
         self.assertEqual(
             json.loads(json.dumps(result))["manufacturer_data"], {"4660": "00ff59"}

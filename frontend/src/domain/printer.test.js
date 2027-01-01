@@ -6,6 +6,7 @@ import {
   isPrinterProfile,
   isPrinterScanResponse,
   isPrinterSupportedModelsResponse,
+  printerLabel,
   shownDarkness,
 } from './printer';
 
@@ -92,12 +93,22 @@ test('scan response accepts nullable pairing and classic or BLE transports', () 
     transport: 'ble',
   };
 
-  expect(isPrinterScanResponse({ devices: [discovered], failures: [] })).toBe(true);
-  expect(isPrinterScanResponse({
-    devices: [{ ...discovered, transport: 'offline' }],
-    failures: [],
-  })).toBe(false);
-  expect(isPrinterScanResponse({ devices: [discovered], failures: [{ message: 'adapter' }] })).toBe(false);
+  const response = { devices: [discovered], unrecognized: [], failures: [] };
+  expect(isPrinterScanResponse(response)).toBe(true);
+  expect(isPrinterScanResponse({ ...response, devices: [{ ...discovered, transport: 'offline' }] })).toBe(false);
+  expect(isPrinterScanResponse({ ...response, failures: [{ message: 'adapter' }] })).toBe(false);
+
+  const { address, display_address, paired, transport } = discovered;
+  const unknown = { name: 'P1', address, display_address, paired, transport, detection_status: 'ambiguous', detection_candidates: ['generic:a'] };
+  expect(isPrinterScanResponse({ ...response, unrecognized: [unknown] })).toBe(true);
+  expect(isPrinterScanResponse({ ...response, unrecognized: [{ ...unknown, name: null }] })).toBe(false);
+});
+
+test('two printers of one name are told apart', () => {
+  const one = { name: 'GT01', display_address: 'AA:BB:CC:DD:EE:01', transport: 'ble' };
+  const two = { name: 'GT01', display_address: 'AA:BB:CC:DD:EE:02', transport: 'classic' };
+  expect(printerLabel(one, [one])).toBe('GT01');
+  expect([one, two].map(item => printerLabel(item, [one, two]))).toEqual(['GT01 · LE EE:01', 'GT01 · Classic EE:02']);
 });
 
 test('printer profile preserves backend nullable settings', () => {

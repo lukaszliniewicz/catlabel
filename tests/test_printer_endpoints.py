@@ -8,8 +8,14 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
+from PIL import Image
+from sqlalchemy.pool import StaticPool
+from sqlmodel import SQLModel, create_engine
 
+from catlabel.core.models import PrinterProfile
 from catlabel.services import printers
+from catlabel.services.print_executor import execute_owned_print_jobs
+from catlabel.services.printers import PrinterProfileUpdate, ServiceError
 from catlabel.transport.bluetooth import DeviceInfo, DeviceTransport
 from catlabel.vendors import VendorRegistry
 
@@ -78,12 +84,136 @@ class JoinedPrinterTests(unittest.TestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        SQLModel.metadata.create_all(self.engine)
+        self.addCleanup(self.engine.dispose)
+
     async def scan(self, *devices: DeviceInfo) -> tuple[dict[str, Any], list[Any]]:
         scanner = SimpleNamespace(
             scan_with_failures=AsyncMock(return_value=(list(devices), []))
         )
         cache: list[Any] = []
-        return await printers.scan_printers(scanner=scanner, cache=cache), cache
+        result = await printers.scan_printers(
+            db_engine=self.engine, scanner=scanner, cache=cache
+        )
+        return result, cache
+
+    def choose(self, address: str, model: str | None) -> PrinterProfile:
+        return printers.update_printer_profile(
+            address, PrinterProfileUpdate(chosen_model=model), db_engine=self.engine
+        )
+
+    async def test_other_devices_are_listed_apart(self) -> None:
+        result, _ = await self.scan(
+            le("Headphones", "1"),
+            le("P1", "2"),
+            le("GT01", "3"),
+            le("", "4"),
+            DeviceInfo("11-22-33-44-55-66", "11:22:33:44:55:66"),
+        )
+        self.assertEqual([d["name"] for d in result["devices"]], ["GT01"])
+        self.assertEqual(
+            [
+                (d["name"], d["detection_status"], d.get("detection_candidates"))
+                for d in result["unrecognized"]
+            ],
+            [
+                (
+                    "P1",
+                    "ambiguous",
+                    ["generic:pocket_printer", "generic:toprint_tspl_p1"],
+                ),
+                ("Headphones", "unknown", None),
+            ],
+        )
+        self.assertNotIn("width_px", result["unrecognized"][0])
+
+    async def test_a_chosen_model_is_used_wherever_the_printer_is_met(self) -> None:
+        self.choose("aa-bb-cc-dd-ee-ff", "generic:x6")
+        for device in (
+            le("Nobody knows me"),
+            le("X6"),
+            le("P1"),
+            DeviceInfo("P1", ADDRESS),
+            DeviceInfo.join([DeviceInfo("P1", ADDRESS), le("P1", MAC_ID)])[0],
+        ):
+            with self.subTest(device=device):
+                result, _ = await self.scan(device)
+                self.assertEqual(result["unrecognized"], [])
+                [printer] = result["devices"]
+                self.assertEqual(printer["model_id"], "x6")
+                self.assertEqual(printer["detection_status"], "chosen")
+                self.assertEqual(printer["name"], device.name)
+        result, _ = await self.scan(le("X6"))
+        self.assertEqual(
+            result["devices"][0]["detection_candidates"],
+            ["generic:yt01_v5g", "generic:x6"],
+            "the models that the name belongs to stay on offer",
+        )
+
+        self.choose(ADDRESS, None)
+        result, _ = await self.scan(le("X6"))
+        self.assertEqual(result["devices"][0]["model_id"], "yt01_v5g")
+
+    async def test_a_chosen_model_that_is_gone_is_ignored(self) -> None:
+        self.choose(ADDRESS, "generic:x6")
+        with patch.object(VendorRegistry, "get_model", return_value=None):
+            result, _ = await self.scan(le("GT01"))
+        self.assertEqual(result["devices"][0]["model_id"], "gt01")
+
+    def test_another_model_does_not_keep_the_old_settings(self) -> None:
+        printers.update_printer_profile(
+            ADDRESS,
+            PrinterProfileUpdate(energy=5, speed=9, paper_mode="tag"),
+            db_engine=self.engine,
+        )
+        profile = self.choose(ADDRESS, "generic:x6")
+        self.assertEqual(
+            (profile.energy, profile.speed, profile.paper_mode), (None, None, None)
+        )
+        printers.update_printer_profile(
+            ADDRESS, PrinterProfileUpdate(energy=4), db_engine=self.engine
+        )
+        profile = self.choose(ADDRESS, "generic:x6")
+        self.assertEqual(profile.energy, 4, "the same model again changes nothing")
+        for model in ("generic:generic", "x6", "generic:unheard of"):
+            with self.subTest(model=model), self.assertRaises(ServiceError) as raised:
+                self.choose(ADDRESS, model)
+            self.assertEqual(raised.exception.status_code, 400)
+
+    async def test_a_print_uses_the_chosen_model(self) -> None:
+        drivers: list[str] = []
+
+        def get_client(_device: Any, hardware: dict[str, Any], *_: Any) -> Any:
+            drivers.append(hardware["model_id"])
+            raise RuntimeError("far enough")
+
+        manifest = SimpleNamespace(get_client=get_client)
+        device = le("P1")
+
+        async def images() -> list[Image.Image]:
+            return [Image.new("L", (1, 1))]
+
+        async def start() -> str:
+            with (
+                patch.object(VendorRegistry, "get_manifest", return_value=manifest),
+                self.assertRaises(ServiceError) as raised,
+            ):
+                await execute_owned_print_jobs(
+                    ADDRESS, images, db_engine=self.engine, devices_cache=[device]
+                )
+            return str(raised.exception)
+
+        self.assertIn("does not know which model", await start())
+        self.assertEqual(drivers, [])
+        self.choose(ADDRESS, "generic:toprint_tspl_p1")
+        await start()
+        self.assertEqual(drivers, ["toprint_tspl_p1"])
 
     async def test_a_printer_is_listed_once_and_found_at_either_address(self) -> None:
         result, cache = await self.scan(
@@ -137,7 +267,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             self.assertRaises(HTTPException) as raised,
         ):
             await client.connect()
-        self.assertIn("needs Classic Bluetooth", raised.exception.detail)
+        self.assertIn("prints over Classic Bluetooth", raised.exception.detail)
 
 
 if __name__ == "__main__":

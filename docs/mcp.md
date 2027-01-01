@@ -135,7 +135,9 @@ prefix, for example `catlabel_catlabel_design_create`.
 1. Inspect `catlabel_server_info` and `catlabel_catalog_get` for fonts, templates,
    models and the document/edit schema.
 2. Scan printers and choose an explicit address. Each printer comes with its `dpi`,
-   the `width_mm` that it prints and often a `default_label`.
+   the `width_mm` that it prints and often a `default_label`. For a device under
+   `unrecognized`, ask the user which of its `detection_candidates` it is, and save the
+   answer as `chosen_model` with `catlabel_printer_profile_update`.
 3. Create a named design with that `dpi`, load an existing one or make a working
    copy. Start pre-cut labels from a `preset_id` in the presets catalog, which sets
    size and orientation. For other sizes give millimetres, and set `is_rotated` when

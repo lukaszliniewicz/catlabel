@@ -196,18 +196,21 @@ async def execute_claimed_print_jobs(
             mac_address,
             scanner=scanner,
             cache=devices_cache,
-            vendor_registry=vendor_registry,
         )
     except ServiceError as exc:
         exc.detail["error_id"] = job_id
         raise
 
     try:
-        hardware_info = identify_printer(target_device, vendor_registry=vendor_registry)
+        hardware_info = identify_printer(
+            target_device,
+            getattr(printer_profile, "chosen_model", None),
+            vendor_registry=vendor_registry,
+        )
         if hardware_info.get("model_id") == "generic":
             raise ServiceError(
                 422,
-                "This device has no unambiguous supported printer profile.",
+                "CatLabel does not know which model this printer is. Choose it in the editor, then print again.",
             )
         unknown_expected_fields = set(expected_hardware or {}) - {
             "vendor",

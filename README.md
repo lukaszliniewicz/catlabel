@@ -184,8 +184,9 @@ preview, and print each row without editing the layout repeatedly.
 ## Printer support
 
 CatLabel talks directly to printers over Bluetooth Classic or BLE, depending on
-the device. Printer recognition is conservative: an unknown or ambiguous device
-name is not assigned a protocol just because it resembles another model.
+the device. It recognises a printer by its Bluetooth name. If several models share
+that name, or CatLabel does not know it, you choose the model once and CatLabel
+remembers it for that printer.
 
 | Backend | Examples and scope |
 | --- | --- |
@@ -201,7 +202,9 @@ scope and known limitations.
 
 ### Bluetooth and printing tips
 
-Turn the printer on, load the appropriate paper and scan from the sidebar.
+Turn the printer on, load the appropriate paper and scan from the sidebar. Close the
+printer's phone app first, because most printers accept one connection at a time.
+If labels come out as nonsense, check the model under "Printer settings".
 Some Classic/SPP devices need pairing in the operating system first; BLE devices
 such as Niimbot generally connect directly. If discovery or connection fails,
 check the OS Bluetooth service, restart the printer and retry the scan.

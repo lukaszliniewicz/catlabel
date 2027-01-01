@@ -80,6 +80,26 @@ _BY_PROTOCOL_VERSION = {
 VARIANTS = frozenset(RECIPES) | frozenset(_BY_PROTOCOL_VERSION)
 
 
+# The Bluetooth names of each model, and the print recipe that belongs to them. A D11
+# or D110_M settles its recipe with the printer, because both changed their protocol.
+MODEL_NAMES = {
+    "D110": {"D110": "d110", "D11": "d11_auto"},
+    # Only to be chosen by hand, for a D11 that does not say which protocol it has.
+    "D11_V1": {"D11_V1": "d11_v1"},
+    "D11S": {"D11S": "d11_v1"},
+    "D110_M": {"D110_M": "d110m_auto"},
+    "D11_H": {"D11_H": "d110m_v4", "D11_PRO": "d110m_v4"},
+    "D101": {"D101": "b1"},
+    "N1": {"N1": "b1"},
+    "B18": {"B18": "b21_v1", "B18S": "b21_v1"},
+    "B1": {"B1": "b1"},
+    "B21": {"B21": "b21_v1", "B21S": "d110", "B21S_C2B": "d110", "B21_C2B": "b1"},
+    "B1_PRO": {"B1_PRO": "d110m_v4", "B21_PRO": "d110m_v4"},
+    "B3S": {"B3S": "b21_v1", "B24": "b21_v1"},
+    "M2_H": {"M2_H": "b1"},
+}
+
+
 @dataclass(frozen=True)
 class KnownModel:
     name: str

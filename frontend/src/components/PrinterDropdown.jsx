@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Trash2, Printer as PrinterIcon } from 'lucide-react';
 import { useStore } from '../store';
+import { printerLabel } from '../domain/printer';
 
 export default function PrinterDropdown({ printers, manualPrinters, selectedPrinter, selectedPrinterInfo, onSelect }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -37,7 +38,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
             <>
               <div className={`w-2 h-2 rounded-full shrink-0 ${selectedData.transport === 'offline' ? 'bg-neutral-300 dark:bg-neutral-600' : 'bg-blue-500'}`} />
               <span className="truncate font-medium">
-                {selectedData.name || selectedData.display_address} ({selectedData.width_mm}mm)
+                {printerLabel(selectedData, printers)} ({selectedData.width_mm} mm)
               </span>
             </>
           ) : (
@@ -54,7 +55,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
             {printers.length > 0 && (
               <div className="py-1">
                 <div className="px-3 py-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-950/50">
-                  Discovered Bluetooth devices
+                  Found nearby
                 </div>
                 {printers.map((p) => (
                   <button
@@ -64,7 +65,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
                   >
                     <div className="flex items-center gap-2 truncate">
                       <div className="w-2 h-2 rounded-full shrink-0 bg-blue-500" />
-                      <span className="truncate font-medium">{p.name || p.display_address} ({p.width_mm}mm)</span>
+                      <span className="truncate font-medium">{printerLabel(p, printers)} ({p.width_mm} mm)</span>
                     </div>
                   </button>
                 ))}
@@ -86,7 +87,7 @@ export default function PrinterDropdown({ printers, manualPrinters, selectedPrin
                       className="flex-1 flex items-center gap-2 truncate py-1"
                     >
                       <div className="w-2 h-2 rounded-full shrink-0 bg-neutral-300 dark:bg-neutral-600" />
-                      <span className="truncate font-medium">{p.name} ({p.width_mm}mm)</span>
+                      <span className="truncate font-medium">{p.name} ({p.width_mm} mm)</span>
                     </button>
                     <button
                       onClick={(e) => {

@@ -10,7 +10,6 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from PIL import Image
@@ -23,18 +22,13 @@ from catlabel.services import printers
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import apply_operations, create_document
 from catlabel.services.harness import HarnessServices
-from catlabel.transport.bluetooth.types import DeviceTransport
+from catlabel.transport.bluetooth.types import DeviceInfo, DeviceTransport
 
 SDK_AVAILABLE = importlib.util.find_spec("mcp") is not None
 
 
-def _printer(name: str) -> SimpleNamespace:
-    return SimpleNamespace(
-        name=name,
-        address="AA:BB:CC:DD:EE:FF",
-        paired=True,
-        transport=DeviceTransport.BLE,
-    )
+def _printer(name: str) -> DeviceInfo:
+    return DeviceInfo(name, "AA:BB:CC:DD:EE:FF", True, DeviceTransport.BLE)
 
 
 class DocumentEditTests(unittest.TestCase):

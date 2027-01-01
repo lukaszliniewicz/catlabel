@@ -7,14 +7,15 @@ import hashlib
 import json
 from typing import Any, cast
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from ..core.models import PrinterProfile
-from ..devices.address import same_device_address
+from ..devices.address import is_mac_address, same_device_address
 from ..transport.bluetooth import DeviceInfo, DeviceTransport, SppBackend
 from ..vendors import VendorRegistry
+from ..vendors.registry import model_key
 
 
 class ServiceError(Exception):
@@ -40,9 +41,16 @@ class PrinterProfileUpdate(BaseModel):
     feed_lines: int | None = None
     paper_mode: str | None = None
     paper_preset: str | None = None
+    chosen_model: str | None = Field(
+        default=None,
+        description=(
+            'The model the user says this printer is, as "vendor:model_id". '
+            "Null goes by the printer's name again."
+        ),
+    )
 
 
-# The printers of the last scan. Printing looks here before it scans again.
+# The devices of the last scan. Printing looks here before it scans again.
 scanned_devices_cache: list[Any] = []
 
 
@@ -68,11 +76,16 @@ def hardware_catalog_hash(*, vendor_registry: Any = VendorRegistry) -> str:
 
 
 def identify_printer(
-    device: Any, *, vendor_registry: Any = VendorRegistry
+    device: Any,
+    chosen_model: str | None = None,
+    *,
+    vendor_registry: Any = VendorRegistry,
 ) -> dict[str, Any]:
-    """Say which model a scanned device is.
+    """Say which model a scanned device is. What the user chose comes first.
 
-    Its LE side is asked first, because it also advertises what tells some models
+    Its detection_candidates are then all the models that its name may stand for.
+
+    Its LE side is asked next, because it also advertises what tells some models
     apart. The Classic side can have another name.
     """
     info = vendor_registry.identify_device(
@@ -80,32 +93,36 @@ def identify_printer(
     )
     classic = getattr(device, "classic", None)
     if info.get("detection_status") == "unknown" and classic and classic.name:
-        return vendor_registry.identify_device(classic.name, device, classic.address)
-    return info
+        info = vendor_registry.identify_device(classic.name, device, classic.address)
+    chosen = vendor_registry.get_model(chosen_model) if chosen_model else None
+    if chosen is None:
+        return info
+    by_name = [model_key(info), *info.get("detection_candidates", ())]
+    if info.get("detection_status") != "recognized":
+        by_name = by_name[1:]
+    return {
+        **chosen,
+        "detection_status": "chosen",
+        **({"detection_candidates": by_name} if by_name else {}),
+    }
 
 
-def _can_print(device: Any, hardware: dict[str, Any]) -> bool:
-    """Whether the model is known, and was seen on a connection its driver can use."""
-    if hardware.get("model_id") == "generic":
-        return False
+def _is_reachable(device: Any, hardware: dict[str, Any]) -> bool:
+    """Whether the printer was seen on a connection that its driver can use."""
+    if hardware.get("detection_status") == "chosen":
+        return True
     needs_le = hardware.get("vendor") == "niimbot" or (
         hardware.get("vendor") == "phomemo" and not hardware.get("protocol_variant")
     )
     return not needs_le or device.transport is DeviceTransport.BLE
 
 
-def scan_result_payload(
-    device: Any,
-    hardware: dict[str, Any] | None = None,
-    *,
-    vendor_registry: Any = VendorRegistry,
-) -> dict[str, Any]:
-    if hardware is None:
-        hardware = identify_printer(device, vendor_registry=vendor_registry)
+def scan_result_payload(device: Any, hardware: dict[str, Any]) -> dict[str, Any]:
     transport = getattr(device, "transport", None)
     manufacturer_data = getattr(device, "manufacturer_data", None)
     result = {
         **hardware,
+        **({"model_name": hardware["name"]} if "name" in hardware else {}),
         "name": device.name or "Unknown Printer",
         "address": device.address,
         "display_address": getattr(device, "display_address", device.address),
@@ -121,10 +138,8 @@ def scan_result_payload(
     return result
 
 
-async def _scan(
-    *, scanner: Any, cache: list[Any] | None, vendor_registry: Any
-) -> tuple[list[tuple[Any, dict[str, Any]]], list[Any]]:
-    """Find the printers around, each with what is known about its model."""
+async def _scan(*, scanner: Any, cache: list[Any] | None) -> list[str]:
+    """Remember the named devices around. Return what stopped part of the scan."""
     try:
         devices, failures = await scanner.scan_with_failures(
             include_classic=True,
@@ -142,48 +157,60 @@ async def _scan(
             },
             cause=exc,
         ) from exc
-
-    def identify() -> list[tuple[Any, dict[str, Any]]]:
-        return [
-            (device, hardware)
-            for device in DeviceInfo.join(devices)
-            if _can_print(
-                device,
-                hardware := identify_printer(device, vendor_registry=vendor_registry),
-            )
-        ]
-
-    printers = await asyncio.to_thread(identify)
     target_cache = scanned_devices_cache if cache is None else cache
-    target_cache[:] = [device for device, _ in printers]
-    return printers, failures
+    target_cache[:] = [
+        device
+        for device in DeviceInfo.join(devices)
+        # Linux shows the address of a device that has no name.
+        if device.name.strip() and not is_mac_address(device.name)
+    ]
+    return [str(failure.error) for failure in failures]
 
 
 async def scan_printers(
     *,
+    db_engine: Engine,
     scanner: Any = SppBackend,
     cache: list[Any] | None = None,
     vendor_registry: Any = VendorRegistry,
 ) -> dict[str, Any]:
-    printers, failures = await _scan(
-        scanner=scanner, cache=cache, vendor_registry=vendor_registry
-    )
-    return {
-        "devices": [
-            scan_result_payload(device, hardware) for device, hardware in printers
-        ],
-        "failures": [str(failure.error) for failure in failures],
-    }
+    """Return the printers around, and the other devices that could be one.
+
+    "unrecognized" has the devices of an unknown model. Those whose name several
+    models share come first, with the models as detection_candidates.
+    """
+    failures = await _scan(scanner=scanner, cache=cache)
+    found = scanned_devices_cache if cache is None else cache
+
+    def describe() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        with Session(db_engine) as session:
+            chosen = [
+                (profile.mac_address, profile.chosen_model)
+                for profile in session.exec(select(PrinterProfile))
+                if profile.chosen_model
+            ]
+        printers: list[dict[str, Any]] = []
+        unrecognized: list[dict[str, Any]] = []
+        for device in list(found):
+            model = next((key for at, key in chosen if device.has_address(at)), None)
+            hardware = identify_printer(device, model, vendor_registry=vendor_registry)
+            if hardware.get("model_id") == "generic":
+                known = ("detection_status", "detection_candidates")
+                hardware = {key: hardware[key] for key in known if key in hardware}
+                unrecognized.append(scan_result_payload(device, hardware))
+            elif _is_reachable(device, hardware):
+                printers.append(scan_result_payload(device, hardware))
+        unrecognized.sort(key=lambda item: "detection_candidates" not in item)
+        return printers, unrecognized
+
+    printers, unrecognized = await asyncio.to_thread(describe)
+    return {"devices": printers, "unrecognized": unrecognized, "failures": failures}
 
 
 async def find_printer(
-    address: str,
-    *,
-    scanner: Any = SppBackend,
-    cache: list[Any] | None = None,
-    vendor_registry: Any = VendorRegistry,
+    address: str, *, scanner: Any = SppBackend, cache: list[Any] | None = None
 ) -> Any:
-    """Return a printer from the last scan, or scan again if it is not there."""
+    """Return a device from the last scan, or scan again if it is not there."""
     devices = scanned_devices_cache if cache is None else cache
 
     def match() -> Any:
@@ -192,9 +219,7 @@ async def find_printer(
     known = match()
     if known is not None:
         return known
-    _, failures = await _scan(
-        scanner=scanner, cache=cache, vendor_registry=vendor_registry
-    )
+    failures = await _scan(scanner=scanner, cache=cache)
     found = match()
     if found is None:
         detail: dict[str, Any] = {
@@ -204,7 +229,7 @@ async def find_printer(
             "delivery_uncertain": False,
         }
         if failures:
-            detail["error"] = "; ".join(str(failure.error) for failure in failures)
+            detail["error"] = "; ".join(failures)
         raise ServiceError(404, detail)
     return found
 
@@ -255,6 +280,15 @@ def update_printer_profile(
         if "paper_mode" in changes:
             # Another type of paper cannot keep the exact paper chosen before.
             changes.setdefault("paper_preset", None)
+        if changes.get("chosen_model") == "":
+            changes["chosen_model"] = None
+        chosen = changes.get("chosen_model")
+        if chosen is not None and VendorRegistry.get_model(chosen) is None:
+            raise ServiceError(400, "CatLabel has no such printer model")
+        if changes.get("chosen_model", profile.chosen_model) != profile.chosen_model:
+            # Settings of one model mean something else on another.
+            for name in ("speed", "energy", "feed_lines", "paper_mode", "paper_preset"):
+                changes.setdefault(name, None)
         for name, value in changes.items():
             setattr(profile, name, value)
 

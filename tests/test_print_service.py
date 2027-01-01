@@ -117,21 +117,27 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
 
         registry = SimpleNamespace(
             identify_device=lambda name, *_args: (
-                {"vendor": "generic", "model_id": "generic"}
+                {
+                    "vendor": "generic",
+                    "model_id": "generic",
+                    "width_px": 384,
+                    "detection_status": "unknown",
+                }
                 if name == "Unrecognized"
                 else {"vendor": "phomemo", "model_id": "M02"}
             )
         )
-        cache: list[Any] = [generic]
+        cache: list[Any] = []
 
         result = await printers.scan_printers(
+            db_engine=self.engine,
             scanner=Scanner,
             cache=cache,
             vendor_registry=registry,
         )
 
         self.assertEqual(calls, [{"include_classic": True, "include_ble": True}])
-        self.assertEqual(cache, [supported])
+        self.assertEqual(cache, [supported, generic])
         self.assertEqual(result["failures"], ["BLE adapter unavailable"])
         self.assertEqual(
             result["devices"],
@@ -144,6 +150,19 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
                     "display_address": "AA:BB:CC:DD:EE:FF",
                     "paired": True,
                     "transport": "ble",
+                }
+            ],
+        )
+        self.assertEqual(
+            result["unrecognized"],
+            [
+                {
+                    "detection_status": "unknown",
+                    "name": "Unrecognized",
+                    "address": "11:22:33:44:55:66",
+                    "display_address": "11:22:33:44:55:66",
+                    "paired": False,
+                    "transport": "classic",
                 }
             ],
         )

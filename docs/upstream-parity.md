@@ -63,7 +63,9 @@ D80, GT08, GW08, Label Printer, LP100 and TD-11308, which used to be refused.
 Some names belong to different printers of different apps. If one of them fits better,
 such as an `X6` sold with Fun Print, CatLabel uses it and lists the others as
 `detection_candidates`. Upstream asks in that case. P1, P2, P5 and YHK have no better
-match, so they stay ambiguous. A dedicated driver goes before the general list where the
+match, so the user has to choose. The choice is stored with the settings of that printer
+(`chosen_model`, as `vendor:model_id`) and goes before every rule here. Devices of unknown
+names can be given a model in the same way. A dedicated driver goes before the general list where the
 list knows only how the name begins, which settles names such as `D110M-1`.
 
 V5X printers that share a name with V5G ones are told apart by what they advertise
@@ -93,7 +95,9 @@ tasks of [niimbluelib](https://github.com/MultiMote/niimbluelib) (`4334e54`) and
 | `d110m_v4` | D110_M with protocol 4, D11_H, D11 Pro, B1 Pro, B21 Pro |
 
 - CatLabel asks each printer for its protocol version and model number before a job. A
-  known model number overrides the Bluetooth name. A printer whose resolution differs
+  known model number overrides the Bluetooth name, but not a model of another name that
+  the user chose. "D11 with its first protocol" is there for a D11 that gives no usable
+  answer. A printer whose resolution differs
   from the model that its name suggests is refused. Without an answer the name decides,
   and a D11 falls back to `d11_v1`, as in both references.
 - A connect result of 3 with an unknown version counts as version 2, as upstream.
