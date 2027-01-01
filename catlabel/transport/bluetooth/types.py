@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 from typing import Any
 
 from ...devices import BleTransportProfile
+from ...devices.address import is_mac_address, same_device_address
 
 SocketLike = Any
 
@@ -29,6 +31,8 @@ class DeviceInfo:
     transport: DeviceTransport = DeviceTransport.CLASSIC
     ble_profile: BleTransportProfile | None = None
     manufacturer_data: Mapping[int, bytes] | None = None
+    # The Classic side of a printer that also has Bluetooth LE.
+    classic: DeviceInfo | None = None
 
     def __post_init__(self) -> None:
         if self.manufacturer_data is not None:
@@ -82,6 +86,65 @@ class DeviceInfo:
             key=lambda item: (item.name or "", item.address, item.transport.value)
         )
         return results
+
+    @staticmethod
+    def join(devices: Sequence[DeviceInfo]) -> list[DeviceInfo]:
+        """Return each printer once, though a scan finds both of its Bluetooth sides.
+
+        They share an address. macOS hides the address of LE devices, so there the
+        name has to do, provided that only one device of each kind has it.
+        """
+        classic = [d for d in devices if d.transport is DeviceTransport.CLASSIC]
+        names = Counter((d.transport, d.name.strip()) for d in devices)
+
+        def are_one(le: DeviceInfo, other: DeviceInfo) -> bool:
+            if is_mac_address(le.address):
+                return same_device_address(le.address, other.address)
+            name = le.name.strip()
+            return (
+                bool(name)
+                and name == other.name.strip()
+                and names[le.transport, name] == names[other.transport, name] == 1
+            )
+
+        joined: list[DeviceInfo] = []
+        for device in devices:
+            if device.transport is DeviceTransport.BLE:
+                other = next((d for d in classic if are_one(device, d)), None)
+                if other is not None:
+                    classic.remove(other)
+                    name = device.name or other.name
+                    # Only the Classic side has to be paired.
+                    device = replace(
+                        device, name=name, paired=other.paired, classic=other
+                    )
+                joined.append(device)
+        return sorted(
+            [*joined, *classic], key=lambda item: (item.name or "", item.address)
+        )
+
+    def has_address(self, address: str) -> bool:
+        return same_device_address(self.address, address) or (
+            self.classic is not None and self.classic.has_address(address)
+        )
+
+    def connections(self, order: Sequence[DeviceTransport]) -> list[DeviceInfo]:
+        """Return the ways to connect to this printer, in the given order.
+
+        A scan can miss one side, and some systems list LE printers as Classic ones.
+        So at a real address the other side is worth a try as well. Classic only if it
+        comes first, because it also pairs the printer with the computer.
+        """
+        seen = {item.transport: item for item in (self, self.classic) if item}
+        found: list[DeviceInfo] = []
+        for transport in order:
+            if transport in seen:
+                found.append(replace(seen[transport], classic=None))
+            elif is_mac_address(self.address) and (
+                transport is DeviceTransport.BLE or transport is order[0]
+            ):
+                found.append(DeviceInfo(self.name, self.address, transport=transport))
+        return found
 
 
 @dataclass(frozen=True)

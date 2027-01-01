@@ -294,10 +294,10 @@ class PhomemoManifest(VendorManifest):
         mapping = {
             "P12": ("P12", "P12PRO", "P12 PRO"),
             "A30": ("A30",),
-            "M02": ("M02",),
+            "M02": ("M02", "M02C", "MR.IN"),
             "M02S": ("M02S",),
-            "M02X": ("M02X",),
-            "M02_PRO": ("M02 PRO", "M02PRO", "M02_PRO"),
+            "M02X": ("M02X", "M02A", "M02D", "M02E", "MR2", "KP-Q1"),
+            "M02_PRO": ("M02 PRO", "M02PRO", "M02_PRO", "SANDYMARO"),
             "M03": ("M03",),
             "M04S": ("M04", "M04S", "M04AS"),
             "M200": ("M200", "M250"),
@@ -309,14 +309,12 @@ class PhomemoManifest(VendorManifest):
         return mapping.get(model_id, (model_id,))
 
     def _candidate_names(self, normalized: str) -> tuple[str, ...]:
-        candidates = [normalized]
-        for vendor_prefix in ("PHOMEMO ", "PHOMEMO-", "MR.IN ", "MR.IN-", "MR.IN"):
-            if normalized.startswith(vendor_prefix):
-                stripped = normalized[len(vendor_prefix) :].strip()
-                if stripped:
-                    candidates.append(stripped)
-                break
-        return tuple(dict.fromkeys(candidates))
+        # M02 printers call themselves "Mr.in_M02". The name alone is an M02 as well.
+        for brand in ("PHOMEMO", "MR.IN"):
+            stripped = normalized.removeprefix(brand).strip(" _-")
+            if normalized.startswith(brand) and stripped:
+                return (stripped,)
+        return (normalized,)
 
     @staticmethod
     def _matches_alias(candidate: str, alias: str) -> bool:

@@ -19,11 +19,10 @@ from catlabel.vendors.generic.catalog_updates import (
     ALLOWED_PROFILE_KEYS,
     BASE_COMMIT,
     BASE_PROFILE_KEYS,
+    CATALOG_UPDATES,
     HEAT_UPDATE,
-    HEAT_UPDATE_COMMIT,
     LUCK_UPDATE_COMMIT,
     LUCK_UPDATE_FILENAME,
-    P11_UPDATE_COMMIT,
     apply_luck_updates,
 )
 from catlabel.vendors.generic.models import PrinterModelRegistry
@@ -269,7 +268,14 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
         for parsed in base_registry.models:
             if (
                 parsed.profile_key not in BASE_PROFILE_KEYS | HEAT_UPDATE.keys()
-                and parsed.model_no not in {"luck_apa41", "toprint_hprt_esc_zl1"}
+                and parsed.model_no
+                not in {
+                    "luck_apa41",
+                    "toprint_hprt_esc_zl1",
+                    "instaprint_ctp500_coreprint",
+                    "v5x",
+                }
+                and not parsed.model_no.endswith("_mac59")
             ):
                 self.assertEqual(registry.get(parsed.model_no), parsed)
         self.assertEqual(
@@ -278,7 +284,6 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
         self.assertEqual(
             registry.deferred_model_count, base_registry.deferred_model_count
         )
-        self.assertIsNone(registry.detect_with_origin("D80_123"))
         self.assertEqual(registry.source_metadata["commit"], BASE_COMMIT)
         self.assertEqual(
             registry.source_metadata["selected_updates"],
@@ -288,16 +293,14 @@ class LuckCatalogUpdatesTests(unittest.TestCase):
                     "base_commit": BASE_COMMIT,
                     "scope": "Luck A4",
                 },
-                {
-                    "commit": HEAT_UPDATE_COMMIT,
-                    "base_commit": BASE_COMMIT,
-                    "scope": "MX02 and MX03 heat",
-                },
-                {
-                    "commit": P11_UPDATE_COMMIT,
-                    "base_commit": BASE_COMMIT,
-                    "scope": "ToPrint P11",
-                },
+                *(
+                    {
+                        "commit": update.commit,
+                        "base_commit": BASE_COMMIT,
+                        "scope": update.scope,
+                    }
+                    for update in CATALOG_UPDATES
+                ),
                 {
                     "commit": "3bd80bac89f8894e143ee867c63683b6c7f2f02b",
                     "base_commit": BASE_COMMIT,

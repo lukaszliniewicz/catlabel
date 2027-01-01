@@ -38,8 +38,8 @@ compatibility; they do not establish physical output.
 - Executable generic families include Tiny,
   Tiny-prefixed, Luck (including PPA2L/PPA2LH), V5G, V5X, V5C,
   Eleph/TSPL, ToPrint/HPRT ESC, ToPrint/TSPL, Instaprint Core, Funny LX and YK Astra P1 (Orgstra S001).
-- Source-backed exact/prefix/MAC detection with unsupported-model vetoes and no
-  marketing-name guessing.
+- Source-backed detection by exact name, prefix and advertisement, with
+  unsupported-model vetoes and no marketing-name guessing.
 - Tiny `line_eight`, `professional`, `esc_star`, and `esc_star_eight` packet
   variants; paper width, render width, left padding, paper mode, and A4 sheet
   maximum-height behavior.
@@ -71,14 +71,11 @@ compatibility; they do not establish physical output.
 
 Those records remain in the pinned source data for auditability but are filtered
 from the executable registry. Unknown, ambiguous, unsupported, and deferred
-devices resolve to CatLabel's generic sentinel and are excluded from automatic
-scan results. This is intentional: a smaller truthful support list is safer
-than selecting an incorrect wire protocol.
+devices resolve to CatLabel's generic sentinel. This is intentional: a smaller
+truthful support list is safer than selecting an incorrect wire protocol.
 
-The released `d80_protocol` ambiguity group covers both a supported Luck and an
-unsupported PrintMaster candidate. Bare `D80_` aliases remain unknown rather than
-being assigned a wire protocol. More specific unambiguous aliases such as
-`DP_D80_` still select Luck. This follows the pinned upstream group precedence.
+Names that several printers share are described in
+[upstream-parity.md](upstream-parity.md#names-and-connections).
 
 ## Comparing with upstream
 

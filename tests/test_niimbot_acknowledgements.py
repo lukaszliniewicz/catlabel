@@ -10,6 +10,7 @@ from bleak import BleakClient
 from bleak.exc import BleakError
 
 from catlabel.printing.errors import PrinterNotReadyError
+from catlabel.transport.bluetooth import DeviceInfo
 from catlabel.vendors.niimbot.client import (
     InfoEnum,
     NiimbotClient,
@@ -34,7 +35,7 @@ def _frame(type_: int, data: bytes = b"\x01") -> bytes:
 
 def _client() -> NiimbotClient:
     return NiimbotClient(
-        SimpleNamespace(address="AA:BB:CC:DD:EE:FF"),
+        DeviceInfo("D110", "AA:BB:CC:DD:EE:FF"),
         {"width_px": 8, "default_energy": 3, "max_density": 5},
         SimpleNamespace(energy=3),
         None,

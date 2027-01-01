@@ -1,14 +1,12 @@
-from typing import Any
-
 from ...protocol.families import get_protocol_behavior
 from ...protocol.families.v5g import V5G_DENSITY_MAX, V5G_DENSITY_MIN
 from ..manifest import VendorManifest
-from ..utils import _registry_models, extract_raw_hardware_info
+from ..utils import extract_raw_hardware_info
 from .client import GenericClient
-from .models import PrinterModelRegistry
+from .models import PrinterModel, PrinterModelRegistry
 
 
-def _papers(model: Any) -> list[dict]:
+def _papers(model: PrinterModel) -> list[dict]:
     """List the papers of a printer that takes several of the same type."""
     modes = [paper.paper_mode for paper in model.paper_presets]
     if len(set(modes)) == len(modes):
@@ -138,25 +136,7 @@ class GenericManifest(VendorManifest):
         }
 
     def get_supported_models(self) -> list[dict]:
-        registry = PrinterModelRegistry.load()
-        results: list[dict] = []
-        seen = set()
-
-        for model in _registry_models(registry):
-            raw = extract_raw_hardware_info(model)
-            if raw["vendor"] in ("niimbot", "phomemo"):
-                continue
-
-            if raw["model_id"] in seen:
-                continue
-            seen.add(raw["model_id"])
-
-            raw["vendor_display"] = self.display_name
-            raw["capabilities"] = self._build_capabilities(raw)
-            raw["papers"] = _papers(model)
-            results.append(raw)
-
-        return results
+        return [self._describe(model) for model in PrinterModelRegistry.load().models]
 
     def get_presets(self) -> list[dict]:
         return [
@@ -235,30 +215,29 @@ class GenericManifest(VendorManifest):
     def identify_device(
         self, name: str, device=None, mac: str | None = None
     ) -> dict | None:
-        registry = PrinterModelRegistry.load()
-        model = None
+        model = PrinterModelRegistry.load().detect_from_device_name(
+            name, mac, manufacturer_data=getattr(device, "manufacturer_data", None)
+        )
+        return None if model is None else self._describe(model)
 
-        match = None
-        if device and hasattr(device, "model") and device.model:
-            model = device.model
-        else:
-            match = registry.detect_with_origin(
-                name, mac, manufacturer_data=getattr(device, "manufacturer_data", None)
-            )
-            model = match.model if match else None
+    def find_candidates(
+        self, name: str, device=None, mac: str | None = None
+    ) -> list[dict]:
+        models = PrinterModelRegistry.load().candidates(
+            name, mac, manufacturer_data=getattr(device, "manufacturer_data", None)
+        )
+        return [self._describe(model) for model in models]
 
-        if model:
-            raw = extract_raw_hardware_info(model)
-            if match is not None:
-                raw["protocol_family"] = match.protocol_family.value
-                raw["protocol_variant"] = match.protocol_variant
-            if raw["vendor"] not in ("niimbot", "phomemo"):
-                raw["vendor_display"] = self.display_name
-                raw["papers"] = _papers(model)
-                raw["capabilities"] = self._build_capabilities(raw)
-                return raw
+    def knows_name(self, name: str) -> bool:
+        return PrinterModelRegistry.load().knows_name(name)
 
-        return None
+    def _describe(self, model: PrinterModel) -> dict:
+        raw = extract_raw_hardware_info(model)
+        raw["vendor_display"] = self.display_name
+        raw["apps"] = PrinterModelRegistry.load().apps(model)
+        raw["capabilities"] = self._build_capabilities(raw)
+        raw["papers"] = _papers(model)
+        return raw
 
     def get_fallback_info(self) -> dict:
         raw = {

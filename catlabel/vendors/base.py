@@ -3,7 +3,9 @@ import logging
 import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
+from dataclasses import replace
 
+from fastapi import HTTPException
 from PIL import Image
 
 from .. import reporting
@@ -12,6 +14,8 @@ from ..core.resource_limits import (
     ResourceLimitError,
     validate_image_budget,
 )
+from ..devices import BleTransportProfile
+from ..transport.bluetooth import DeviceInfo, DeviceTransport
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +39,27 @@ class BasePrinterClient(ABC):
     def warnings(self) -> list[str]:
         """What the printer or its driver warned about during this print."""
         return self._warnings.warnings
+
+    def connection_attempts(
+        self, *order: DeviceTransport, ble_profile: BleTransportProfile | None = None
+    ) -> list[DeviceInfo]:
+        """Return the connections to try, in the order that this model prefers."""
+        attempts = [
+            replace(item, ble_profile=ble_profile)
+            if item.transport is DeviceTransport.BLE
+            else item
+            for item in self.device.connections(order)
+        ]
+        if not attempts:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "This model needs Classic Bluetooth, and the scan found only the "
+                    "printer's Bluetooth LE side. Pair it in the computer's Bluetooth "
+                    "settings, then scan again."
+                ),
+            )
+        return attempts
 
     async def connection_tries(self) -> AsyncIterator[int]:
         """Count the tries to connect, with a pause between them.

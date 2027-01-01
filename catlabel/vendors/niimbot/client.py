@@ -28,6 +28,7 @@ from ...rendering.paper_layout import (
     prepare_paper_images,
 )
 from ...rendering.renderer import image_to_raster
+from ...transport.bluetooth import DeviceTransport
 from ..base import BasePrinterClient
 from .recipes import KNOWN_MODELS, RECIPES, VARIANTS, Finish, PrintRecipe, recipe_name
 
@@ -425,9 +426,7 @@ class NiimbotClient(BasePrinterClient):
         self._responses.clear()
         self._write_with_response = False
 
-        address = self.device.address
-        if hasattr(self.device, "ble_endpoint") and self.device.ble_endpoint:
-            address = self.device.ble_endpoint.address
+        address = self.connection_attempts(DeviceTransport.BLE)[0].address
 
         logger.info(f"Attempting native BLE connection to {address}...")
 

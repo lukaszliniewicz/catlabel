@@ -52,6 +52,32 @@ The immutable release bundle and legacy JSON hashes are unchanged. Source metada
 NIIMBOT completion is armed before pixels and remembers early live E0 events. Frames whose first byte arrived before arming and queued callbacks from another generation cannot complete the new page; partial device errors remain fatal. Neither the source protocol nor the local guard can prove physical job association for an entire delayed frame arriving after arming. Missing completion fails with delivery uncertainty and never retries pixels.
 
 
+## Names and connections
+
+CatLabel keeps upstream's list of printers that it cannot drive, which upstream has
+dropped. A name goes to such a printer if its rule covers more of the name: an `M220` is
+not taken for an `M2`. If both rules cover the same part, the supported model wins, as
+upstream has it since `ebe578af18b1b9a1269bb39507b9f635e6541130`. That settles A43, D1,
+D80, GT08, GW08, Label Printer, LP100 and TD-11308, which used to be refused.
+
+Some names belong to different printers of different apps. If one of them fits better,
+such as an `X6` sold with Fun Print, CatLabel uses it and lists the others as
+`detection_candidates`. Upstream asks in that case. P1, P2, P5 and YHK have no better
+match, so they stay ambiguous. A dedicated driver goes before the general list where the
+list knows only how the name begins, which settles names such as `D110M-1`.
+
+V5X printers that share a name with V5G ones are told apart by what they advertise
+(`96f7ea63268aba4b256ea7dc8406c6b78bc9b28e`). Before, an address that ended in 59 decided.
+Upstream's separate `ibleem_v5x` and `funprint_v5x` records differ from `v5x` only in
+label sizes that CatLabel does not offer, so they remain one model here.
+
+A scan joins the Classic and the LE side of a printer if they have the same address. On
+macOS, which hides LE addresses, the name decides if it is unique. Upstream also joins by
+name elsewhere. Each side is tried at its own address. A side that the scan missed is
+tried only at a real address, and Classic only if the model prefers it, because Classic
+pairs the printer with the computer. CatLabel does not repeat the LE scan for a printer
+of which only the Classic side was found.
+
 ## Niimbot recipes
 
 `vendors/niimbot/recipes.py` has the print sequence of each model. They follow the print

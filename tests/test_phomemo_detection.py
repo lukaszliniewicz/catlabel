@@ -34,6 +34,13 @@ class PhomemoDetectionTests(unittest.TestCase):
             ("PHOMEMO D35 Label", "D30"),
             ("MR.IN-D50 Roll", "D30"),
             (" mr.in d30_123 ", "D30"),
+            ("Mr.in_M02", "M02"),
+            ("Mr.in_M02S", "M02S"),
+            ("Mr.in", "M02"),
+            ("M02C", "M02"),
+            ("M02D", "M02X"),
+            ("KP-Q1", "M02X"),
+            ("sandymaro", "M02_PRO"),
         )
         for name, expected_model_id in cases:
             with self.subTest(name=name):
@@ -59,7 +66,7 @@ class PhomemoDetectionTests(unittest.TestCase):
     def test_vendor_names_and_unbounded_prefixes_do_not_claim_models(self) -> None:
         for name in (
             "PHOMEMO",
-            "MR.IN",
+            "MR.IN_M03X",
             "PHOMEMO Printer",
             "D1",
             "D2",
@@ -133,13 +140,9 @@ class PhomemoDetectionTests(unittest.TestCase):
         self,
     ) -> None:
         ordinary_mx10 = VendorRegistry.identify_device("MX10")
-        constrained_mx10 = VendorRegistry.identify_device(
-            "MX10", mac="00:11:22:33:44:59"
-        )
         unsupported_m02h = VendorRegistry.identify_device("M02H")
 
         self.assertEqual(ordinary_mx10["protocol_family"], "v5g")
-        self.assertEqual(constrained_mx10["protocol_family"], "v5x")
         self.assertEqual(unsupported_m02h["vendor"], "generic")
         self.assertEqual(unsupported_m02h["model_id"], "generic")
 

@@ -15,10 +15,11 @@ from sqlmodel import SQLModel, create_engine
 
 from catlabel.api import routes_print
 from catlabel.core.resource_limits import ResourceLimitError
-from catlabel.printing.admission import canonical_device_address
+from catlabel.devices.address import canonical_device_address
 from catlabel.printing.errors import PrinterNotReadyError
 from catlabel.protocol.status import PrinterStatusCode
 from catlabel.services import printers
+from catlabel.transport.bluetooth import DeviceInfo
 from catlabel.vendors import VendorRegistry
 
 
@@ -89,7 +90,7 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(printers.scanned_devices_cache.clear)
 
         self.clients: dict[str, _FakeClient] = {}
-        self.devices: list[SimpleNamespace] = []
+        self.devices: list[DeviceInfo] = []
         self.scan_calls = 0
 
         async def scan_with_failures(**_kwargs):
@@ -127,8 +128,8 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         self.device, self.client = self._add_device("AA:BB:CC:DD:EE:FF")
         printers.scanned_devices_cache[:] = [self.device]
 
-    def _add_device(self, address: str) -> tuple[SimpleNamespace, _FakeClient]:
-        device = SimpleNamespace(
+    def _add_device(self, address: str) -> tuple[DeviceInfo, _FakeClient]:
+        device = DeviceInfo(
             name="Test Printer",
             address=address,
             paired=True,

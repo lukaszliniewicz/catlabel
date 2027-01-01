@@ -27,11 +27,11 @@ class BleAdvertisementTests(unittest.TestCase):
         with patch(
             "catlabel.vendors.generic.manifest.PrinterModelRegistry.load"
         ) as load:
-            load.return_value.detect_with_origin.return_value = None
+            load.return_value.detect_from_device_name.return_value = None
             self.assertIsNone(
                 GenericManifest().identify_device(device.name, device, device.address)
             )
-            load.return_value.detect_with_origin.assert_called_once_with(
+            load.return_value.detect_from_device_name.assert_called_once_with(
                 "Evidence", "opaque-id", manufacturer_data={0x1234: b"\x00\xff\x59"}
             )
         registry = SimpleNamespace(

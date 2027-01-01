@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from typing import Any, cast
@@ -11,8 +12,8 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from ..core.models import PrinterProfile
-from ..printing.admission import same_device_address
-from ..transport.bluetooth import SppBackend
+from ..devices.address import same_device_address
+from ..transport.bluetooth import DeviceInfo, DeviceTransport, SppBackend
 from ..vendors import VendorRegistry
 
 
@@ -66,47 +67,50 @@ def hardware_catalog_hash(*, vendor_registry: Any = VendorRegistry) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def recognized_scanned_devices(
-    devices: list[Any], *, vendor_registry: Any = VendorRegistry
-) -> list[Any]:
-    recognized: list[Any] = []
-    for device in devices:
-        name = device.name or "Unknown Printer"
-        hardware_info = vendor_registry.identify_device(name, device, device.address)
+def identify_printer(
+    device: Any, *, vendor_registry: Any = VendorRegistry
+) -> dict[str, Any]:
+    """Say which model a scanned device is.
 
-        if (
-            hardware_info.get("vendor") == "generic"
-            and hardware_info.get("model_id") == "generic"
-        ):
-            continue
+    Its LE side is asked first, because it also advertises what tells some models
+    apart. The Classic side can have another name.
+    """
+    info = vendor_registry.identify_device(
+        device.name or "Unknown Printer", device, device.address
+    )
+    classic = getattr(device, "classic", None)
+    if info.get("detection_status") == "unknown" and classic and classic.name:
+        return vendor_registry.identify_device(classic.name, device, classic.address)
+    return info
 
-        transport = getattr(device, "transport", None)
-        transport_value = str(getattr(transport, "value", transport) or "").lower()
-        if (
-            hardware_info.get("vendor") in {"niimbot", "phomemo"}
-            and transport_value != "ble"
-        ):
-            continue
 
-        recognized.append(device)
-    return recognized
+def _can_print(device: Any, hardware: dict[str, Any]) -> bool:
+    """Whether the model is known, and was seen on a connection its driver can use."""
+    if hardware.get("model_id") == "generic":
+        return False
+    needs_le = hardware.get("vendor") == "niimbot" or (
+        hardware.get("vendor") == "phomemo" and not hardware.get("protocol_variant")
+    )
+    return not needs_le or device.transport is DeviceTransport.BLE
 
 
 def scan_result_payload(
-    device: Any, *, vendor_registry: Any = VendorRegistry
+    device: Any,
+    hardware: dict[str, Any] | None = None,
+    *,
+    vendor_registry: Any = VendorRegistry,
 ) -> dict[str, Any]:
-    name = device.name or "Unknown Printer"
-    hardware_info = vendor_registry.identify_device(name, device, device.address)
+    if hardware is None:
+        hardware = identify_printer(device, vendor_registry=vendor_registry)
     transport = getattr(device, "transport", None)
-    transport_value = str(getattr(transport, "value", transport) or "").lower()
     manufacturer_data = getattr(device, "manufacturer_data", None)
     result = {
-        **hardware_info,
-        "name": name,
+        **hardware,
+        "name": device.name or "Unknown Printer",
         "address": device.address,
         "display_address": getattr(device, "display_address", device.address),
         "paired": device.paired,
-        "transport": transport_value or None,
+        "transport": str(getattr(transport, "value", transport) or "").lower() or None,
     }
     if manufacturer_data is not None:
         # Advertisement bytes are evidence, never raw binary in API/MCP JSON.
@@ -117,12 +121,10 @@ def scan_result_payload(
     return result
 
 
-async def scan_recognized_devices(
-    *,
-    scanner: Any = SppBackend,
-    cache: list[Any] | None = None,
-    vendor_registry: Any = VendorRegistry,
-) -> tuple[list[Any], list[Any]]:
+async def _scan(
+    *, scanner: Any, cache: list[Any] | None, vendor_registry: Any
+) -> tuple[list[tuple[Any, dict[str, Any]]], list[Any]]:
+    """Find the printers around, each with what is known about its model."""
     try:
         devices, failures = await scanner.scan_with_failures(
             include_classic=True,
@@ -140,10 +142,21 @@ async def scan_recognized_devices(
             },
             cause=exc,
         ) from exc
-    recognized = recognized_scanned_devices(devices, vendor_registry=vendor_registry)
+
+    def identify() -> list[tuple[Any, dict[str, Any]]]:
+        return [
+            (device, hardware)
+            for device in DeviceInfo.join(devices)
+            if _can_print(
+                device,
+                hardware := identify_printer(device, vendor_registry=vendor_registry),
+            )
+        ]
+
+    printers = await asyncio.to_thread(identify)
     target_cache = scanned_devices_cache if cache is None else cache
-    target_cache[:] = recognized
-    return recognized, failures
+    target_cache[:] = [device for device, _ in printers]
+    return printers, failures
 
 
 async def scan_printers(
@@ -152,15 +165,12 @@ async def scan_printers(
     cache: list[Any] | None = None,
     vendor_registry: Any = VendorRegistry,
 ) -> dict[str, Any]:
-    devices, failures = await scan_recognized_devices(
-        scanner=scanner,
-        cache=cache,
-        vendor_registry=vendor_registry,
+    printers, failures = await _scan(
+        scanner=scanner, cache=cache, vendor_registry=vendor_registry
     )
     return {
         "devices": [
-            scan_result_payload(device, vendor_registry=vendor_registry)
-            for device in devices
+            scan_result_payload(device, hardware) for device, hardware in printers
         ],
         "failures": [str(failure.error) for failure in failures],
     }
@@ -174,20 +184,18 @@ async def find_printer(
     vendor_registry: Any = VendorRegistry,
 ) -> Any:
     """Return a printer from the last scan, or scan again if it is not there."""
+    devices = scanned_devices_cache if cache is None else cache
 
-    def match(devices: list[Any]) -> Any:
-        return next(
-            (item for item in devices if same_device_address(item.address, address)),
-            None,
-        )
+    def match() -> Any:
+        return next((item for item in devices if item.has_address(address)), None)
 
-    known = match(scanned_devices_cache if cache is None else cache)
+    known = match()
     if known is not None:
         return known
-    devices, failures = await scan_recognized_devices(
+    _, failures = await _scan(
         scanner=scanner, cache=cache, vendor_registry=vendor_registry
     )
-    found = match(devices)
+    found = match()
     if found is None:
         detail: dict[str, Any] = {
             "message": f"Printer {address} was not found during a fresh Bluetooth scan.",

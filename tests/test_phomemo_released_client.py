@@ -101,12 +101,11 @@ def _black_dot_image(
 
 class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_released_connect_prefers_classic_then_ble_endpoint(self) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Phomemo M02",
-            address="device-address",
-            paired=True,
-            classic_endpoint=SimpleNamespace(address="classic-address"),
-            ble_endpoint=SimpleNamespace(address="ble-address"),
+            address="ble-address",
+            transport=DeviceTransport.BLE,
+            classic=DeviceInfo("M02", "classic-address", paired=True),
         )
         client = PhomemoClient(
             device,
@@ -126,22 +125,24 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
             (
                 DeviceTransport.CLASSIC,
                 "classic-address",
-                "Phomemo M02",
+                "M02",
                 True,
             ),
         )
         self.assertEqual(
             (ble.transport, ble.address, ble.name, ble.paired),
-            (DeviceTransport.BLE, "ble-address", "Phomemo M02", True),
+            (DeviceTransport.BLE, "ble-address", "Phomemo M02", None),
         )
         self.assertIsNone(classic.ble_profile)
         self.assertEqual(ble.ble_profile, get_ble_transport_profile("phomemo_esc"))
 
-    async def test_released_connect_falls_back_to_device_address_for_both(self) -> None:
-        device = SimpleNamespace(
+    async def test_released_connect_tries_classic_at_the_address_of_the_le_side(
+        self,
+    ) -> None:
+        device = DeviceInfo(
             name="Phomemo M02S",
-            address="shared-address",
-            paired=False,
+            address="AA:BB:CC:DD:EE:FF",
+            transport=DeviceTransport.BLE,
         )
         client = PhomemoClient(
             device,
@@ -158,17 +159,17 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [(attempt.transport, attempt.address) for attempt in attempts],
             [
-                (DeviceTransport.CLASSIC, "shared-address"),
-                (DeviceTransport.BLE, "shared-address"),
+                (DeviceTransport.CLASSIC, "AA:BB:CC:DD:EE:FF"),
+                (DeviceTransport.BLE, "AA:BB:CC:DD:EE:FF"),
             ],
         )
 
     async def test_legacy_connect_remains_ble_only(self) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Legacy Phomemo",
-            address="device-address",
+            address="ble-endpoint",
             paired=True,
-            ble_endpoint=SimpleNamespace(address="ble-endpoint"),
+            transport=DeviceTransport.BLE,
         )
         client = PhomemoClient(
             device,
@@ -208,12 +209,11 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(transport.disconnect_count, 0)
 
     async def test_released_connect_retry_disconnects_then_succeeds(self) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Phomemo M02X",
-            address="device-address",
-            paired=None,
-            classic_endpoint=SimpleNamespace(address="classic-address"),
-            ble_endpoint=SimpleNamespace(address="ble-address"),
+            address="ble-address",
+            transport=DeviceTransport.BLE,
+            classic=DeviceInfo("Phomemo M02X", "classic-address"),
         )
         client = PhomemoClient(
             device,

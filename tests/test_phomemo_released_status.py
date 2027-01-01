@@ -196,11 +196,7 @@ def _client(variant: str | None, *, width_px: int = 384) -> PhomemoClient:
     if variant is not None:
         hardware["protocol_variant"] = variant
     return PhomemoClient(
-        SimpleNamespace(
-            address="device-address",
-            name="Phomemo test printer",
-            paired=True,
-        ),
+        DeviceInfo("Phomemo test printer", "AA:BB:CC:DD:EE:FF", True),
         hardware,
         SimpleNamespace(paper_mode=None, energy=None, feed_lines=None),
         SimpleNamespace(energy=0, feed_lines=None),

@@ -2,36 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from threading import Lock
 
-_COLON_MAC_PATTERN = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\Z")
-_HYPHEN_MAC_PATTERN = re.compile(r"(?:[0-9a-f]{2}-){5}[0-9a-f]{2}\Z")
-_COMPACT_MAC_PATTERN = re.compile(r"[0-9a-f]{12}\Z")
-
-
-def canonical_device_address(address: str) -> str:
-    """Normalize MAC spellings while retaining opaque platform identifiers."""
-    normalized = address.strip().casefold()
-    if not normalized:
-        raise ValueError("device address must not be empty")
-
-    if _COLON_MAC_PATTERN.fullmatch(normalized) or _HYPHEN_MAC_PATTERN.fullmatch(
-        normalized
-    ):
-        return normalized.replace(":", "").replace("-", "")
-    if _COMPACT_MAC_PATTERN.fullmatch(normalized):
-        return normalized
-    return normalized
-
-
-def same_device_address(left: str, right: str) -> bool:
-    try:
-        return canonical_device_address(left) == canonical_device_address(right)
-    except ValueError:
-        return False
+from ..devices.address import canonical_device_address
 
 
 class DeviceBusyError(RuntimeError):

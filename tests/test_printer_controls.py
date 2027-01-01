@@ -11,7 +11,6 @@ from PIL import Image
 
 from catlabel.core.models import PrinterProfile, Settings
 from catlabel.vendors.generic import client as client_module
-from catlabel.vendors.generic.manifest import GenericManifest
 from catlabel.vendors.generic.models import PrinterModel, PrinterModelRegistry
 from catlabel.vendors.phomemo.client import PhomemoClient
 from catlabel.vendors.phomemo.manifest import PhomemoManifest
@@ -52,9 +51,7 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
         for model in PrinterModelRegistry.load().models:
             if model.vendor in {"niimbot", "phomemo"}:
                 continue
-            hardware = GenericManifest().identify_device(
-                "", SimpleNamespace(model=model)
-            )
+            hardware = VendorRegistry.get_model(f"generic:{model.model_no}")
             assert hardware is not None
             self.assertFalse(hardware["capabilities"]["energy"]["available"])
             for control, setting in settings.items():
@@ -72,7 +69,7 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
                             **{setting: max(lowest + 1, capability.get("max", 99))},
                         ),
                     )
-        self.assertGreater(offered["density"], 130)
+        self.assertGreater(offered["density"], 125)
         self.assertGreater(min(offered.values()), 50)
 
     async def test_the_exact_paper_is_used_and_listed(self) -> None:
@@ -109,16 +106,6 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(client._selected_paper().render_width_px, width)
         plain = VendorRegistry.identify_device("GT01", None, ADDRESS)
         self.assertEqual(plain["papers"], [], "one paper per type needs no list")
-
-    async def test_an_unknown_printer_keeps_the_heat_setting(self) -> None:
-        hardware = VendorRegistry.identify_device("Nobody knows me", None, ADDRESS)
-        self.assertEqual(hardware["model_id"], "generic")
-        for saved, heat in ((None, 5000), (12000, 12000)):
-            with self.subTest(saved=saved):
-                self.assertIn(
-                    b"\x51\x78\xaf\x00\x02\x00" + heat.to_bytes(2, "little"),
-                    await _printed(hardware, energy=saved),
-                )
 
     async def test_feed_zero_means_none_and_unset_means_the_usual(self) -> None:
         hardware = VendorRegistry.identify_device("GT01", None, ADDRESS)

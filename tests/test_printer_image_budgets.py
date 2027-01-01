@@ -16,6 +16,7 @@ from catlabel.core.resource_limits import (
     ResourceLimitError,
 )
 from catlabel.rendering.paper_layout import plan_image_layout
+from catlabel.transport.bluetooth import DeviceInfo
 from catlabel.vendors.generic.client import GenericClient
 from catlabel.vendors.niimbot.client import NiimbotClient
 from catlabel.vendors.phomemo.client import PhomemoClient
@@ -71,10 +72,12 @@ def _generic_client(
         paper_preset=lambda: default_paper,
         image_pipeline=SimpleNamespace(),
     )
-    device = SimpleNamespace(address="AA:BB:CC:DD:EE:FF", model=model)
+    device = DeviceInfo("Test printer", "AA:BB:CC:DD:EE:FF")
     profile = SimpleNamespace(paper_mode=paper_mode)
     settings = SimpleNamespace(speed=0, energy=0, feed_lines=0)
-    client = GenericClient(device, {}, profile, settings)
+    with patch.object(generic_client_module, "PrinterModelRegistry") as registry:
+        registry.load.return_value.get.return_value = model
+        client = GenericClient(device, {"model_id": "test"}, profile, settings)
     backend_write = AsyncMock()
     client.backend.write = backend_write
     return client, backend_write

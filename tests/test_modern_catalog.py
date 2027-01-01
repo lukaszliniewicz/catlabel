@@ -167,11 +167,11 @@ class ModernCatalogTests(unittest.TestCase):
         ):
             with self.subTest(evidence=evidence):
                 # A MAC suffix can never supply manufacturer evidence.
-                self.assertIsNone(
-                    registry.detect_with_origin(
-                        "BQ17", "00:11:22:33:44:59", manufacturer_data=evidence
-                    )
+                match = registry.detect_with_origin(
+                    "BQ17", "00:11:22:33:44:59", manufacturer_data=evidence
                 )
+                assert match is not None
+                self.assertEqual(match.model.model_no, "fallback")
         for payload in (b"1234\x59", b"123456\x59"):
             evidence = {0x1234: payload}
             match = registry.detect_with_origin("BQ17", manufacturer_data=evidence)
@@ -188,7 +188,7 @@ class ModernCatalogTests(unittest.TestCase):
             )
         self.assertIsNotNone(registry.detect_with_origin("BQother"))
 
-    def test_deferred_manufacturer_rule_prevents_missing_evidence_fallback(
+    def test_an_advertised_printer_without_a_driver_is_not_taken_for_another(
         self,
     ) -> None:
         data = modern_bundle(
@@ -208,7 +208,7 @@ class ModernCatalogTests(unittest.TestCase):
             ]
         )
         registry = self.load(data)
-        self.assertIsNone(registry.detect_with_origin("MX01"))
+        self.assertIsNotNone(registry.detect_with_origin("MX01"))
         self.assertIsNone(
             registry.detect_with_origin("MX01", manufacturer_data={1: b"1234\x59"})
         )

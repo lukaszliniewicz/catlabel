@@ -5,6 +5,7 @@ import threading
 import unittest
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import suppress
+from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -123,7 +124,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         profile_feed_lines: int | None = None,
         settings_feed_lines: int = 0,
     ) -> GenericClient:
-        device = SimpleNamespace(name="GT01", address="00:11:22:33:44:55")
+        device = DeviceInfo("GT01", "00:11:22:33:44:55")
         hardware = GenericManifest().identify_device(
             device.name, device, device.address
         )
@@ -163,7 +164,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_printmaster_falls_back_from_unobservable_classic_to_ble(
         self,
     ) -> None:
-        device = SimpleNamespace(name="M110", address="00:11:22:33:44:55")
+        device = DeviceInfo("M110", "00:11:22:33:44:55")
         hardware = GenericManifest().identify_device(device.name)
         assert hardware is not None
         client = GenericClient(
@@ -223,7 +224,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
             ("JX001", 5, None),
         ):
             with self.subTest(name=name, chosen=chosen):
-                device = SimpleNamespace(name=name, address="00:11:22:33:44:55")
+                device = DeviceInfo(name, "00:11:22:33:44:55")
                 hardware = GenericManifest().identify_device(name)
                 assert hardware is not None
                 client = GenericClient(
@@ -260,7 +261,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
             ("APA41_123", 0, 0),
         ):
             with self.subTest(name=name, override=override):
-                device = SimpleNamespace(name=name, address="00:11:22:33:44:55")
+                device = DeviceInfo(name, "00:11:22:33:44:55")
                 hardware = GenericManifest().identify_device(name)
                 assert hardware is not None
                 self.assertEqual(hardware["capabilities"]["density"]["min"], 0)
@@ -291,7 +292,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                     source.close()
 
     async def test_released_s001_preset_and_density_reach_public_client(self) -> None:
-        device = SimpleNamespace(name="S001", address="00:11:22:33:44:55")
+        device = DeviceInfo("S001", "00:11:22:33:44:55")
         hardware = GenericManifest().identify_device(
             device.name, device, device.address
         )
@@ -531,11 +532,6 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                 "catlabel.vendors.generic.client.ProtocolJobSpool",
                 side_effect=create_spool,
             ),
-            patch.object(
-                client,
-                "_effective_protocol_family",
-                return_value=ProtocolFamily.LEGACY,
-            ),
             patch(
                 "catlabel.vendors.generic.client.runtime_controller_for_device",
                 return_value=None,
@@ -607,8 +603,8 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
             with (
                 patch.object(
                     client,
-                    "_effective_protocol_family",
-                    return_value=ProtocolFamily.PHOMEMO_ESC,
+                    "model",
+                    replace(client.model, protocol_family=ProtocolFamily.PHOMEMO_ESC),
                 ),
                 patch(
                     "catlabel.vendors.generic.client.runtime_controller_for_device",
@@ -820,7 +816,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         )
         for name, expected in cases:
             with self.subTest(name=name):
-                device = SimpleNamespace(name=name, address="00:11:22:33:44:55")
+                device = DeviceInfo(name, "00:11:22:33:44:55")
                 hardware = GenericManifest().identify_device(
                     name, device, device.address
                 )
@@ -837,7 +833,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                 )
 
     async def test_client_prepares_one_runtime_and_sends_both_pages(self) -> None:
-        device = SimpleNamespace(name="MX10", address="00:11:22:33:44:55")
+        device = DeviceInfo("MX10", "00:11:22:33:44:55")
         hardware = GenericManifest().identify_device(
             device.name, device, device.address
         )
@@ -873,7 +869,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_v5g_raw_density_uses_high_energy_and_quality_together(self) -> None:
-        device = SimpleNamespace(name="MX11", address="00:11:22:33:44:55")
+        device = DeviceInfo("MX11", "00:11:22:33:44:55")
         hardware = GenericManifest().identify_device(
             device.name, device, device.address
         )
@@ -911,7 +907,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_v5g_auto_omits_density_when_model_has_no_profile(self) -> None:
-        device = SimpleNamespace(name="MX02", address="00:11:22:33:44:55")
+        device = DeviceInfo("MX02", "00:11:22:33:44:55")
         hardware = GenericManifest().identify_device(
             device.name, device, device.address
         )

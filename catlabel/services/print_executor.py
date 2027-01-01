@@ -16,10 +16,10 @@ from sqlmodel import Session
 from ..core.database import engine as default_engine
 from ..core.models import PrinterProfile, Settings
 from ..core.resource_limits import ResourceLimitError
+from ..devices.address import canonical_device_address
 from ..printing.admission import (
     DeviceAdmission,
     DeviceBusyError,
-    canonical_device_address,
     printer_admission,
 )
 from ..printing.errors import PrinterNotReadyError
@@ -31,6 +31,7 @@ from .printers import (
     find_printer,
     find_printer_profile,
     hardware_catalog_hash,
+    identify_printer,
 )
 
 logger = logging.getLogger(__name__)
@@ -202,11 +203,7 @@ async def execute_claimed_print_jobs(
         raise
 
     try:
-        hardware_info = vendor_registry.identify_device(
-            getattr(target_device, "name", ""),
-            target_device,
-            target_device.address,
-        )
+        hardware_info = identify_printer(target_device, vendor_registry=vendor_registry)
         if hardware_info.get("model_id") == "generic":
             raise ServiceError(
                 422,
