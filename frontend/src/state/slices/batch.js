@@ -38,6 +38,11 @@ export const createBatchSlice = (set, get) => ({
     return { selectedPagesForPrint: [...current, pageIndex] };
   }),
   printPages: async (pageIndices) => {
+    const saving = get().savePrinterProfile();
+    if (saving && !(await saving)) {
+      set({ apiError: 'Nothing was printed, because the changed printer settings could not be saved.' });
+      return;
+    }
     const state = get();
 
     if (state.isPreparingForPrint || state.isPrinting) {

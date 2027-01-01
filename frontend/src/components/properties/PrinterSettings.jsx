@@ -1,16 +1,17 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from './styles';
 import { NumberField } from '../NumericInput';
-import { changedPrinterSettings } from '../../domain/printer';
 
 export default function PrinterSettings() {
-  const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, savePrinterProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
+  const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, printerProfileSave, updatePrinterProfile, savePrinterProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
     selectedPrinter: state.selectedPrinter,
     selectedPrinterInfo: state.selectedPrinterInfo,
     printerProfile: state.printerProfile,
     savedPrinterProfile: state.savedPrinterProfile,
+    printerProfileSave: state.printerProfileSave,
+    updatePrinterProfile: state.updatePrinterProfile,
     savePrinterProfile: state.savePrinterProfile,
     dither: state.dither,
     setDither: state.setDither,
@@ -40,27 +41,17 @@ export default function PrinterSettings() {
     caps.energy?.available && `Energy ${caps.energy.default ?? 'Auto'}`,
   ].filter(Boolean).join(', ');
 
-  const request = useRef(0);
-  const [save, setSave] = useState({ status: 'idle' });
-  const samePrinter = save.printer === selectedPrinter;
-  const isSaving = samePrinter && save.status === 'saving';
   const isLoaded = Boolean(selectedPrinter && savedPrinterProfile);
-  const isChanged = isLoaded && Object.keys(changedPrinterSettings(savedPrinterProfile, printerProfile)).length > 0;
   const handleProfileChange = (e) => {
     const { name, value } = e.target;
     if (name === 'paper_mode') {
-      useStore.setState((state) => ({
-        printerProfile: {
-          ...state.printerProfile,
-          paper_mode: value || null
-        }
-      }));
+      updatePrinterProfile({ paper_mode: value || null });
       return;
     }
 
     const rawValue = Number(value);
 
-    let nextValue = Number.isFinite(rawValue) ? rawValue : 0;
+    let nextValue = Number.isFinite(rawValue) ? Math.round(rawValue) : 0;
 
     if (name === 'speed') {
       nextValue = Math.max(0, Math.min(nextValue, maxSpeed));
@@ -72,26 +63,9 @@ export default function PrinterSettings() {
       nextValue = Math.max(0, nextValue);
     }
 
-    useStore.setState((state) => ({
-      printerProfile: {
-        ...state.printerProfile,
-        [name]: nextValue
-      }
-    }));
+    updatePrinterProfile({ [name]: nextValue });
   };
 
-  const handleSaveProfile = async () => {
-    if (!isLoaded || isSaving) return;
-    const id = ++request.current;
-    const printer = selectedPrinter;
-    setSave({ status: 'saving', printer });
-    try {
-      await savePrinterProfile();
-      if (request.current === id) setSave({ status: 'saved', printer });
-    } catch (error) {
-      if (request.current === id) setSave({ status: 'failed', printer, error: error.message || 'Failed to save the printer profile.' });
-    }
-  };
   return <>
     <div className="space-y-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
       <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Printer Config</h2>
@@ -254,18 +228,13 @@ export default function PrinterSettings() {
         </div>
       )}
 
-      <p role="status" aria-live="polite">{samePrinter && save.status === 'saved' && !isChanged ? 'Printer settings saved.' : samePrinter && save.status === 'saved' ? 'Printer settings changed since the last save.' : ''}</p>
-      {samePrinter && save.status === 'failed' && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{save.error}</p>}
-      <button
-        onClick={handleSaveProfile}
-        disabled={isSaving || !isLoaded}
-        className={`w-full mt-4 py-3 rounded-none transition-colors text-xs uppercase tracking-widest font-bold border
-          ${isSaving
-            ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700'
-            : 'bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent hover:bg-neutral-800 dark:hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed'}`}
-      >
-        {isSaving ? 'Saving printer settings…' : 'Save Printer Settings'}
-      </button>
+      {isLoaded && <p role="status" aria-live="polite" className="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ idle: 'Changes are saved for this printer as you make them.', saving: 'Saving printer settings…', saved: 'Printer settings saved.', failed: '' }[printerProfileSave.status]}
+      </p>}
+      {printerProfileSave.status === 'failed' && <div role="alert" className="text-sm text-red-800 dark:text-red-300">
+        {printerProfileSave.error}
+        <button type="button" onClick={savePrinterProfile} className="ml-2 min-h-11 px-2 underline">Try again</button>
+      </div>}
     </div>
 
   </>;

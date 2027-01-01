@@ -38,7 +38,6 @@ class PrinterSettingsTests(EditorTestCase):
         darkness = self.page.get_by_label("Print Darkness")
         expect(darkness).to_have_value("3")
         darkness.select_option("5")
-        self.page.get_by_role("button", name="Save Printer Settings").click()
         expect(self.page.get_by_text("Printer settings saved.")).to_be_visible()
 
         stored = self._stored()

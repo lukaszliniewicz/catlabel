@@ -7,6 +7,7 @@ import { errorMessage } from '../errors';
 const EMPTY_PROFILE = { speed: 0, energy: 0, feed_lines: 50, paper_mode: null };
 
 let printerProfileRequestId = 0;
+let runningSave = null;
 
 export const createPrinterSlice = (set, get) => ({
   selectedPrinter: null,
@@ -50,20 +51,54 @@ export const createPrinterSlice = (set, get) => ({
   printerProfile: EMPTY_PROFILE,
   // What the selected printer has stored, as the panel shows it. Null until it has loaded.
   savedPrinterProfile: null,
-  savePrinterProfile: async () => {
-    const { selectedPrinter, selectedPrinterInfo, printerProfile: edited, savedPrinterProfile: saved } = get();
-    if (!selectedPrinter || !saved) return;
-    const changes = changedPrinterSettings(saved, edited, selectedPrinterInfo?.capabilities);
-    if (Object.keys(changes).length > 0) {
-      await apiJson(`/api/printers/${selectedPrinter}/profile`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes)
-      }, { validate: isPrinterProfile });
-    }
-    // Another printer, or a reload of this one, brings its own stored settings.
-    if (get().savedPrinterProfile === saved) set({ savedPrinterProfile: edited });
+  printerProfileSave: { status: 'idle' },
+  updatePrinterProfile: (changes) => {
+    set((state) => ({ printerProfile: { ...state.printerProfile, ...changes } }));
+    get().savePrinterProfile();
+  },
+  /** Resolve to whether everything is stored. Return null when there is nothing to store. */
+  savePrinterProfile: () => {
+    const findUnsaved = () => {
+      const { selectedPrinter: printer, selectedPrinterInfo, printerProfile: edited, savedPrinterProfile: saved } = get();
+      if (!printer || !saved) return null;
+      const changes = changedPrinterSettings(saved, edited, selectedPrinterInfo?.capabilities);
+      return Object.keys(changes).length > 0 ? { printer, edited, changes } : null;
+    };
+    if (!runningSave && !findUnsaved()) return null;
+    runningSave ??= (async () => {
+      let unsaved;
+      try {
+        // Edits made during a request go out together in the next one.
+        while ((unsaved = findUnsaved())) {
+          set({ printerProfileSave: { status: 'saving' } });
+          await apiJson(`/api/printers/${unsaved.printer}/profile`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(unsaved.changes)
+          }, { validate: isPrinterProfile });
+          set({ savedPrinterProfile: unsaved.edited });
+        }
+        set({ printerProfileSave: { status: 'saved' } });
+        return true;
+      } catch (error) {
+        // The server may have stored them before the answer was lost, so send them
+        // again next time, even if they were changed back.
+        const uncertain = Object.fromEntries(Object.keys(unsaved.changes).map(name => [name, undefined]));
+        set({ savedPrinterProfile: { ...get().savedPrinterProfile, ...uncertain }, printerProfileSave: { status: 'failed', error: errorMessage(error, 'The printer settings could not be saved.') } });
+        return false;
+      } finally {
+        runningSave = null;
+      }
+    })();
+    return runningSave;
   },
   setSelectedPrinter: async (mac, info) => {
     const requestId = ++printerProfileRequestId;
+    const saving = get().savePrinterProfile();
+    if (saving) {
+      // Settings belong to one printer, so store them before another takes its place.
+      const isSaved = await saving;
+      if (requestId !== printerProfileRequestId) return;
+      if (!isSaved) set({ apiError: 'The last changes to the previous printer\'s settings could not be saved.' });
+    }
     try {
       if (info?.transport === 'offline') localStorage.setItem('catlabel_selected_offline_profile_v1', mac);
       else if (!mac) localStorage.removeItem('catlabel_selected_offline_profile_v1');
@@ -141,6 +176,7 @@ export const createPrinterSlice = (set, get) => ({
       // Never show one printer's settings while another printer's are loading.
       printerProfile: EMPTY_PROFILE,
       savedPrinterProfile: null,
+      printerProfileSave: { status: 'idle' },
       currentDpi: activeDpi,
       canvasWidth: newW,
       canvasHeight: newH,
