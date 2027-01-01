@@ -2,6 +2,7 @@ import React, { useId, useRef, useState } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from './styles';
+import { NumberField } from '../NumericInput';
 import { changedPrinterSettings } from '../../domain/printer';
 
 export default function PrinterSettings() {
@@ -137,14 +138,13 @@ export default function PrinterSettings() {
             {usesRawDensity ? 'Print Density Override' : 'Print Darkness'} ({minDensity} - {maxDensity})
           </label>
           {usesRawDensity ? (
-            <input id={`${tabId}-density`}
-              type="number"
+            <NumberField id={`${tabId}-density`}
               name="energy"
               min={allowsAutomaticDensity ? 0 : minDensity}
               max={maxDensity}
               step={1}
               value={printerProfile?.energy ?? (allowsAutomaticDensity ? 0 : caps.density.default ?? minDensity)}
-              onChange={handleProfileChange}
+              onCommit={next => handleProfileChange({ target: { name: 'energy', value: next } })}
               disabled={!isLoaded}
               className={inputClass}
             />
@@ -180,13 +180,12 @@ export default function PrinterSettings() {
       {caps.speed?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-speed`}>Speed Override (0 = Auto)</label>
-          <input id={`${tabId}-speed`}
-            type="number"
+          <NumberField id={`${tabId}-speed`}
             name="speed"
             min={0}
             max={maxSpeed}
             value={printerProfile?.speed || 0}
-            onChange={handleProfileChange}
+            onCommit={next => handleProfileChange({ target: { name: 'speed', value: next } })}
             disabled={!isLoaded}
             className={inputClass}
           />
@@ -203,14 +202,13 @@ export default function PrinterSettings() {
       {caps.energy?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-energy`}>Energy Override (0 = Auto)</label>
-          <input id={`${tabId}-energy`}
-            type="number"
+          <NumberField id={`${tabId}-energy`}
             name="energy"
             min={0}
             max={maxEnergy}
             step={caps.energy.step || 500}
             value={printerProfile?.energy || 0}
-            onChange={handleProfileChange}
+            onCommit={next => handleProfileChange({ target: { name: 'energy', value: next } })}
             disabled={!isLoaded}
             className={inputClass}
           />
@@ -223,12 +221,11 @@ export default function PrinterSettings() {
       {caps.feed?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-feed`}>Feed Lines (Tear Padding)</label>
-          <input id={`${tabId}-feed`}
-            type="number"
+          <NumberField id={`${tabId}-feed`}
             name="feed_lines"
             min={0}
             value={printerProfile?.feed_lines ?? (caps.feed.default || 50)}
-            onChange={handleProfileChange}
+            onCommit={next => handleProfileChange({ target: { name: 'feed_lines', value: next } })}
             disabled={!isLoaded}
             className={inputClass}
           />

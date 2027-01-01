@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { AlignCenter, MoveHorizontal, Maximize2, Plus, Bold, Italic, Underline } from 'lucide-react';
-import { MmScrubberInput, ScrubberInput } from '../NumericInput';
+import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
 import { calculateAutoFitItem } from '../../utils/rendering';
 import { buildElementChange, centerElement, fitElementWidth, resolveElementDimension } from '../../domain/elementEditing';
 import { inputClass, labelClass } from './styles';
@@ -75,9 +75,9 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
             <div className="space-y-4">
               <div>
                 <div className="grid grid-cols-3 gap-2">
-                  <MmScrubberInput name="x" label="X Pos" value={resolveElementDimension(selectedItem.x, canvasWidth)} onChange={handleChange} />
-                  <MmScrubberInput name="y" label="Y Pos" value={resolveElementDimension(selectedItem.y, canvasHeight)} onChange={handleChange} />
-                  <ScrubberInput name="rotation" label="Rot(°)" value={Math.round(selectedItem.rotation || 0)} onChange={handleChange} />
+                  <MmScrubberInput name="x" min={-Infinity} label="X Pos" value={resolveElementDimension(selectedItem.x, canvasWidth)} onChange={handleChange} />
+                  <MmScrubberInput name="y" min={-Infinity} label="Y Pos" value={resolveElementDimension(selectedItem.y, canvasHeight)} onChange={handleChange} />
+                  <ScrubberInput name="rotation" min={-Infinity} step={1} label="Rot(°)" value={Math.round(selectedItem.rotation || 0)} onChange={handleChange} />
                 </div>
 
                 <div className="flex gap-2 mt-3">
@@ -227,12 +227,12 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                     <MmScrubberInput name="icon_size" label="Icon Size" value={Number(selectedItem.icon_size || 0)} onChange={handleChange} />
                   </div>
                   <div className="flex gap-4 mt-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
-                    <MmScrubberInput name="icon_x" label="Icon X" value={Math.round(selectedItem.icon_x)} onChange={handleChange} />
-                    <MmScrubberInput name="icon_y" label="Icon Y" value={Math.round(selectedItem.icon_y)} onChange={handleChange} />
+                    <MmScrubberInput name="icon_x" min={-Infinity} label="Icon X" value={Math.round(selectedItem.icon_x)} onChange={handleChange} />
+                    <MmScrubberInput name="icon_y" min={-Infinity} label="Icon Y" value={Math.round(selectedItem.icon_y)} onChange={handleChange} />
                   </div>
                   <div className="flex gap-4 mt-2">
-                    <MmScrubberInput name="text_x" label="Text X" value={Math.round(selectedItem.text_x)} onChange={handleChange} />
-                    <MmScrubberInput name="text_y" label="Text Y" value={Math.round(selectedItem.text_y)} onChange={handleChange} />
+                    <MmScrubberInput name="text_x" min={-Infinity} label="Text X" value={Math.round(selectedItem.text_x)} onChange={handleChange} />
+                    <MmScrubberInput name="text_y" min={-Infinity} label="Text Y" value={Math.round(selectedItem.text_y)} onChange={handleChange} />
                   </div>
                 </>
               )}
@@ -341,11 +341,11 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   <div className="flex gap-4 mb-2">
                     <div className="flex-1">
                       <label className="block text-[10px] text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-item-copies`}>Copies</label>
-                      <input id={`${tabId}-item-copies`} type="number" min="1" value={dupCopies} onChange={e => setDupCopies(parseInt(e.target.value)||1)} className={inputClass} />
+                      <NumberField id={`${tabId}-item-copies`} min={1} value={dupCopies} onCommit={next => setDupCopies(Math.round(next))} className={inputClass} />
                     </div>
                     <div className="flex-1">
                       <label className="block text-[10px] text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-gap`}>Gap (mm)</label>
-                      <input id={`${tabId}-gap`} type="number" min="0" value={dupGap} onChange={e => setDupGap(parseInt(e.target.value)||0)} className={inputClass} />
+                      <NumberField id={`${tabId}-gap`} min={0} value={dupGap} onCommit={setDupGap} className={inputClass} />
                     </div>
                   </div>
                   <button onClick={() => useStore.getState().duplicateItem(selectedId, dupCopies, dupGap)} className="w-full bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200 text-[10px] uppercase tracking-widest font-bold">

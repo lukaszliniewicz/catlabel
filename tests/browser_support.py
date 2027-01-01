@@ -112,5 +112,6 @@ class EditorTestCase(ServerTestCase):
         context = self._browser.new_context(viewport={"width": 1440, "height": 900})
         self.addCleanup(context.close)
         self.page: Page = context.new_page()
+        self.page.set_default_timeout(15_000)
         self.page_errors: list[str] = []
         self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
