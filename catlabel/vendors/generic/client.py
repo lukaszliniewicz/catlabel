@@ -2,6 +2,7 @@ import asyncio
 import threading
 from collections.abc import Iterable, Mapping
 from contextlib import closing
+from typing import Any
 
 from fastapi import HTTPException
 from PIL import Image
@@ -13,6 +14,7 @@ from ...printing.job_spool import ProtocolJobSpool
 from ...printing.runtime.base import PreparedRuntimeContext, RuntimeController
 from ...printing.runtime.factory import runtime_controller_for_device
 from ...printing.runtime.session import RuntimeConnectionSession
+from ...protocol.families import get_protocol_behavior
 from ...protocol.family import ProtocolFamily
 from ...protocol.job import ProtocolJob
 from ...protocol.types import ImageEncoding, ImagePipelineConfig, PaperMode
@@ -26,7 +28,7 @@ from ...rendering.renderer import image_to_raster
 from ...transport.bluetooth import DeviceInfo, SppBackend
 from ...transport.bluetooth.types import DeviceTransport
 from ..base import BasePrinterClient
-from .models import PaperPreset, PrinterModelRegistry
+from .models import PaperPreset, PrinterModel, PrinterModelRegistry
 
 
 def _image_density_levels(model) -> Mapping[str, object] | None:
@@ -78,12 +80,17 @@ def _density_level_value(
         ) from exc
 
 
-def _energy_for_blackening_level(model, level: int, default: int) -> int:
-    if level <= 2:
-        return int(getattr(model, "thin_energy", default) or default)
-    if level >= 4:
-        return int(getattr(model, "deepen_energy", default) or default)
-    return int(getattr(model, "moderation_energy", default) or default)
+def _chosen_density(capability: Mapping[str, Any], saved: int | None) -> int | None:
+    """Return the saved density if it fits this printer, otherwise the default.
+
+    Older versions stored a heat of several thousand in the same setting.
+    """
+    lowest, highest = capability.get("min", 1), capability.get("max", 5)
+    if capability.get("scale") == "raw" and saved:
+        return max(lowest, min(saved, highest))
+    if saved is not None and lowest <= saved <= highest:
+        return saved
+    return capability.get("default")
 
 
 class _GenericBackendConnection:
@@ -283,14 +290,15 @@ class GenericClient(BasePrinterClient):
                 manufacturer_data=getattr(device, "manufacturer_data", None),
             )
 
-        self.model = (
+        model: PrinterModel | None = (
             getattr(device, "model", None)
             or (self.model_match.model if self.model_match else None)
             or self.registry.get(str(hardware_info.get("model_id") or ""))
+            or self.registry.get("GT01")
         )
-
-        if not self.model:
-            self.model = self.registry.get("GT01")
+        if model is None:
+            raise HTTPException(500, detail="Unable to resolve printer model.")
+        self.model = model
         self._runtime_context = PreparedRuntimeContext()
         self._runtime_connection: _GenericBackendConnection | None = None
 
@@ -313,20 +321,11 @@ class GenericClient(BasePrinterClient):
         )
 
     def _effective_image_pipeline(self):
-        if self.model is None:
-            raise HTTPException(
-                status_code=500, detail="Unable to resolve printer model."
-            )
         if self.model_match is not None and self.model_match.image_pipeline is not None:
             return self.model_match.image_pipeline
         return self.model.image_pipeline
 
     def _selected_paper(self):
-        if not self.model:
-            raise HTTPException(
-                status_code=500, detail="Unable to resolve printer model."
-            )
-
         requested_paper_mode = getattr(self.printer_profile, "paper_mode", None)
         return next(
             (
@@ -442,11 +441,6 @@ class GenericClient(BasePrinterClient):
         dither: bool = True,
     ) -> None:
         total_images = self.validate_images(images, split_mode)
-        if not self.model:
-            raise HTTPException(
-                status_code=500, detail="Unable to resolve printer model."
-            )
-
         selected_paper = self._selected_paper()
         with closing(
             iter_prepared_paper_images(
@@ -459,6 +453,27 @@ class GenericClient(BasePrinterClient):
                 dither=dither,
                 total_images=total_images,
             )
+
+    def _darkness(
+        self, caps: Mapping[str, Any], protocol_family: ProtocolFamily
+    ) -> tuple[int, int, int | None]:
+        """Return the level from 1 to 5, the heat and the density to print with."""
+        saved = self.printer_profile.energy if self.printer_profile else None
+        heat = caps.get("energy") or {}
+        if heat.get("available"):  # An unknown printer, so nothing maps to levels.
+            chosen = saved or self.settings.energy or heat["default"]
+            return 3, max(heat["min"], min(int(chosen), heat["max"])), None
+
+        density = _chosen_density(caps.get("density") or {}, saved)
+        if protocol_family is ProtocolFamily.V5G and density is not None:
+            level = _blackening_level_for_density(
+                density, _image_density_levels(self.model)
+            )
+            return level, self.model.heat_at(level), density
+        level = 3 if density is None else density
+        if get_protocol_behavior(protocol_family).print_controls is not None:
+            density = self.model.density_at(level)
+        return level, self.model.heat_at(level), density
 
     async def _print_prepared_images(
         self,
@@ -478,21 +493,7 @@ class GenericClient(BasePrinterClient):
             )
             or 0
         )
-        hardware_default_energy = int(
-            self.hardware_info.get(
-                "default_energy", getattr(self.model, "moderation_energy", 5000) or 5000
-            )
-            or 5000
-        )
         caps = self.hardware_info.get("capabilities") or {}
-        min_allowed_energy = max(1, int(self.hardware_info.get("min_energy", 1) or 1))
-        max_allowed_energy = max(
-            min_allowed_energy,
-            int(
-                self.hardware_info.get("max_energy", hardware_default_energy)
-                or hardware_default_energy
-            ),
-        )
         max_allowed_speed = max(
             1,
             int(
@@ -510,71 +511,11 @@ class GenericClient(BasePrinterClient):
                 else hardware_default_speed
             )
         )
-        resolved_energy = (
-            self.printer_profile.energy
-            if self.printer_profile and self.printer_profile.energy not in (None, 0)
-            else (
-                self.settings.energy
-                if self.settings.energy > 0
-                else hardware_default_energy
-            )
-        )
-
         use_speed = max(0, min(int(resolved_speed or 0), max_allowed_speed))
         if protocol_family is ProtocolFamily.PHOMEMO_ESC:
             # Cat-printer global speeds have no model-backed meaning here.
             use_speed = 0
-        use_blackening = 3
-        if (caps.get("density") or {}).get("available"):
-            density_caps = caps.get("density") or {}
-            density_min = int(density_caps.get("min", 1))
-            density_max = int(density_caps.get("max", 5))
-            density_default = density_caps.get("default")
-            density_override = (
-                self.printer_profile.energy
-                if self.printer_profile
-                and self.printer_profile.energy is not None
-                and (
-                    self.printer_profile.energy != 0
-                    or protocol_family
-                    in {ProtocolFamily.LUCK_NORMAL, ProtocolFamily.LUCK_NORMAL_A4}
-                )
-                else None
-            )
-            density_value = (
-                density_override if density_override is not None else density_default
-            )
-            use_density = (
-                None
-                if density_value is None
-                else max(density_min, min(int(density_value), density_max))
-            )
-            use_energy = hardware_default_energy
-            if protocol_family is ProtocolFamily.V5G and use_density is not None:
-                use_blackening = _blackening_level_for_density(
-                    use_density,
-                    _image_density_levels(self.model),
-                )
-                use_energy = _energy_for_blackening_level(
-                    self.model,
-                    use_blackening,
-                    hardware_default_energy,
-                )
-                use_energy = max(
-                    min_allowed_energy, min(use_energy, max_allowed_energy)
-                )
-            elif use_density is not None:
-                use_blackening = use_density
-        else:
-            use_density = None
-            use_energy = max(
-                min_allowed_energy,
-                min(
-                    int(resolved_energy or hardware_default_energy), max_allowed_energy
-                ),
-            )
-            if not (caps.get("energy") or {}).get("available", True):
-                use_energy = 0  # The printer uses its own heat.
+        use_blackening, use_energy, use_density = self._darkness(caps, protocol_family)
         use_feed = (
             self.printer_profile.feed_lines
             if self.printer_profile and self.printer_profile.feed_lines is not None
@@ -675,9 +616,6 @@ class GenericClient(BasePrinterClient):
         )
         with ProtocolJobSpool() as jobs:
             for index, img in enumerate(final_images):
-                is_last = index == total_images - 1
-                current_feed = use_feed if is_last else 0
-
                 try:
                     raster = image_to_raster(
                         img, pipeline_config.default_format, dither=dither
@@ -692,7 +630,7 @@ class GenericClient(BasePrinterClient):
                         energy=use_energy,
                         density=use_density,
                         blackening=use_blackening,
-                        feed_padding=current_feed,
+                        feed_padding=use_feed,
                         image_pipeline=pipeline_config,
                         paper_mode=paper_mode,
                         paper_width_pixels=selected_paper.paper_width_px,

@@ -14,6 +14,7 @@ ManualMotionBuilder = Callable[[int, ProtocolFamily, str | None], bytes]
 
 FamilyJobBuilder = Callable[["PrintJobRequest"], "bytes | ProtocolPlan | None"]
 PaperModeResolver = Callable[[str | None], tuple[PaperMode, ...]]
+PrintControlResolver = Callable[[str | None], tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,15 @@ class ProtocolBehavior:
     advance_paper_builder: ManualMotionBuilder | None = None
     retract_paper_builder: ManualMotionBuilder | None = None
     job_builder: FamilyJobBuilder | None = None
+    # What a job carries of these: "speed", "feed", "darkness" (the level from 1
+    # to 5 itself), "heat" and "density" (the model's values for that level).
+    # None leaves the controls to the vendor manifest.
+    print_controls: tuple[str, ...] | PrintControlResolver | None = None
+
+    def print_controls_for(self, variant: str | None) -> tuple[str, ...] | None:
+        if callable(self.print_controls):
+            return self.print_controls(variant)
+        return self.print_controls
 
 
 @dataclass(frozen=True)
@@ -47,7 +57,7 @@ class PrintJobRequest:
     lsb_first: bool
     protocol_family: ProtocolFamily
     protocol_variant: str | None
-    feed_padding: int
+    feed_padding: int | None  # Lines after the label; None is the model's own feed.
     dev_dpi: int
     can_print_label: bool = False
     density: int | None = None

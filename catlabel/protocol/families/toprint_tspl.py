@@ -118,4 +118,5 @@ BEHAVIOR = ProtocolBehavior(
     supported_protocol_variants=("p1",),
     supported_paper_modes=(PaperMode.TAG, PaperMode.PLAIN, PaperMode.BLACK_TAG),
     job_builder=build_job,
+    print_controls=("speed", "density"),
 )

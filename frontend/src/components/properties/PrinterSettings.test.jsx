@@ -111,3 +111,11 @@ test('PD01 explains its speed limitation without advertising an unsupported defa
   expect(container.textContent).not.toContain('Speed Auto');
   expect(container.querySelector('input[name=speed]')).toBeNull();
 });
+
+test('a printer without a default darkness offers Auto and shows it', async () => {
+  useStore.setState({ printerProfile: { ...shown, energy: 0 }, selectedPrinterInfo: { capabilities: { density: { available: true, min: 1, max: 5, default: null, allow_auto: true, scale: 'level' } } } });
+  await mount();
+  const select = container.querySelector('select[name=energy]');
+  expect(select.selectedOptions[0].textContent).toBe('Auto');
+  expect([...select.options].map(option => option.textContent)).toContain('3 - Normal');
+});

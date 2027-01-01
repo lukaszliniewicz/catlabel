@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ...protocol.families import get_protocol_definition
 from ...protocol.family import ProtocolFamily
@@ -451,6 +451,20 @@ class PrinterModel:
     @property
     def width(self) -> int:
         return self.print_size
+
+    def heat_at(self, darkness: int) -> int:
+        """Return the heat for a darkness from 1 to 5. Zero leaves it to the printer."""
+        if darkness <= 2:
+            return self.thin_energy
+        return self.deepen_energy if darkness >= 4 else self.moderation_energy
+
+    def density_at(self, darkness: int) -> int | None:
+        """Return the density for a darkness from 1 to 5, if this model has one."""
+        if self.profile_density is None:
+            return None
+        densities = cast(Mapping[str, int], self.profile_density["image"])
+        tier = "low" if darkness <= 2 else "high" if darkness >= 4 else "middle"
+        return _tier(densities, tier, _middle(densities, 0))
 
     def paper_preset(self, key: str | None = None) -> PaperPreset:
         if not self.paper_presets:

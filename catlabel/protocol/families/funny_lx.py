@@ -83,7 +83,8 @@ def build_job(request: PrintJobRequest) -> ProtocolPlan:
     total = _u16be(packet_count)
     steps: list[ProtocolStep] = []
     if request.is_first_page:
-        darkness = max(1, min(5, int(request.blackening or 4))) - 1
+        # Five levels spread over the printer's seven, from 0 to 6.
+        darkness = ((max(1, min(5, request.blackening)) - 1) * 6 + 2) // 4
         steps.append(ProtocolStep.send("darkness", bytes([0x5A, 0x0C, darkness])))
     steps.append(ProtocolStep.send("print header", b"\x5a\x04" + total + b"\x00\x00"))
     steps.extend(
@@ -159,4 +160,5 @@ BEHAVIOR = ProtocolBehavior(
     supported_protocol_variants=tuple(sorted(_SUPPORTED_VARIANTS)),
     supported_paper_modes=(PaperMode.PLAIN,),
     job_builder=build_job,
+    print_controls=("darkness",),
 )

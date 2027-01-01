@@ -38,4 +38,5 @@ BEHAVIOR = ProtocolBehavior(
     advance_paper_builder=advance_paper_cmd,
     retract_paper_builder=retract_paper_cmd,
     job_builder=build_job,
+    print_controls=("density",),
 )

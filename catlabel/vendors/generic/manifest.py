@@ -1,3 +1,4 @@
+from ...protocol.families import get_protocol_behavior
 from ...protocol.families.v5g import V5G_DENSITY_MAX, V5G_DENSITY_MIN
 from ..manifest import VendorManifest
 from ..utils import _registry_models, extract_raw_hardware_info
@@ -45,7 +46,7 @@ class GenericManifest(VendorManifest):
                     "allow_auto": False,
                     "scale": "level",
                 },
-                "feed": {"available": True, "default": 0},
+                "feed": {"available": False},
             }
         if protocol_family == "yk_astra_p1":
             return {
@@ -66,13 +67,11 @@ class GenericManifest(VendorManifest):
                 },
                 "feed": {"available": False},
             }
-        if protocol_family in {
-            "v5g",
-            "v5x",
-            "v5c",
-        }:
-            if protocol_family == "v5g":
-                density_capability = {
+        if protocol_family == "v5g":
+            return {
+                "speed": {"available": False},
+                "energy": {"available": False},
+                "density": {
                     "available": True,
                     "min": V5G_DENSITY_MIN,
                     "max": V5G_DENSITY_MAX,
@@ -81,38 +80,41 @@ class GenericManifest(VendorManifest):
                     "recommended_max": raw_info.get("max_density"),
                     "allow_auto": True,
                     "scale": "raw",
-                }
-            else:
-                density_capability = {
-                    "available": True,
-                    "min": 1,
-                    "max": 5,
-                    "default": 3,
-                    "allow_auto": False,
-                    "scale": "level",
-                }
-            return {
-                "speed": {"available": False},
-                "energy": {"available": False},
-                "density": density_capability,
-                "feed": {"available": True, "default": 0},
+                },
+                "feed": {"available": False},
             }
+        controls = (
+            get_protocol_behavior(protocol_family).print_controls_for(
+                raw_info.get("protocol_variant")
+            )
+            or ()
+        )
+        # A level does nothing if the model has the same heat or density for all.
+        has_darkness = (
+            "darkness" in controls
+            or ("heat" in controls and raw_info["min_energy"] < raw_info["max_energy"])
+            or (
+                "density" in controls
+                and raw_info["min_density"] != raw_info["max_density"]
+            )
+        )
         return {
             "speed": {
-                "available": True,
+                "available": "speed" in controls,
                 "min": 0,
                 "max": raw_info.get("max_speed", 100),
                 "default": raw_info.get("default_speed", 0),
             },
-            "energy": {
-                "available": raw_info.get("max_energy") != 0,
-                "min": raw_info.get("min_energy", 1000),
-                "max": raw_info.get("max_energy", 65535),
-                "step": 500,
-                "default": raw_info.get("default_energy", 5000),
+            "energy": {"available": False},
+            "density": {
+                "available": has_darkness,
+                "min": 1,
+                "max": 5,
+                "default": 3,
+                "allow_auto": False,
+                "scale": "level",
             },
-            "density": {"available": False},
-            "feed": {"available": True, "default": 50},
+            "feed": {"available": "feed" in controls, "default": 50},
         }
 
     def get_supported_models(self) -> list[dict]:
@@ -256,7 +258,19 @@ class GenericManifest(VendorManifest):
             "protocol_family": "legacy",
         }
         raw["vendor_display"] = self.display_name
-        raw["capabilities"] = self._build_capabilities(raw)
+        raw["capabilities"] = {
+            "speed": {"available": True, "min": 0, "max": 100, "default": 0},
+            # Only the heat itself can be offered without knowing the model.
+            "energy": {
+                "available": True,
+                "min": 1,
+                "max": 65535,
+                "step": 500,
+                "default": 5000,
+            },
+            "density": {"available": False},
+            "feed": {"available": True, "default": 50},
+        }
         return raw
 
     def get_client(self, device, hardware_info: dict, profile, settings):

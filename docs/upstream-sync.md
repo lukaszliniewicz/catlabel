@@ -83,9 +83,9 @@ being assigned a wire protocol. More specific unambiguous aliases such as
 ## Comparing with upstream
 
 `tools/compare_upstream.py` prints the same label through CatLabel and through
-TiMini-Print, for one label and for two, and looks up every catalogue name in both.
-It uses default settings without dithering and no printer. Runtime exchanges, such as
-status replies and pacing, are outside its scope.
+TiMini-Print, for one label and for two, at the normal, lightest and darkest level, and
+looks up every catalogue name in both. It uses each model's own feed, no dithering and
+no printer. Runtime exchanges, such as status replies and pacing, are outside its scope.
 
 ```sh
 python -m tools.compare_upstream --upstream /path/to/TiMini-Print

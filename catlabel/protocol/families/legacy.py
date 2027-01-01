@@ -51,6 +51,14 @@ def _supported_paper_modes(protocol_variant: str | None) -> tuple[PaperMode, ...
     return ()
 
 
+def _print_controls(protocol_variant: str | None) -> tuple[str, ...]:
+    if protocol_variant in {VARIANT_ESC_STAR, VARIANT_ESC_STAR_EIGHT}:
+        return ("heat",)
+    if protocol_variant in {VARIANT_LINE_EIGHT, VARIANT_PROFESSIONAL}:
+        return ("speed", "darkness", "heat")
+    return ("speed", "darkness", "heat", "feed")
+
+
 def _left_padded_pixels(request: PrintJobRequest) -> tuple[list[int], int]:
     raster = request.require_raster(PixelFormat.BW1)
     padding = max(0, request.left_padding_pixels)
@@ -227,4 +235,5 @@ BEHAVIOR = ProtocolBehavior(
     ),
     supported_paper_modes_resolver=_supported_paper_modes,
     job_builder=_build_variant_job,
+    print_controls=_print_controls,
 )

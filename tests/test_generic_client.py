@@ -184,13 +184,14 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(backend.disconnects, 1)
         sleep.assert_not_awaited()
 
-    async def test_heat_follows_the_printer_and_its_real_range(self) -> None:
+    async def test_heat_follows_the_darkness_and_the_printer(self) -> None:
         for name, chosen, expected in (
-            ("X8", None, 3500),  # Its light level uses more heat: 5000.
-            ("X8", 9000, 5000),
-            ("X8", 1, 3500),
+            ("X8", None, 3500),  # Its light level uses more heat than the others.
+            ("X8", 1, 5000),
+            ("X8", 5, 4000),
+            ("X8", 9000, 3500),  # A heat saved by an older version.
             ("JX001", None, None),  # No heat of its own, so the printer decides.
-            ("JX001", 9000, None),
+            ("JX001", 5, None),
         ):
             with self.subTest(name=name, chosen=chosen):
                 device = SimpleNamespace(name=name, address="00:11:22:33:44:55")
@@ -533,7 +534,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                 )
                 for call in build_calls
             ],
-            [(1, 2, 0), (2, 2, 23)],
+            [(1, 2, 23), (2, 2, 23)],
         )
         self.assertEqual(
             [job.payload for job in sent_jobs],

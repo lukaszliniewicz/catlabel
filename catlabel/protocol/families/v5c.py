@@ -116,4 +116,5 @@ BEHAVIOR = ProtocolBehavior(
         ImageEncoding.V5C_A5: (PixelFormat.GRAY4, PixelFormat.GRAY8),
     },
     job_builder=build_job,
+    print_controls=("darkness",),
 )

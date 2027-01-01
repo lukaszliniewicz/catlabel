@@ -110,13 +110,18 @@ def _joined(jobs: list[Any]) -> bytes:
     )
 
 
-def _catlabel_output(hardware: dict[str, Any], address: str, pages: int) -> bytes:
+def _catlabel_output(
+    hardware: dict[str, Any], address: str, pages: int, darkness: int | None
+) -> bytes:
     client_module = import_module("catlabel.vendors.generic.client")
-    settings = import_module("catlabel.core.models").Settings()
+    models = import_module("catlabel.core.models")
+    profile = models.PrinterProfile(mac_address=address, energy=darkness)
     device = SimpleNamespace(
         name=hardware["name"], address=address, paired=None, transport=None
     )
-    client = client_module.GenericClient(device, hardware, None, settings)
+    # Leave the feed to the model. CatLabel's own 50 lines are a user setting.
+    settings = models.Settings(feed_lines=None)
+    client = client_module.GenericClient(device, hardware, profile, settings)
     paper = client._selected_paper()
     label = _label(paper.render_width_px, paper.render_height_px)
     # CatLabel turns the picture to suit the label, so hand it over turned back.
@@ -137,11 +142,16 @@ def _catlabel_output(hardware: dict[str, Any], address: str, pages: int) -> byte
     return _joined(jobs)
 
 
-def _upstream_output(catalog: Any, model_key: str, pages: int) -> bytes:
+def _upstream_output(
+    catalog: Any, model_key: str, pages: int, darkness: int | None
+) -> bytes:
     formats = import_module("timiniprint.raster").PixelFormat
     dithering = import_module("timiniprint.rendering.dither").DitherMode
     renderer = import_module("timiniprint.rendering.renderer").PrintImageRenderer()
     build = import_module("timiniprint.printing.raster_job").build_raster_page_job
+    settings = import_module("timiniprint.printing.settings").PrintSettings(
+        blackening=darkness or 3
+    )
     device = catalog.device_from_model(model_key)
     paper = device.profile.default_paper_preset
     raster = renderer.raster_set(
@@ -153,7 +163,14 @@ def _upstream_output(catalog: Any, model_key: str, pages: int) -> bytes:
     )
     return _joined(
         [
-            build(device, raster, is_text=False, page_index=page, page_count=pages)
+            build(
+                device,
+                raster,
+                is_text=False,
+                settings=settings,
+                page_index=page,
+                page_count=pages,
+            )
             for page in range(1, pages + 1)
         ]
     )
@@ -175,15 +192,21 @@ def _output_difference(
 ) -> Difference | None:
     texts: list[str] = []
     digest = hashlib.sha256()
-    for pages in (1, 2):
+    prints: list[tuple[int, int | None]] = [(1, None), (2, None)]
+    density = hardware["capabilities"]["density"]
+    levels = (density.get("min"), density.get("max"), density.get("allow_auto"))
+    if density["available"] and levels == (1, 5, False):
+        prints += [(1, 1), (1, 5)]
+    for pages, darkness in prints:
         try:
-            ours = _catlabel_output(hardware, address, pages)
-            theirs = _upstream_output(catalog, model_key, pages)
+            ours = _catlabel_output(hardware, address, pages, darkness)
+            theirs = _upstream_output(catalog, model_key, pages, darkness)
         except Exception as error:
             return Difference(repr(error), None)
         digest.update(ours + theirs)
         if ours != theirs:
-            texts.append(f"{pages} label(s), {_describe(ours, theirs)}")
+            level = f" at darkness {darkness}" if darkness else ""
+            texts.append(f"{pages} label(s){level}, {_describe(ours, theirs)}")
     return Difference(texts[0], digest.hexdigest()[:12]) if texts else None
 
 

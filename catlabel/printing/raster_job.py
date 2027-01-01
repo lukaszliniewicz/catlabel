@@ -21,7 +21,7 @@ def build_raster_job(
     energy: int,
     density: int | None,
     blackening: int,
-    feed_padding: int,
+    feed_padding: int | None,
     paper_mode: PaperMode | None,
     paper_width_pixels: int | None = None,
     left_padding_pixels: int = 0,

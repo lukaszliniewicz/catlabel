@@ -2,9 +2,11 @@ import { expect, test } from 'vitest';
 
 import {
   changedPrinterSettings,
+  darknessName,
   isPrinterProfile,
   isPrinterScanResponse,
   isPrinterSupportedModelsResponse,
+  shownDarkness,
 } from './printer';
 
 const unavailable = { available: false };
@@ -134,4 +136,22 @@ test('only changed printer settings are listed and automatic ones become null', 
   expect(changed({ energy: 0 }, { available: true, allow_auto: true })).toEqual({ energy: null });
   expect(changed({ energy: 0 }, { available: true, min: 0, allow_auto: false })).toEqual({ energy: 0 });
   expect(changed({ energy: 0 }, { available: false })).toEqual({ energy: null });
+});
+
+test('a saved darkness is shown when it fits the printer', () => {
+  const levels = { available: true, min: 1, max: 5, default: 3, allow_auto: false, scale: 'level' };
+  expect([null, 0, 1, 5].map(saved => shownDarkness(saved, levels))).toEqual([3, 3, 1, 5]);
+  expect(shownDarkness(12000, levels), 'a heat saved by an older version').toBe(3);
+  expect(shownDarkness(0, { ...levels, min: 0, max: 2, default: 1 }), 'zero is a real level here').toBe(0);
+  expect([null, 0, 2].map(saved => shownDarkness(saved, { ...levels, default: null, allow_auto: true }))).toEqual([0, 0, 2]);
+  expect(shownDarkness(250, { available: true, min: 1, max: 200, default: 130, allow_auto: true, scale: 'raw' })).toBe(200);
+  expect(shownDarkness(5, { available: true, min: 1, max: 3, default: 2 }), 'a Niimbot D11 stops at 3').toBe(3);
+});
+
+test('darkness levels are named by their distance from the normal one', () => {
+  const names = (min, max, normal) => Array.from({ length: max - min + 1 }, (_, i) => darknessName(min + i, { available: true, min, max, default: normal }));
+  expect(names(1, 5, 3)).toEqual(['Lightest', 'Light', 'Normal', 'Dark', 'Darkest']);
+  expect(names(0, 2, 1)).toEqual(['Light', 'Normal', 'Dark']);
+  expect(names(1, 5, null)).toEqual(['Lightest', 'Light', 'Normal', 'Dark', 'Darkest']);
+  expect(names(1, 8, 6)).toEqual(['Lightest', 'Light', 'Light', 'Light', 'Light', 'Normal', 'Dark', 'Darkest']);
 });

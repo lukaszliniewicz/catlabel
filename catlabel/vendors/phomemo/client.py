@@ -381,30 +381,14 @@ class PhomemoClient(BasePrinterClient):
 
         protocol = str(self.hardware_info.get("protocol_family", "legacy")).lower()
 
-        hardware_default_energy = int(self.hardware_info.get("default_energy", 6) or 6)
-        resolved_energy = (
-            self.printer_profile.energy
-            if self.printer_profile and self.printer_profile.energy not in (None, 0)
-            else (
-                self.settings.energy
-                if getattr(self.settings, "energy", 0) > 0
-                else hardware_default_energy
-            )
-        )
-
-        hardware_default_feed = int(self.hardware_info.get("default_feed", 32) or 32)
-        resolved_feed = (
-            self.printer_profile.feed_lines
-            if self.printer_profile and self.printer_profile.feed_lines is not None
-            else (
-                self.settings.feed_lines
-                if getattr(self.settings, "feed_lines", None) is not None
-                else hardware_default_feed
-            )
-        )
-
-        density = max(1, min(int(resolved_energy or hardware_default_energy), 8))
-        feed = max(0, int(resolved_feed or hardware_default_feed))
+        profile = self.printer_profile
+        saved_density = profile.energy if profile else None
+        density = saved_density or self.hardware_info.get("default_energy", 6)
+        density = max(1, min(density, 8))
+        feed = profile.feed_lines if profile else None
+        if feed is None:
+            feed = 32
+        feed = max(0, min(feed, 255))  # It is sent as one byte.
 
         print_width_px = int(self.hardware_info.get("width_px", 384) or 384)
         dpi = int(self.hardware_info.get("dpi", _BASE_DPI) or _BASE_DPI)

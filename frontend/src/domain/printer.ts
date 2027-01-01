@@ -115,6 +115,29 @@ export const changedPrinterSettings = (
     .map(name => [name, edited[name] === 0 && zeroIsAutomatic[name] ? null : edited[name]]));
 };
 
+/**
+ * Return the darkness to show: the saved one if it fits this printer, otherwise the default.
+ * Older versions stored a heat of several thousand in the same setting. Zero stands for automatic.
+ */
+export const shownDarkness = (saved: number | null | undefined, density: PrinterCapability): number => {
+  const min = density.min ?? 1;
+  const max = density.max ?? 5;
+  const fallback = density.default ?? (density.allow_auto ? 0 : min);
+  if (saved == null || (saved === 0 && min > 0)) return density.allow_auto ? 0 : fallback;
+  if (density.scale === 'level') return saved >= min && saved <= max ? saved : fallback;
+  return Math.min(Math.max(saved, min), max);
+};
+
+/** Name a level by its distance from the printer's normal one. */
+export const darknessName = (level: number, density: PrinterCapability): string => {
+  const min = density.min ?? 1;
+  const max = density.max ?? 5;
+  const normal = density.default ?? Math.round((min + max) / 2);
+  if (level === normal) return 'Normal';
+  if (level < normal) return level === min && normal - min > 1 ? 'Lightest' : 'Light';
+  return level === max && max - normal > 1 ? 'Darkest' : 'Dark';
+};
+
 type UnknownRecord = Record<string, unknown>;
 type ValueGuard<T> = (value: unknown) => value is T;
 

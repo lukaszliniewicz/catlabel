@@ -3,6 +3,7 @@ import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from './styles';
 import { NumberField } from '../NumericInput';
+import { darknessName, shownDarkness } from '../../domain/printer';
 
 export default function PrinterSettings() {
   const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, printerProfileSave, updatePrinterProfile, savePrinterProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
@@ -37,7 +38,7 @@ export default function PrinterSettings() {
   const recommendedMaxDensity = caps.density?.recommended_max;
   const hardwareDefaults = [
     caps.speed?.available && `Speed ${caps.speed.default ?? 'Auto'}`,
-    caps.density?.available && `Density ${caps.density.default ?? 'Auto'}`,
+    caps.density?.available && `${usesRawDensity ? 'Density' : 'Darkness'} ${caps.density.default ?? 'Auto'}`,
     caps.energy?.available && `Energy ${caps.energy.default ?? 'Auto'}`,
   ].filter(Boolean).join(', ');
 
@@ -117,7 +118,7 @@ export default function PrinterSettings() {
               min={allowsAutomaticDensity ? 0 : minDensity}
               max={maxDensity}
               step={1}
-              value={printerProfile?.energy ?? (allowsAutomaticDensity ? 0 : caps.density.default ?? minDensity)}
+              value={shownDarkness(printerProfile?.energy, caps.density)}
               onCommit={next => handleProfileChange({ target: { name: 'energy', value: next } })}
               disabled={!isLoaded}
               className={inputClass}
@@ -125,7 +126,7 @@ export default function PrinterSettings() {
           ) : (
             <select id={`${tabId}-density`}
               name="energy"
-              value={printerProfile?.energy ?? caps.density.default ?? 3}
+              value={shownDarkness(printerProfile?.energy, caps.density)}
               onChange={handleProfileChange}
               disabled={!isLoaded}
               className={inputClass}
@@ -133,7 +134,7 @@ export default function PrinterSettings() {
               {allowsAutomaticDensity && <option value={0}>Auto</option>}
               {Array.from({ length: Math.max(0, maxDensity - minDensity + 1) }, (_, i) => minDensity + i).map((level) => (
                 <option key={level} value={level}>
-                  {level} - {level <= 2 ? 'Light' : level >= (maxDensity - 1) ? 'Dark' : 'Normal'}
+                  {level} - {darknessName(level, caps.density)}
                 </option>
               ))}
             </select>
@@ -198,7 +199,8 @@ export default function PrinterSettings() {
           <NumberField id={`${tabId}-feed`}
             name="feed_lines"
             min={0}
-            value={printerProfile?.feed_lines ?? (caps.feed.default || 50)}
+            max={caps.feed.max}
+            value={printerProfile?.feed_lines ?? (caps.feed.default ?? 50)}
             onCommit={next => handleProfileChange({ target: { name: 'feed_lines', value: next } })}
             disabled={!isLoaded}
             className={inputClass}
