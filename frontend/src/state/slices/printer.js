@@ -113,7 +113,8 @@ export const createPrinterSlice = (set, get) => ({
     const hasDocument = currentState.currentProjectId != null || currentState.items.length > 0
       || currentState.pageLayouts.some((layout) => layout.htmlContent || layout.activeTemplate);
     // An empty design that merely takes the printer's size has nothing to save or undo.
-    const isUntouched = !hasDocument && !currentState.isDocumentDirty;
+    const isUntouched = !hasDocument && !currentState.isDocumentDirty
+      && !currentState.canUndo && !currentState.canRedo;
 
     // Use the exact DPI passed by the hardware info payload
     const activeDpi = info ? resolveDpi(info.dpi) : resolveDpi(currentState.currentDpi);

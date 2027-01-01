@@ -61,6 +61,7 @@ class ProjectToolRevisionTests(unittest.TestCase):
                 {"action": "old_action"},
                 {
                     "action": "saved_project_id",
+                    "name": "Original",
                     "project_id": project_id,
                     "revision": 1,
                 },
@@ -109,6 +110,7 @@ class ProjectToolRevisionTests(unittest.TestCase):
             [
                 {
                     "action": "saved_project_id",
+                    "name": "Renamed",
                     "project_id": project_id,
                     "revision": 2,
                 },
@@ -121,6 +123,7 @@ class ProjectToolRevisionTests(unittest.TestCase):
         for name, arguments, edited in (
             ("save_project", {"name": "Jam"}, False),
             ("list_directory", {}, False),
+            ("apply_template", {"template_id": "unknown"}, False),
             ("clear_canvas", {}, True),
             ("save_project", {"name": "Empty jam"}, False),
         ):

@@ -1,3 +1,4 @@
+import copy
 import json
 import uuid
 from collections.abc import Mapping
@@ -779,6 +780,7 @@ def tool_save_project(args, canvas_state, cw, ch):
     canvas_state.setdefault("__actions__", []).append(
         {
             "action": "saved_project_id",
+            "name": proj.name,
             "project_id": proj.id,
             "revision": proj.revision,
         }
@@ -836,6 +838,7 @@ def tool_update_project(args, canvas_state, cw, ch):
     canvas_state.setdefault("__actions__", []).append(
         {
             "action": "saved_project_id",
+            "name": proj.name,
             "project_id": proj.id,
             "revision": proj.revision,
         }
@@ -960,10 +963,15 @@ _DESIGN_TOOLS = frozenset(
 )
 
 
+def _design(canvas_state: dict) -> dict:
+    return {k: v for k, v in canvas_state.items() if not k.startswith("__")}
+
+
 def execute_tool(name: str, args: dict, canvas_state: dict) -> str:
     cw, ch = _canvas_size(canvas_state)
+    before = copy.deepcopy(_design(canvas_state)) if name in _DESIGN_TOOLS else None
     result = ToolRegistry.execute(name, args, canvas_state, cw, ch)
-    if name in _DESIGN_TOOLS:
+    if before is not None and before != _design(canvas_state):
         # The editor shows a design as unsaved if it changed after opening or saving.
         for action in canvas_state.get("__actions__", []):
             if action["action"] in {"loaded_project_id", "saved_project_id"}:

@@ -148,6 +148,20 @@ describe('editor store correctness', () => {
     expect(useStore.getState()).toMatchObject({ canvasWidth: 406, isDocumentDirty: true });
   });
 
+  test('choosing a printer of the same size keeps what undo took out', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new Error('No saved settings'));
+    useStore.getState().hydrateCanvasState({ width: 384, height: 384, items: [] }, { resetHistory: true });
+    useStore.getState().addItem({ id: 'kept', type: 'text', text: 'Tea' });
+    vi.advanceTimersByTime(450);
+    useStore.getState().undo();
+    await useStore.getState().setSelectedPrinter('printer', { address: 'printer', dpi: 203, media_type: 'continuous', width_px: 384 });
+    vi.advanceTimersByTime(450);
+    useStore.getState().redo();
+    expect(useStore.getState().items).toMatchObject([{ id: 'kept' }]);
+    vi.useRealTimers();
+  });
+
   test('AI setters accept React-style functional updaters', () => {
     useStore.setState({ aiMessages: [], aiSessionUsage: { tokens: 1 } });
     useStore.getState().setAiMessages((messages) => [...messages, { role: 'user', content: 'hello' }]);

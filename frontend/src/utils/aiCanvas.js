@@ -20,7 +20,7 @@ export function applyAiCanvasResult(canvasState, notify) {
   if (opened) {
     // Another design takes over, with the same question about unsaved edits and a new history.
     const isSaved = project.project_id != null && !project.edited;
-    store.loadProject({ id: project.project_id ?? null, name: opened.name, revision: project.revision,
+    store.loadProject({ id: project.project_id ?? null, name: project.name, revision: project.revision,
       canvas_state: canvasState, isSaved });
   } else {
     store.hydrateCanvasState(canvasState);

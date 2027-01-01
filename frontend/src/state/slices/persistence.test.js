@@ -57,6 +57,25 @@ test.each([[false, 'saved'], [true, 'dirty']])('the assistant saving the design 
   vi.runAllTimers(); vi.useRealTimers();
 });
 
+test('undo cannot make a design look saved when the assistant saved another state of it', () => {
+  vi.useFakeTimers();
+  useStore.getState().hydrateCanvasState(canvasWith('before', []), { currentProjectId: 8, currentProjectRevision: 4, resetHistory: true });
+  applyAiCanvasResult(canvasWith('after', [{ action: 'saved_project_id', project_id: 8, revision: 5, edited: true }]));
+  vi.advanceTimersByTime(450);
+  useStore.getState().undo();
+  expect(useStore.getState()).toMatchObject({ currentProjectRevision: 5, items: [{ id: 'before' }], isDocumentDirty: true, saveStatus: 'dirty' });
+  vi.runAllTimers(); vi.useRealTimers();
+});
+
+test('the question about unsaved edits names the project that opens', () => {
+  useStore.getState().setItems([{ id: 'mine', type: 'text' }]);
+  const pendingName = () => useStore.getState().pendingProjectLoad.summary.name;
+  applyAiCanvasResult(canvasWith('jam', [opened, { action: 'saved_project_id', name: 'Copy of Jam', project_id: 10, revision: 1 }]));
+  expect(pendingName()).toBe('Copy of Jam');
+  applyAiCanvasResult(canvasWith('jam', [opened, { action: 'detached_project' }]));
+  expect(pendingName()).toBeUndefined();
+});
+
 test.each([[[]], [[{ ...opened, edited: true }]]])('a design the assistant starts afresh cannot overwrite the open project (after %j)', before => {
   useStore.getState().hydrateCanvasState(canvasWith('shipping', []), { currentProjectId: 8, currentProjectRevision: 4, resetHistory: true });
   applyAiCanvasResult(canvasWith('spices', [...before, { action: 'detached_project' }]));

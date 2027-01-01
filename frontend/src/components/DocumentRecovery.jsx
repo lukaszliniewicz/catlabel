@@ -18,18 +18,29 @@ const parseDraft = raw => {
   } catch { return { invalid: true }; }
 };
 
-/** Move work left by an earlier visit aside, so that autosave can use its place. */
-const takeDraft = () => {
-  let raw = null;
+const readWaiting = () => {
   try {
-    raw = localStorage.getItem(DRAFT_KEY);
+    const waiting = JSON.parse(localStorage.getItem(RECOVERY_KEY));
+    return Array.isArray(waiting) ? waiting : [];
+  } catch { return []; }
+};
+const storeWaiting = waiting => {
+  if (waiting.length) localStorage.setItem(RECOVERY_KEY, JSON.stringify(waiting));
+  else localStorage.removeItem(RECOVERY_KEY);
+};
+
+/** Move work left by an earlier visit to the others that wait, so that autosave can use its place. */
+const takeDrafts = () => {
+  let waiting = readWaiting();
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
     if (raw) {
-      localStorage.removeItem(RECOVERY_KEY);
-      localStorage.setItem(RECOVERY_KEY, raw);
-      localStorage.removeItem(DRAFT_KEY);
-    } else raw = localStorage.getItem(RECOVERY_KEY);
+      waiting = [parseDraft(raw), ...waiting];
+      localStorage.removeItem(DRAFT_KEY); // First, as there may be no room for two copies.
+      storeWaiting(waiting);
+    }
   } catch { /* Without storage, offer what was read. Autosave reports the problem. */ }
-  return raw ? parseDraft(raw) : null;
+  return waiting;
 };
 
 const describe = draft => {
@@ -41,12 +52,13 @@ const describe = draft => {
 
 /** Keep unsaved work in the browser and offer what an earlier visit left behind. */
 export default function DocumentRecovery() {
-  const [draft, setDraft] = useState(takeDraft);
+  const [drafts, setDrafts] = useState(takeDrafts);
+  const draft = drafts[0];
   const [failure, setFailure] = useState(null);
   const [notice, setNotice] = useState('');
   const [confirmation, setConfirmation] = useState(null);
-  // Another tab may have stored the draft, so remove only what this one wrote.
-  const isOwnDraft = useRef(false);
+  // Another tab may have stored the draft since, so remove only what this one wrote.
+  const ownDraft = useRef(null);
 
   const persist = useCallback(() => {
     const state = useStore.getState();
@@ -57,10 +69,10 @@ export default function DocumentRecovery() {
           canvas_state: serializeCanvasDocument(state) });
         if (value.length > MAX_DRAFT_CHARACTERS) throw new Error('This design is too large to keep a copy in the browser. Save it to keep your changes.');
         localStorage.setItem(DRAFT_KEY, value);
-        isOwnDraft.current = true;
-      } else if (isOwnDraft.current) {
-        localStorage.removeItem(DRAFT_KEY);
-        isOwnDraft.current = false;
+        ownDraft.current = value;
+      } else if (ownDraft.current) {
+        if (localStorage.getItem(DRAFT_KEY) === ownDraft.current) localStorage.removeItem(DRAFT_KEY);
+        ownDraft.current = null;
       }
       setFailure(null);
       return true;
@@ -97,10 +109,15 @@ export default function DocumentRecovery() {
     };
   }, [persist]);
 
-  const discard = () => {
-    try { localStorage.removeItem(RECOVERY_KEY); } catch { /* It is offered again on the next visit. */ }
-    setDraft(null);
+  const offerNext = () => {
+    setDrafts(waiting => waiting.slice(1));
     setNotice('');
+  };
+  const discard = () => {
+    // Another tab may have changed the list, so take only this one out of it.
+    try { storeWaiting(readWaiting().filter(({ updated_at }) => updated_at !== draft.updated_at)); }
+    catch { /* It is offered again on the next visit. */ }
+    offerNext();
   };
   const recover = approval => {
     const state = useStore.getState();
@@ -122,14 +139,14 @@ export default function DocumentRecovery() {
       return;
     }
     if (persist()) discard();
-    else setDraft(null);
+    else offerNext();
   };
 
   const isFailing = failure && !failure.isDismissed;
   return <>
     {(draft || isFailing) && <div className="shrink-0 space-y-2 border-b border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-50">
       {draft && <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-64">{describe(draft)} {notice}</p>
+        <p className="min-w-0 flex-1 basis-64">{describe(draft)}{drafts.length > 1 && ` ${drafts.length - 1} more will be offered after this.`} {notice}</p>
         {!draft.invalid && <button type="button" onClick={() => recover()} className={BUTTON}>Recover</button>}
         <button type="button" onClick={discard} className={BUTTON}>Discard</button>
       </div>}

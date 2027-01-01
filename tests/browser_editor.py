@@ -148,10 +148,13 @@ class EditorTests(EditorTestCase):
             page.get_by_role("button", name=name, exact=True).click()
             page.reload()
             expect(page.get_by_text("was kept in this browser")).to_be_visible()
+        expect(page.get_by_text("1 more will be offered after this")).to_be_visible()
         page.get_by_role("button", name="Recover", exact=True).click()
-        expect(page.get_by_text("was kept in this browser")).to_be_hidden()
         expect(page.locator("header")).to_contain_text("Unsaved changes")
         expect(page.get_by_role("button", name="Text: Text")).to_be_hidden()
+        expect(page.get_by_text("was kept in this browser")).to_be_visible()
+        page.get_by_role("button", name="Discard", exact=True).click()
+        expect(page.get_by_text("was kept in this browser")).to_be_hidden()
 
 
 if __name__ == "__main__":

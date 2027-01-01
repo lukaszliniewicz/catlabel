@@ -17,11 +17,12 @@ export const createPersistenceSlice = (set, get) => ({
     if (!pending) return false;
     return get().loadProject(pending.summary, pending);
   },
-  /** Continue as the project that the assistant saved this design to. */
+  /** Continue as the project that the assistant saved this design to.
+   * If it changed the design afterwards, no state in the editor is the saved one. */
   adoptSavedProject: (id, revision, isSaved) => set({
     currentProjectId: id,
     currentProjectRevision: Number.isInteger(revision) && revision > 0 ? revision : null
-  }, false, { history: 'skip', ...(isSaved ? { savedDocument: documentSnapshot(get()) } : {}) }),
+  }, false, { history: 'skip', ...(isSaved ? { savedDocument: documentSnapshot(get()) } : { dirty: true }) }),
   /** Keep the design, but no longer as the saved project it came from. */
   detachProject: () => set({ currentProjectId: null, currentProjectRevision: null }, false,
     { history: 'skip', document: 'detach' }),
