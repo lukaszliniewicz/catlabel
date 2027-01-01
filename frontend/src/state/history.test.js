@@ -53,3 +53,32 @@ test('a new edit after undo replaces the undone ones and old steps are dropped',
   for (let count = 0; count < 60; count += 1) { add('x'); pause(); }
   expect(useStore.getState().history).toHaveLength(50);
 });
+
+test('undo and redo return to a page that exists', () => {
+  const state = () => useStore.getState();
+  state().addPage(); pause();
+  state().togglePageForPrint(1);
+  state().deletePage(1); pause();
+  expect(state().currentPage).toBe(0);
+  state().undo();
+  expect(state()).toMatchObject({ currentPage: 1, selectedPagesForPrint: [1] });
+  state().undo();
+  expect(state()).toMatchObject({ currentPage: 0, selectedPagesForPrint: [] });
+});
+
+test('undoing an edit stays on the page in view', () => {
+  useStore.getState().addPage(); pause();
+  add('a'); pause();
+  useStore.getState().setCurrentPage(0);
+  useStore.getState().undo();
+  expect(names()).toBe('');
+  expect(useStore.getState().currentPage).toBe(0);
+});
+
+test('imported pictures are one undo step', () => {
+  add('a'); pause();
+  useStore.getState().addItems([{ id: 'b', type: 'image' }, { id: 'c', type: 'image' }]); pause();
+  expect(useStore.getState()).toMatchObject({ selectedId: 'c', selectedIds: ['c'] });
+  useStore.getState().undo();
+  expect(names()).toBe('a');
+});

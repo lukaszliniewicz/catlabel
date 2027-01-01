@@ -1,5 +1,5 @@
 import { resolveDpi, scaleItemForDpi } from '../../domain/document';
-import { buildTemplateHtml, recalcAutoFit } from '../../domain/normalization';
+import { rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
 import { changedPrinterSettings, isPrinterProfile } from '../../domain/printer';
 import { errorMessage } from '../errors';
@@ -110,6 +110,11 @@ export const createPrinterSlice = (set, get) => ({
     let rot = currentState.isRotated;
     let border = currentState.canvasBorder;
 
+    const hasDocument = currentState.currentProjectId != null || currentState.items.length > 0
+      || currentState.pageLayouts.some((layout) => layout.htmlContent || layout.activeTemplate);
+    // An empty design that merely takes the printer's size has nothing to save or undo.
+    const isUntouched = !hasDocument && !currentState.isDocumentDirty;
+
     // Use the exact DPI passed by the hardware info payload
     const activeDpi = info ? resolveDpi(info.dpi) : resolveDpi(currentState.currentDpi);
     const calcMmToPx = (mm) => Math.round(mm * (activeDpi / 25.4));
@@ -126,8 +131,6 @@ export const createPrinterSlice = (set, get) => ({
         nextItems = currentState.items.map((item) => scaleItemForDpi(item, dpiScale));
       }
 
-      const hasDocument = currentState.currentProjectId != null || currentState.items.length > 0
-        || currentState.pageLayouts.some((layout) => layout.htmlContent || layout.activeTemplate);
       if (isNewPrinter && !hasDocument) {
         if (isPreCutMedia) {
           const model = info.model_id ? info.model_id.toLowerCase() : '';
@@ -183,11 +186,8 @@ export const createPrinterSlice = (set, get) => ({
       isRotated: rot,
       canvasBorder: border,
       items: recalcAutoFit(nextItems, currentState.batchRecords, newW, newH),
-      pageLayouts: currentState.pageLayouts.map(l => l.activeTemplate ? {
-        ...l,
-        htmlContent: buildTemplateHtml(l.activeTemplate.id, l.activeTemplate.params, newW, newH)
-      } : l)
-    });
+      pageLayouts: rebuildTemplates(currentState.pageLayouts, newW, newH)
+    }, false, isUntouched ? { history: 'reset', document: 'replace' } : {});
 
     if (!mac) return;
 

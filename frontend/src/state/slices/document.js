@@ -1,6 +1,9 @@
-import { buildCanvasDocumentPatch, buildTemplateHtml, recalcAutoFit } from '../../domain/normalization';
+import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
+import { cloneItem } from '../../domain/items';
 import { normalizePageIndex } from '../../utils/canvasPages';
 import { calculateAutoFitItem } from '../../utils/rendering';
+import { newId } from '../../utils/newId';
+import { restoreStep } from '../history';
 
 export const createDocumentSlice = (set, get) => ({
   history: [],
@@ -10,9 +13,8 @@ export const createDocumentSlice = (set, get) => ({
   undo: () => set((state) => {
     if (state.historyIndex > 0) {
       const newIndex = state.historyIndex - 1;
-      const snap = state.history[newIndex];
       return {
-        ...snap,
+        ...restoreStep(state.history[newIndex], state),
         historyIndex: newIndex,
         selectedId: null,
         selectedIds: [],
@@ -25,9 +27,8 @@ export const createDocumentSlice = (set, get) => ({
   redo: () => set((state) => {
     if (state.history && state.historyIndex < state.history.length - 1) {
       const newIndex = state.historyIndex + 1;
-      const snap = state.history[newIndex];
       return {
-        ...snap,
+        ...restoreStep(state.history[newIndex], state),
         historyIndex: newIndex,
         selectedId: null,
         selectedIds: [],
@@ -143,11 +144,7 @@ export const createDocumentSlice = (set, get) => ({
     );
     const newPageIdx = maxPage + 1;
 
-    const clones = itemsToClone.map((item) => ({
-      ...item,
-      id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7),
-      pageIndex: newPageIdx
-    }));
+    const clones = itemsToClone.map((item) => cloneItem(item, { pageIndex: newPageIdx }));
 
     return {
       items: [...state.items, ...clones],
@@ -217,10 +214,7 @@ export const createDocumentSlice = (set, get) => ({
       isRotated,
       splitMode,
       canvasBorder: preset.border || 'none',
-      pageLayouts: state.pageLayouts.map(l => l.activeTemplate ? {
-        ...l,
-        htmlContent: buildTemplateHtml(l.activeTemplate.id, l.activeTemplate.params, nextCanvasWidth, nextCanvasHeight)
-      } : l),
+      pageLayouts: rebuildTemplates(state.pageLayouts, nextCanvasWidth, nextCanvasHeight),
       items: recalcAutoFit(state.items, state.batchRecords, nextCanvasWidth, nextCanvasHeight)
     };
   }),
@@ -259,6 +253,10 @@ export const createDocumentSlice = (set, get) => ({
       currentPage: normalizePageIndex(nextItem.pageIndex)
     };
   }),
+  addItems: (items) => set((state) => {
+    const last = items.at(-1);
+    return last ? { items: [...state.items, ...items], selectedId: last.id, selectedIds: [last.id] } : state;
+  }),
   duplicateItem: (id, copies, gapMm) => set((state) => {
     const itemToClone = state.items.find(i => i.id === id);
     if (!itemToClone) return state;
@@ -274,11 +272,7 @@ export const createDocumentSlice = (set, get) => ({
 
     for (let i = 1; i <= copies; i++) {
       currentY += approxHeight + gapPx;
-      newItems.push({
-        ...itemToClone,
-        id: Date.now().toString() + '-' + i + '-' + Math.random().toString(36).substring(2, 7),
-        y: currentY
-      });
+      newItems.push(cloneItem(itemToClone, { y: currentY }));
     }
     return { items: [...state.items, ...newItems] };
   }),
@@ -298,11 +292,7 @@ export const createDocumentSlice = (set, get) => ({
 
     for (let i = 1; i <= totalCopies; i++) {
       const targetPage = maxPage + i;
-      const clones = currentItems.map((item) => ({
-        ...item,
-        id: Date.now().toString() + '-' + i + '-' + Math.random().toString(36).substring(2, 7),
-        pageIndex: targetPage
-      }));
+      const clones = currentItems.map((item) => cloneItem(item, { pageIndex: targetPage }));
       newItems.push(...clones);
       newLayouts.push({ ...currentLayout, pageIndex: targetPage });
     }
@@ -382,7 +372,7 @@ export const createDocumentSlice = (set, get) => ({
     }));
 
     const newGroup = {
-      id: Date.now().toString(),
+      id: newId(),
       type: 'group',
       x: minX,
       y: minY,
@@ -409,11 +399,11 @@ export const createDocumentSlice = (set, get) => ({
     const ungroupedIds = [];
 
     group.children.forEach((child) => {
-      const newId = Date.now().toString() + Math.random().toString(36).substring(2, 7);
-      ungroupedIds.push(newId);
+      const id = newId();
+      ungroupedIds.push(id);
       newItems.push({
         ...child,
-        id: newId,
+        id,
         x: child.x + group.x,
         y: child.y + group.y,
         pageIndex: group.pageIndex
@@ -511,10 +501,7 @@ export const createDocumentSlice = (set, get) => ({
       canvasWidth: nextWidth,
       canvasHeight: nextHeight,
       isRotated: Boolean(isRotated),
-      pageLayouts: state.pageLayouts.map(l => l.activeTemplate ? {
-        ...l,
-        htmlContent: buildTemplateHtml(l.activeTemplate.id, l.activeTemplate.params, nextWidth, nextHeight)
-      } : l),
+      pageLayouts: rebuildTemplates(state.pageLayouts, nextWidth, nextHeight),
       items: recalcAutoFit(state.items, state.batchRecords, nextWidth, nextHeight)
     };
   }),

@@ -113,9 +113,8 @@ export default function useMediaImport() {
       if (active.controller.signal.aborted) throw active.controller.signal.reason;
       if (!sameDocument(useStore.getState(), captured)) throw new Error(changedMessage);
       task.current = null;
-      const last = imported[imported.length - 1];
       // Commit all pages once, after every decode succeeds and ownership is checked.
-      useStore.setState(state => ({ items: [...state.items, ...imported], selectedId: last.id, selectedIds: [last.id] }));
+      useStore.getState().addItems(imported);
       setStatus({ busy: false, message: `${imported.length} image${imported.length === 1 ? '' : 's'} imported.`, error: '' });
     } catch (error) {
       if (task.current === active) setStatus({ busy: false, message: '', error: error?.message || 'Import failed. Nothing was added.' });

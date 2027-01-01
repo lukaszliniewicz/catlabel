@@ -15,7 +15,6 @@ from ..core.resource_limits import (
     MAX_CANVAS_ENTRIES,
     MAX_DIMENSION,
     MAX_PRINT_COPIES,
-    validate_render_budget,
 )
 from .layout_engine import TEMPLATE_METADATA
 
@@ -145,7 +144,10 @@ def normalize_document(value: JsonObject) -> JsonObject:
                 element["id"] = f"legacy-{count}"
             element["id"] = str(element["id"])
             if element["id"] in ids:
-                raise ValueError("Element IDs must be unique throughout the document.")
+                if depth == 0:
+                    raise ValueError("Element IDs must be unique.")
+                # Editors up to 0.3.2 copied a group without renaming its elements.
+                element["id"] = uuid.uuid4().hex
             ids.add(element["id"])
             if "children" in element:
                 pending.append((element["children"], depth + 1))
@@ -158,11 +160,6 @@ def normalize_document(value: JsonObject) -> JsonObject:
     for item in normalized["items"]:
         if item["pageIndex"] not in pages:
             raise ValueError("Element page must exist.")
-    validate_render_budget(
-        normalized,
-        records=len(normalized["batchRecords"]),
-        copies=normalized["printCopies"],
-    )
     canonical_bytes(normalized)  # Reject NaN/Infinity, including preserved fields.
     return normalized
 

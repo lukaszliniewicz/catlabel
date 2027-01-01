@@ -39,6 +39,16 @@ export default [
     }
   },
   {
+    files: ['src/**/*.{js,jsx}'],
+    ignores: ['src/**/*.test.{js,jsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.object.name='useStore'][callee.property.name='setState'] Property[key.name=/^(items|pageLayouts|batchRecords|canvas|currentDpi|isRotated|splitMode)/]",
+        message: 'Undo does not record useStore.setState. Change the design through a store action.'
+      }]
+    }
+  },
+  {
     files: ['*.config.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node },
     rules: js.configs.recommended.rules

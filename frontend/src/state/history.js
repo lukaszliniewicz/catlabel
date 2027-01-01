@@ -1,3 +1,5 @@
+import { getPageIndices } from '../utils/canvasPages';
+
 const DOCUMENT_KEYS = [
   'items',
   'canvasWidth',
@@ -10,11 +12,21 @@ const DOCUMENT_KEYS = [
   'pageLayouts',
   'batchRecords'
 ];
+// Restored when undo changes the pages, but never an edit by themselves.
+const VIEW_KEYS = ['currentPage', 'selectedPagesForPrint'];
 const HISTORY_LIMIT = 50;
 const PAUSE_MS = 400;
 
-const snapshot = state => Object.fromEntries(DOCUMENT_KEYS.map(key => [key, state[key]]));
+const snapshot = state => Object.fromEntries([...DOCUMENT_KEYS, ...VIEW_KEYS].map(key => [key, state[key]]));
 const isSameDocument = (left, right) => DOCUMENT_KEYS.every(key => left[key] === right[key]);
+
+const pagesOf = ({ items, pageLayouts }) => getPageIndices({ items, pageLayouts }).join();
+
+/** Return a recorded step, keeping the page in view if the step has the same pages. */
+export const restoreStep = (step, state) => {
+  if (pagesOf(step) !== pagesOf(state)) return step;
+  return { ...step, ...Object.fromEntries(VIEW_KEYS.map(key => [key, state[key]])) };
+};
 
 /** Record document edits as undo steps. A pause in editing closes a step. */
 export const withHistory = (config) => {
@@ -28,8 +40,9 @@ export const withHistory = (config) => {
       beforeEdits = null;
       const state = get();
       if (!baseline || isSameDocument(baseline, state)) return;
-      const past = state.history.slice(0, state.historyIndex + 1);
-      const history = [...(past.length ? past : [baseline]), snapshot(state)].slice(-HISTORY_LIMIT);
+      // The baseline equals the step before it, but knows which page was in view last.
+      const past = state.history.slice(0, Math.max(0, state.historyIndex));
+      const history = [...past, baseline, snapshot(state)].slice(-HISTORY_LIMIT);
       set({ history, historyIndex: history.length - 1, canUndo: true, canRedo: false });
     };
 
