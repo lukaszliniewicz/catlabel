@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { AlignCenter, MoveHorizontal, Maximize2, Plus, Bold, Italic, Underline } from 'lucide-react';
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
 import { calculateAutoFitItem } from '../../utils/rendering';
-import { buildElementChange, centerElement, fitElementWidth, resolveElementDimension } from '../../domain/elementEditing';
+import { buildElementChange, fitElementWidth } from '../../domain/elementEditing';
+import { centreItem } from '../../domain/geometry';
 import { inputClass, labelClass } from '../styles';
 import FileUploadButton from '../FileUploadButton';
 import LazyFeature from '../LazyFeature';
@@ -33,11 +34,11 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
     updateItem: state.updateItem, deleteItem: state.deleteItem, canvasWidth: state.canvasWidth,
     canvasHeight: state.canvasHeight, batchRecords: state.batchRecords, settings: state.settings, fonts: state.fonts, uploadFont: state.uploadFont
   })));
-  const itemWidth = resolveElementDimension(selectedItem.width, canvasWidth);
-  const itemHeight = resolveElementDimension(selectedItem.height, canvasHeight);
+  const itemWidth = Number(selectedItem.width) || 0;
+  const itemHeight = Number(selectedItem.height) || 0;
   const [showIconPicker, setShowIconPicker] = useState(false);
   const handleCenterAbsolute = () => {
-    updateItem(selectedId, centerElement(selectedItem, canvasWidth, canvasHeight));
+    updateItem(selectedId, centreItem(selectedItem, canvasWidth, canvasHeight));
   };
 
   const handleMakeFullWidth = () => {
@@ -47,7 +48,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
       return;
     }
 
-    updateItem(selectedId, fitElementWidth(selectedItem, canvasWidth, canvasHeight));
+    updateItem(selectedId, fitElementWidth(selectedItem, canvasWidth));
   };
 
   const handleFitToWidth = () => {
@@ -55,9 +56,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
 
     const optimized = calculateAutoFitItem(
       { ...selectedItem, fit_to_width: true },
-      batchRecords,
-      canvasWidth,
-      canvasHeight
+      batchRecords
     );
 
     updateItem(selectedId, {
@@ -67,7 +66,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
   };
 
   const handleChange = (e) => {
-    const patch = buildElementChange(selectedItem, e.target, canvasWidth, canvasHeight);
+    const patch = buildElementChange(selectedItem, e.target);
     if (patch) updateItem(selectedId, patch);
   };
 
@@ -75,8 +74,8 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
             <div className="space-y-4">
               <div>
                 <div className="grid grid-cols-3 gap-2">
-                  <MmScrubberInput name="x" min={-Infinity} label="X" value={resolveElementDimension(selectedItem.x, canvasWidth)} onChange={handleChange} />
-                  <MmScrubberInput name="y" min={-Infinity} label="Y" value={resolveElementDimension(selectedItem.y, canvasHeight)} onChange={handleChange} />
+                  <MmScrubberInput name="x" min={-Infinity} label="X" value={Number(selectedItem.x) || 0} onChange={handleChange} />
+                  <MmScrubberInput name="y" min={-Infinity} label="Y" value={Number(selectedItem.y) || 0} onChange={handleChange} />
                   <ScrubberInput name="rotation" min={-Infinity} step={1} label="Angle (°)" value={Math.round(selectedItem.rotation || 0)} onChange={handleChange} />
                 </div>
 

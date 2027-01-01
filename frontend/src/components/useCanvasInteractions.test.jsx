@@ -9,11 +9,11 @@ function TransformerStub({ ref, transformer }) {
   useImperativeHandle(ref, () => transformer, [transformer]);
   return null;
 }
-function Harness({ isPanning = false, transformer }) {
+function Harness({ isPanning = false, zoomScale = 1, transformer }) {
   const state = useStore();
-  const { snapLines, trRef, handleDragMove, handleDragEnd, handleItemPointerDown } = useCanvasInteractions({ ...state, isPanning });
-  useEffect(() => { interactions = { snapLines, trRef, handleDragMove, handleDragEnd, handleItemPointerDown }; }, [snapLines, trRef, handleDragMove, handleDragEnd, handleItemPointerDown]);
-  return <><output>{snapLines.length}</output>{!isPanning && transformer && <TransformerStub ref={trRef} transformer={transformer} />}</>;
+  const { trRef, ...current } = useCanvasInteractions({ ...state, isPanning, zoomScale });
+  useEffect(() => { interactions = current; });
+  return !isPanning && transformer && <TransformerStub ref={trRef} transformer={transformer} />;
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,16 +24,33 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(() => root.unmount()); container.remove(); useStore.setState(original, true); });
-test('drag snapping includes legacy page-zero objects and excludes objects from other pages', async () => {
+/** Stand in for a Konva node that the pointer drags. */
+const draggedNode = (x, y) => {
+  const place = { x, y };
+  return { x: () => place.x, y: () => place.y, position: next => Object.assign(place, next), isDragging: () => true, place };
+};
+test('a dragged object snaps to the nearest line, and never to objects of other pages', async () => {
   await act(() => root.render(<Harness />));
-  let position;
-  const target = { x: () => 43, y: () => 83, position: next => { position = next; } };
-  await act(() => interactions.handleDragMove({ target }, useStore.getState().items[0]));
-  expect(position).toEqual({ x: 40, y: 80 });
-  expect(interactions.snapLines.length).toBeGreaterThan(0);
-  await act(() => interactions.handleDragEnd({ target: { x: () => 40, y: () => 80 } }, useStore.getState().items[0]));
-  expect(useStore.getState().items[0]).toMatchObject({ x: 40, y: 80 });
+  const item = useStore.getState().items[0];
+  const target = draggedNode(43, 83);
+  await act(() => interactions.handleDragStart({ target }, item));
+  await act(() => interactions.handleDragMove({ target }, item));
+  expect(target.place).toEqual({ x: 40, y: 80 });
+  expect(interactions.snapLines).toHaveLength(2);
+  target.position({ x: 43, y: 83 });
+  await act(() => interactions.handleDragMove({ target, evt: { altKey: true } }, item));
+  expect(target.place, 'Alt moves freely').toEqual({ x: 43, y: 83 });
+  await act(() => interactions.handleDragEnd({ target }, item));
+  expect(useStore.getState().items[0]).toMatchObject({ x: 43, y: 83 });
   expect(interactions.snapLines).toEqual([]);
+});
+test('snapping reaches less far when zoomed in', async () => {
+  await act(() => root.render(<Harness zoomScale={3} />));
+  const item = useStore.getState().items[0];
+  const target = draggedNode(43, 200);
+  await act(() => interactions.handleDragStart({ target }, item));
+  await act(() => interactions.handleDragMove({ target }, item));
+  expect(target.place.x).toBe(43);
 });
 test('pointer selection normalizes legacy pages and stays unchanged while panning', async () => {
   await act(() => root.render(<Harness />));

@@ -3,6 +3,7 @@ import { Layer, Line, Rect, Stage } from 'react-konva';
 import { toPng } from 'html-to-image';
 import CanvasItemNode from './CanvasItemNode';
 import HtmlLabel from './HtmlLabel';
+import { withDots } from '../domain/geometry';
 import { buildLabelTemplateMarkup } from '../domain/templates';
 import { getPageItems, getPageLayout } from '../utils/canvasPages';
 import { createRenderReadiness, nextPaint, prepareRenderFonts } from '../rendering/readiness';
@@ -71,7 +72,8 @@ function PreparedPage({ state, record, pageIndex, onReady, onError }) {
         })
       : ''
   );
-  const pageItems = useMemo(() => getPageItems(state?.items || [], pageIndex), [state?.items, pageIndex]);
+  const pageItems = useMemo(() => getPageItems(state?.items || [], pageIndex).map(item => withDots(item, width, height)),
+    [state?.items, pageIndex, width, height]);
 
   const [htmlReady, setHtmlReady] = useState(false);
 

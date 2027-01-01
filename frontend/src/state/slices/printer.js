@@ -1,4 +1,5 @@
-import { resolveDpi, scaleItemForDpi } from '../../domain/document';
+import { resolveDpi } from '../../domain/document';
+import { scaleItem } from '../../domain/geometry';
 import { rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
 import {
@@ -218,7 +219,7 @@ export const createPrinterSlice = (set, get) => ({
       if (Math.abs(dpiScale - 1) > 0.001) {
         newW = Math.max(1, Math.round(currentState.canvasWidth * dpiScale));
         newH = Math.max(1, Math.round(currentState.canvasHeight * dpiScale));
-        nextItems = currentState.items.map((item) => scaleItemForDpi(item, dpiScale));
+        nextItems = currentState.items.map((item) => scaleItem(item, dpiScale));
       }
 
       if (isNewPrinter && !hasDocument) {
@@ -261,7 +262,7 @@ export const createPrinterSlice = (set, get) => ({
       canvasHeight: newH,
       isRotated: rot,
       canvasBorder: border,
-      items: recalcAutoFit(nextItems, currentState.batchRecords, newW, newH),
+      items: recalcAutoFit(nextItems, currentState.batchRecords),
       pageLayouts: rebuildTemplates(currentState.pageLayouts, newW, newH)
     }, false, isUntouched ? { history: 'reset', document: 'replace' } : {});
 

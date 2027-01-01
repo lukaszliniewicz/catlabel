@@ -173,7 +173,7 @@ export const createBatchSlice = (set, get) => ({
     return {
       batchRecords: validRecords,
       batchGenerationError: '',
-      items: recalcAutoFit(state.items, validRecords, state.canvasWidth, state.canvasHeight)
+      items: recalcAutoFit(state.items, validRecords)
     };
   }),
   batchGenerationError: '',
@@ -201,7 +201,7 @@ export const createBatchSlice = (set, get) => ({
     newRecords[index] = newRecord;
     return {
       batchRecords: newRecords,
-      items: recalcAutoFit(state.items, newRecords, state.canvasWidth, state.canvasHeight)
+      items: recalcAutoFit(state.items, newRecords)
     };
   }),
   addBatchRecord: (record = {}) => set((state) => {
@@ -214,7 +214,7 @@ export const createBatchSlice = (set, get) => ({
     return {
       batchRecords: newRecords,
       batchGenerationError: '',
-      items: recalcAutoFit(state.items, newRecords, state.canvasWidth, state.canvasHeight)
+      items: recalcAutoFit(state.items, newRecords)
     };
   }),
   removeBatchRecord: (index) => set((state) => {
@@ -222,7 +222,7 @@ export const createBatchSlice = (set, get) => ({
     const validRecords = newRecords.length ? newRecords : [{}];
     return {
       batchRecords: validRecords,
-      items: recalcAutoFit(state.items, validRecords, state.canvasWidth, state.canvasHeight)
+      items: recalcAutoFit(state.items, validRecords)
     };
   }),
   setPrintCopies: (n) => set({
