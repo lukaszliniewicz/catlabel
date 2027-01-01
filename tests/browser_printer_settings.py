@@ -36,15 +36,18 @@ class PrinterSettingsTests(EditorTestCase):
         self.page.goto(self.url)
         self.page.get_by_role("button", name="Start designing").click()
         darkness = self.page.get_by_label("Print Darkness")
-        expect(darkness).to_have_value("3")
-        darkness.select_option("5")
+        expect(darkness.locator("option")).to_have_text(
+            ["1 - Light", "2 - Normal", "3 - Dark"]
+        )
+        expect(darkness).to_have_value("2")
+        darkness.select_option("3")
         expect(self.page.get_by_text("Printer settings saved.")).to_be_visible()
 
         stored = self._stored()
-        self.assertEqual(stored["energy"], 5)
+        self.assertEqual(stored["energy"], 3)
         self.assertIsNone(stored["speed"], "defaults on display must not be stored")
         self.page.reload()
-        expect(self.page.get_by_label("Print Darkness")).to_have_value("5")
+        expect(self.page.get_by_label("Print Darkness")).to_have_value("3")
         self.assertEqual(self.page_errors, [])
 
 

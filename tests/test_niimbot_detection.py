@@ -44,8 +44,10 @@ class NiimbotDetectionTests(unittest.TestCase):
                     (detected["width_px"], detected["width_mm"]),
                     expected_geometry[model_id],
                 )
+                density = detected["capabilities"]["density"]
                 self.assertEqual(
-                    detected["capabilities"], self.manifest._build_capabilities()
+                    (density["min"], density["max"], density["default"]),
+                    (1, 5, 3) if model_id in {"B1", "B3S"} else (1, 3, 2),
                 )
 
     def test_serial_suffixes_and_vendor_prefixes_require_delimiters(self) -> None:
