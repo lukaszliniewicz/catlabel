@@ -1,4 +1,4 @@
-from ..manifest import VendorManifest
+from ..manifest import VendorManifest, label_size
 from .client import NiimbotClient
 
 
@@ -40,11 +40,13 @@ class NiimbotManifest(VendorManifest):
         return [
             {
                 **small_head,
-                "name": "D11/D110 (15mm)",
+                "name": "D11/D110",
                 "model_id": "D110",
                 "protocol_variant": "d110",
-                "width_px": 120,
-                "width_mm": 15,
+                "width_px": 96,
+                "width_mm": 12,
+                "label_width_px": 120,
+                "default_label": label_size(40, 12, is_rotated=True),
                 "dpi": 203,
             },
             {
@@ -54,22 +56,28 @@ class NiimbotManifest(VendorManifest):
                 "protocol_variant": "d11_v1",
                 "width_px": 96,
                 "width_mm": 12,
+                "label_width_px": 120,
+                "default_label": label_size(40, 12, is_rotated=True),
                 "dpi": 203,
             },
             {
                 **small_head,
-                "name": "D101 (25mm)",
+                "name": "D101",
                 "model_id": "D101",
-                "width_px": 200,
-                "width_mm": 25,
+                "width_px": 192,
+                "width_mm": 24,
+                "label_width_px": 200,
+                "default_label": label_size(50, 25, is_rotated=True),
                 "dpi": 203,
             },
             {
                 **small_head,
                 "name": "B18",
                 "model_id": "B18",
-                "width_px": 112,
-                "width_mm": 14,
+                "width_px": 96,
+                "width_mm": 12,
+                "label_width_px": 120,
+                "default_label": label_size(40, 14, is_rotated=True),
                 "dpi": 203,
             },
             {
@@ -78,6 +86,8 @@ class NiimbotManifest(VendorManifest):
                 "model_id": "B1",
                 "width_px": 384,
                 "width_mm": 48,
+                "label_width_px": 400,
+                "default_label": label_size(50, 30),
                 "dpi": 203,
             },
             {
@@ -86,6 +96,8 @@ class NiimbotManifest(VendorManifest):
                 "model_id": "B3S",
                 "width_px": 576,
                 "width_mm": 72,
+                "label_width_px": 600,
+                "default_label": label_size(70, 40),
                 "dpi": 203,
             },
         ]
@@ -168,7 +180,7 @@ class NiimbotManifest(VendorManifest):
                 "description": "Medium B-series label.",
                 "width_mm": 50,
                 "height_mm": 30,
-                "is_rotated": True,
+                "is_rotated": False,
                 "split_mode": False,
                 "border": "none",
             },
@@ -188,7 +200,7 @@ class NiimbotManifest(VendorManifest):
                 "description": "Standard B3S/B24 label.",
                 "width_mm": 70,
                 "height_mm": 40,
-                "is_rotated": True,
+                "is_rotated": False,
                 "split_mode": False,
                 "border": "none",
             },
@@ -254,8 +266,7 @@ class NiimbotManifest(VendorManifest):
         selected = best_matches[0]
         model = selected[2]
         if selected[1] == "D110" and selected[3] == "D11":
-            # Keep CatLabel's existing geometry while probing the protocol.
-            # The retail D11 name alone does not establish head width or DPI.
+            # The retail D11 name alone does not establish the protocol, so probe it.
             return {**model, "protocol_variant": "d11_auto"}
         return model
 

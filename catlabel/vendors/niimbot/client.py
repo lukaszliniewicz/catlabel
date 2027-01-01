@@ -3,7 +3,7 @@ import enum
 import logging
 import struct
 import threading
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import dataclass
 
 from bleak import BleakClient
@@ -20,6 +20,12 @@ from ...protocol.families.niimbot_core import (
     protocol_version,
 )
 from ...protocol.types import PixelFormat
+from ...rendering.paper_layout import (
+    LabelLayoutError,
+    PaperImageLayout,
+    plan_image_layout,
+    prepare_paper_images,
+)
 from ...rendering.renderer import image_to_raster
 from ..base import BasePrinterClient
 
@@ -32,6 +38,11 @@ if not logger.handlers:
     formatter = logging.Formatter("%(asctime)s - %(levelname)s - [Niimbot] %(message)s")
     ch.setFormatter(formatter)
     logger.addHandler(ch)
+
+
+def _whole_bytes(width: int) -> int:
+    """Round a raster width up to what fills whole bytes."""
+    return (width + 7) // 8 * 8
 
 
 class RequestCodeEnum(enum.IntEnum):
@@ -591,43 +602,23 @@ class NiimbotClient(BasePrinterClient):
             if delay_seconds:
                 await asyncio.sleep(delay_seconds)
 
-    def _prepare_print_image(
-        self, image: Image.Image, print_width_px: int
-    ) -> Image.Image:
-        working = image.copy()
-        try:
-            # Only scale down if the user somehow generated a label wider than the
-            # absolute physical maximum of the printhead (e.g., > 120px for D11).
-            if working.width > print_width_px:
-                ratio = print_width_px / float(working.width)
-                new_height = max(1, int(working.height * ratio))
-                resized = working.resize(
-                    (print_width_px, new_height), Image.Resampling.LANCZOS
-                )
-                working.close()
-                working = resized
+    def _layout(self) -> PaperImageLayout:
+        # The firmware centres a narrower label by the tape that it reads over RFID.
+        return PaperImageLayout(
+            render_width_px=int(self.hardware_info.get("width_px") or 96),
+            label_width_px=self.hardware_info.get("label_width_px"),
+            fill_width=False,
+        )
 
-            # Firmware centers by RFID tape width; padding is only for byte packing.
-            remainder = working.width % 8
-            if remainder != 0:
-                new_width = working.width + (8 - remainder)
-                padded = Image.new("RGB", (new_width, working.height), "white")
-                try:
-                    padded.paste(working, (0, 0))
-                except Exception:
-                    padded.close()
-                    raise
-                working.close()
-                working = padded
-
-            converted = working.convert("RGB")
-            if converted is not working:
-                working.close()
-            return converted
-        except Exception:
-            with suppress(Exception):
-                working.close()
-            raise
+    def _prepare_print_image(self, image: Image.Image) -> Image.Image:
+        (fitted,) = prepare_paper_images([image], self._layout())
+        padded_width = _whole_bytes(fitted.width)
+        if padded_width == fitted.width:
+            return fitted
+        with closing(fitted):
+            padded = Image.new("RGB", (padded_width, fitted.height), "white")
+            padded.paste(fitted, (0, 0))
+            return padded
 
     def validate_images(
         self,
@@ -635,26 +626,16 @@ class NiimbotClient(BasePrinterClient):
         split_mode: bool = False,
     ) -> int:
         planned_labels = super().validate_images(images, split_mode)
-        print_width_px = max(1, int(self.hardware_info.get("width_px", 120) or 120))
-
-        output_pixels = 0
-        for image in images:
-            if image.width > print_width_px:
-                output_width = print_width_px
-                output_height = max(
-                    1,
-                    int(image.height * print_width_px / float(image.width)),
-                )
-            else:
-                output_width = image.width
-                output_height = image.height
-
-            padded_width = ((output_width + 7) // 8) * 8
-            output_pixels = validate_image_budget(
-                padded_width,
-                output_height,
-                output_pixels,
+        layout = self._layout()
+        widest = max(layout.render_width_px, layout.label_width_px or 0)
+        if split_mode and any(image.width > widest for image in images):
+            raise LabelLayoutError(
+                "Pre-cut labels cannot be printed in strips. Turn strips off, or choose "
+                "a label size for this printer."
             )
+        pixels = 0
+        for width, height in plan_image_layout(images, layout):
+            pixels = validate_image_budget(_whole_bytes(width), height, pixels)
         return planned_labels
 
     def _require_positive_ack(
@@ -970,7 +951,6 @@ class NiimbotClient(BasePrinterClient):
     async def _print_d_label(
         self,
         image: Image.Image,
-        print_width_px: int,
         density: int,
         label_type: int,
         variant: str,
@@ -1030,7 +1010,7 @@ class NiimbotClient(BasePrinterClient):
             )
 
             current_stage = "raster_prepare"
-            prepared = self._prepare_print_image(image, print_width_px)
+            prepared = self._prepare_print_image(image)
             raster = image_to_raster(prepared, PixelFormat.BW1, dither=dither)
             encoded_rows = encode_d_rows(raster)
 
@@ -1124,7 +1104,6 @@ class NiimbotClient(BasePrinterClient):
             )
             density = max(1, min(int(raw_density), max_allowed))
 
-            print_width_px = max(1, int(self.hardware_info.get("width_px", 120) or 120))
             media_type_str = self.hardware_info.get("media_type", "pre-cut")
             label_type = 2 if media_type_str == "continuous" else 1
 
@@ -1138,7 +1117,6 @@ class NiimbotClient(BasePrinterClient):
                 if d_variant is not None:
                     raster_write_attempted = await self._print_d_label(
                         image,
-                        print_width_px,
                         density,
                         label_type,
                         d_variant,
@@ -1192,7 +1170,7 @@ class NiimbotClient(BasePrinterClient):
                 current_stage = "raster_prepare"
                 prepared: Image.Image | None = None
                 try:
-                    prepared = self._prepare_print_image(image, print_width_px)
+                    prepared = self._prepare_print_image(image)
                     raster = image_to_raster(prepared, PixelFormat.BW1, dither=dither)
                 finally:
                     if prepared is not None:

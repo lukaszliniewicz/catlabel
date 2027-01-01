@@ -14,7 +14,12 @@ def _papers(model: Any) -> list[dict]:
     if len(set(modes)) == len(modes):
         return []  # The paper mode alone says which one is meant.
     return [
-        {"key": paper.key, "label": paper.label, "paper_mode": paper.paper_mode}
+        {
+            "key": paper.key,
+            "label": paper.label,
+            "paper_mode": paper.paper_mode,
+            "width_px": paper.render_width_px,
+        }
         for paper in model.paper_presets
     ]
 

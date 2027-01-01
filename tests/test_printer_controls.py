@@ -78,7 +78,12 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_exact_paper_is_used_and_listed(self) -> None:
         hardware = VendorRegistry.identify_device("APA41_123", None, ADDRESS)
         self.assertIn(
-            {"key": "luck_a4_roll_56mm", "label": "56 mm roll", "paper_mode": "plain"},
+            {
+                "key": "luck_a4_roll_56mm",
+                "label": "56 mm roll",
+                "paper_mode": "plain",
+                "width_px": 432,
+            },
             hardware["papers"],
         )
         for paper_mode, paper_preset, width in (

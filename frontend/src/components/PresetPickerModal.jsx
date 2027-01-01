@@ -3,18 +3,14 @@ import { Star } from 'lucide-react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import Dialog from './Dialog';
+import { suitsPrinter } from '../domain/labelFit';
 import { headingClass } from './styles';
 
 function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect }) {
-  const disabled = ((printerMediaType === 'pre-cut' && p.media_type === 'continuous') || (printerMediaType === 'continuous' && p.media_type === 'pre-cut')) && !recommended;
+  const disabled = ((printerMediaType === 'pre-cut' && p.media_type === 'continuous') || (printerMediaType === 'continuous' && p.media_type === 'pre-cut'));
   const isActive = activePresetId === p.id;
 
-  const w = p.is_rotated ? p.height_mm : p.width_mm;
-  const h = p.is_rotated ? p.width_mm : p.height_mm;
-  const maxDim = Math.max(w, h);
-  const scale = 50 / maxDim;
-  const displayW = w * scale;
-  const displayH = h * scale;
+  const scale = Math.min(140 / p.width_mm, 50 / p.height_mm);
 
   return (
     <button
@@ -41,7 +37,7 @@ function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect
       )}
       <div className="h-16 w-full flex items-center justify-center mb-3 bg-neutral-100 dark:bg-neutral-900 rounded-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden">
         <div
-          style={{ width: displayW, height: displayH }}
+          style={{ width: p.width_mm * scale, height: p.height_mm * scale }}
           className="bg-white border border-neutral-300 shadow-xs relative flex items-center justify-center overflow-hidden"
         >
           {p.split_mode && (
@@ -76,14 +72,16 @@ function PresetSection({ title, presets, recommended = false, activePresetId, pr
 }
 
 export default function PresetPickerModal({ onClose }) {
-  const { labelPresets, applyPreset, selectedPrinterInfo } = useStore(useShallow((state) => ({
-    labelPresets: state.labelPresets, applyPreset: state.applyPreset, selectedPrinterInfo: state.selectedPrinterInfo
+  const { labelPresets, applyPreset, selectedPrinterInfo, paperKey } = useStore(useShallow((state) => ({
+    labelPresets: state.labelPresets, applyPreset: state.applyPreset, selectedPrinterInfo: state.selectedPrinterInfo,
+    paperKey: state.printerProfile?.paper_preset
   })));
   const activePreset = useStore((state) => state.getActivePreset());
 
-  const vendor = (selectedPrinterInfo?.vendor || '').toLowerCase();
-
-  const recommendedPresets = labelPresets.filter((p) => vendor && p.name.toLowerCase().includes(vendor));
+  const isOwnBrand = (p) => p.name.toLowerCase().includes((selectedPrinterInfo?.vendor || '').toLowerCase());
+  const recommendedPresets = labelPresets
+    .filter((p) => selectedPrinterInfo?.width_px && suitsPrinter(p, selectedPrinterInfo, paperKey))
+    .sort((a, b) => isOwnBrand(b) - isOwnBrand(a));
   const continuousPresets = labelPresets.filter((p) => p.media_type === 'continuous' && !recommendedPresets.includes(p));
   const precutPresets = labelPresets.filter((p) => p.media_type === 'pre-cut' && !recommendedPresets.includes(p));
   const universalPresets = labelPresets.filter((p) => p.media_type !== 'continuous' && p.media_type !== 'pre-cut' && !recommendedPresets.includes(p));
@@ -94,7 +92,7 @@ export default function PresetPickerModal({ onClose }) {
   };
 
   return <Dialog title="Choose a label size" width="max-w-3xl" onClose={onClose}>
-    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title={`Recommended for ${selectedPrinterInfo?.vendor_display || 'your printer'}`} presets={recommendedPresets} recommended />
+    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Suits your printer" presets={recommendedPresets} recommended />
     <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Continuous roll" presets={continuousPresets} />
     <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Pre-cut labels" presets={precutPresets} />
     <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Any paper" presets={universalPresets} />

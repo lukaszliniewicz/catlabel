@@ -22,9 +22,9 @@ class NiimbotDetectionTests(unittest.TestCase):
             "B24": "B3S",
         }
         expected_geometry = {
-            "D110": (120, 15),
-            "D101": (200, 25),
-            "B18": (112, 14),
+            "D110": (96, 12),
+            "D101": (192, 24),
+            "B18": (96, 12),
             "B1": (384, 48),
             "B3S": (576, 72),
         }
@@ -73,10 +73,10 @@ class NiimbotDetectionTests(unittest.TestCase):
                 assert detected is not None
                 self.assertEqual(detected["model_id"], expected_model_id)
 
-    def test_d_protocol_variants_preserve_existing_geometry(self) -> None:
+    def test_d_models_know_their_head_and_protocol(self) -> None:
         for name, variant, width in (
-            ("D11", "d11_auto", 120),
-            ("D110_serial", "d110", 120),
+            ("D11", "d11_auto", 96),
+            ("D110_serial", "d110", 96),
             ("D11S_serial", "d11_v1", 96),
         ):
             with self.subTest(name=name):

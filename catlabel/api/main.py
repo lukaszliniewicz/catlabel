@@ -11,6 +11,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 from starlette.responses import Response
 from starlette.types import Scope
@@ -47,23 +48,32 @@ from .security import LocalSecurityMiddleware
 logger = logging.getLogger(__name__)
 
 
-def seed_default_presets():
+# Earlier versions stored these built-in presets turned the wrong way.
+_TURNED_PRESETS = {
+    ("Phomemo D-Series (12x40mm)", 12.0, 40.0),
+    ("Phomemo D-Series (15x30mm)", 15.0, 30.0),
+    ("Phomemo M-Series (40x30mm)", 40.0, 30.0),
+    ("Phomemo M-Series (50x30mm)", 50.0, 30.0),
+    ("Pre-cut: Niimbot B1/B21 50x30mm", 50.0, 30.0),
+    ("Pre-cut: Niimbot B3S 70x40mm", 70.0, 40.0),
+}
+
+
+def seed_default_presets(db_engine: Engine = engine) -> None:
     from ..vendors import VendorRegistry
 
-    with Session(engine) as session:
-        existing_names = {
-            preset.name for preset in session.exec(select(LabelPreset)).all()
-        }
-
-        added = False
+    with Session(db_engine) as session:
+        names: set[str] = set()
+        for stored in session.exec(select(LabelPreset)).all():
+            size = (stored.name, stored.width_mm, stored.height_mm)
+            if stored.is_rotated and size in _TURNED_PRESETS:
+                session.delete(stored)
+            else:
+                names.add(stored.name)
         for preset in VendorRegistry.get_all_presets():
-            if preset["name"] in existing_names:
-                continue
-            session.add(LabelPreset(**preset))
-            added = True
-
-        if added:
-            session.commit()
+            if preset["name"] not in names:
+                session.add(LabelPreset(**preset))
+        session.commit()
 
 
 def download_default_fonts():

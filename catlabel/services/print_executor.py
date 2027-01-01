@@ -23,6 +23,7 @@ from ..printing.admission import (
     printer_admission,
 )
 from ..printing.errors import PrinterNotReadyError
+from ..rendering.paper_layout import LabelLayoutError
 from ..transport.bluetooth import SppBackend
 from ..vendors import VendorRegistry
 from .printers import (
@@ -255,7 +256,7 @@ async def execute_claimed_print_jobs(
 
     try:
         submitted_labels = client.validate_images(images, split_mode)
-    except ResourceLimitError as exc:
+    except (ResourceLimitError, LabelLayoutError) as exc:
         raise _print_service_error(
             job_id=job_id,
             stage="validation",

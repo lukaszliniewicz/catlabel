@@ -132,7 +132,8 @@ describe('editor store correctness', () => {
   });
 
   test('choosing a printer leaves an untouched design untouched', async () => {
-    const info = { address: 'printer', dpi: 300, media_type: 'pre-cut', model_id: 'd110', width_px: 384 };
+    const info = { address: 'printer', dpi: 300, media_type: 'pre-cut', model_id: 'd110', width_px: 384,
+      default_label: { width_mm: 40, height_mm: 15, is_rotated: true } };
     vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new Error('No saved settings'));
     useStore.getState().hydrateCanvasState({ width: 384, height: 384, items: [] }, { resetHistory: true });
     await useStore.getState().setSelectedPrinter('printer', info);
@@ -146,6 +147,43 @@ describe('editor store correctness', () => {
     expect(useStore.getState()).toMatchObject({ isDocumentDirty: false, currentProjectId: 42 });
     await useStore.getState().setSelectedPrinter('coarse', { ...info, address: 'coarse', dpi: 203 });
     expect(useStore.getState()).toMatchObject({ canvasWidth: 406, isDocumentDirty: true });
+  });
+
+  test('a printer starts with its own label only when the design is empty or does not fit', async () => {
+    vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new Error('No saved settings'));
+    const tape = { address: 'tape', dpi: 203, media_type: 'continuous', width_px: 96, default_label: { width_mm: 40, height_mm: 12, is_rotated: true } };
+    useStore.getState().hydrateCanvasState({ width: 384, height: 200, items: [] }, { resetHistory: true });
+    await useStore.getState().setSelectedPrinter('tape', tape);
+    expect(useStore.getState()).toMatchObject({ canvasWidth: 320, canvasHeight: 96, isRotated: true });
+
+    useStore.getState().setCanvasGeometry(200, 80, true);
+    await useStore.getState().setSelectedPrinter('other', { ...tape, address: 'other' });
+    expect(useStore.getState()).toMatchObject({ canvasWidth: 200, canvasHeight: 80, isRotated: true });
+  });
+
+  test('a size turned the other way is not taken for the preset', () => {
+    const preset = { id: 1, name: 'Small', width_mm: 40, height_mm: 12, is_rotated: true };
+    useStore.setState({ labelPresets: [preset], canvasWidth: 320, canvasHeight: 96, isRotated: true });
+    expect(useStore.getState().getActivePreset()).toBe(preset);
+    useStore.setState({ canvasWidth: 96, canvasHeight: 320 });
+    expect(useStore.getState().getActivePreset()).toBeNull();
+    useStore.setState({ labelPresets: [], isRotated: false });
+  });
+
+  test('offline profiles take corrected facts from the model list', async () => {
+    const model = { model_id: 'D110', vendor: 'niimbot', dpi: 203, media_type: 'pre-cut' };
+    const stored = { ...model, name: 'Offline: D11/D110 (15mm)', width_px: 120, address: 'manual-D110', transport: 'offline' };
+    const unknown = { ...stored, model_id: 'gone', address: 'manual-gone' };
+    useStore.setState({ manualPrinters: [stored, unknown], selectedPrinter: null });
+    localStorage.setItem('catlabel_selected_offline_profile_v1', 'manual-D110');
+    vi.spyOn(apiClient, 'apiJson').mockImplementation(async url => {
+      if (url.endsWith('supported_models')) return { models: [{ ...model, name: 'D11/D110', width_px: 96 }] };
+      throw new Error('No saved settings');
+    });
+    await useStore.getState().restorePrinterChoice();
+    expect(useStore.getState().manualPrinters).toEqual([{ ...stored, name: 'Offline: D11/D110', width_px: 96 }, unknown]);
+    expect(useStore.getState().selectedPrinterInfo).toMatchObject({ width_px: 96, address: 'manual-D110' });
+    localStorage.removeItem('catlabel_selected_offline_profile_v1');
   });
 
   test('choosing a printer of the same size keeps what undo took out', async () => {

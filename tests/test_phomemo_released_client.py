@@ -251,7 +251,7 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_m02_public_print_emits_literal_released_page(self) -> None:
-        client = _client("m02", hardware={"default_energy": 2})
+        client = _client("m02", width_px=8, hardware={"default_energy": 2})
         image = _black_dot_image(8, 2, ((0, 0), (1, 1)))
         send = AsyncMock()
         client._send = send
@@ -274,7 +274,7 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
             paper_mode="tag",
             hardware={"default_energy": 2},
         )
-        image = _black_dot_image(8, 2, ((0, 0), (1, 1)))
+        image = _black_dot_image(576, 2, ((0, 0), (1, 1)))
         send = AsyncMock()
         client._send = send
 
@@ -298,12 +298,27 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
             setup
             + bytes.fromhex("1d7630004a000600")
             + bytes(row_width * 4)
+            + b"\x00\x08"
             + bytes(72)
-            + b"\x08\x00"
+            + b"\x00\x04"
             + bytes(72)
-            + b"\x04\x00"
             + bytes.fromhex("1b64021b6402"),
         )
+
+    async def test_a_narrower_label_is_centred_on_the_head(self) -> None:
+        client = _client("m02", width_px=24)
+        image = _black_dot_image(8, 1, ((0, 0), (7, 0)))
+        send = AsyncMock()
+        client._send = send
+
+        try:
+            await client.print_images([image], dither=False)
+        finally:
+            image.close()
+
+        payload = send.await_args_list[0].args[0]
+        self.assertIn(bytes.fromhex("1d76300003000500") + bytes(12), payload)
+        self.assertIn(b"\x00\x81\x00", payload)
 
     async def test_split_mode_crops_left_aligned_strips_and_preserves_pixels(
         self,
@@ -313,16 +328,8 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         send = AsyncMock()
         client._send = send
 
-        original_copy = Image.Image.copy
-        owned_images: list[Image.Image] = []
         segments: list[Image.Image] = []
         original_builder = PhomemoClient._build_released_job
-
-        def track_copy(source: Image.Image) -> Image.Image:
-            result = original_copy(source)
-            if source.size == image.size:
-                owned_images.append(result)
-            return result
 
         def track_build(
             rendered_image: Image.Image,
@@ -348,10 +355,7 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
             )
 
         try:
-            with (
-                patch.object(Image.Image, "copy", new=track_copy),
-                patch.object(client, "_build_released_job", side_effect=track_build),
-            ):
+            with patch.object(client, "_build_released_job", side_effect=track_build):
                 await client.print_images([image], split_mode=True, dither=False)
                 self.assertEqual(image.getpixel((0, 0)), 0)
         finally:
@@ -363,9 +367,8 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
             "1d7630000100050000000000c01b64021b6402"
         )
         send.assert_awaited_once_with(expected)
-        self.assertEqual(len(owned_images), 1)
         self.assertEqual(len(segments), 2)
-        for owned in [*owned_images, *segments]:
+        for owned in segments:
             with self.assertRaises(ValueError):
                 owned.getpixel((0, 0))
 
@@ -635,6 +638,7 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         client = _client(
             "m02x",
+            width_px=8,
             paper_mode="plain",
             feed_lines=0,
             hardware={"default_energy": 4, "default_feed": 23},
@@ -661,6 +665,7 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         client = _client(
             "m02x",
+            width_px=8,
             paper_mode="plain",
             settings_energy=8,
             settings_feed=17,
@@ -716,16 +721,8 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         send = AsyncMock()
         client._send = send
 
-        original_copy = Image.Image.copy
-        owned_images: list[Image.Image] = []
         segments: list[Image.Image] = []
         original_builder = PhomemoClient._build_released_job
-
-        def track_copy(source: Image.Image) -> Image.Image:
-            result = original_copy(source)
-            if source.size == image.size:
-                owned_images.append(result)
-            return result
 
         def track_failed_build(
             rendered_image: Image.Image,
@@ -752,7 +749,6 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
 
         try:
             with (
-                patch.object(Image.Image, "copy", new=track_copy),
                 patch.object(
                     client,
                     "_build_released_job",
@@ -771,92 +767,11 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         finally:
             image.close()
 
-        self.assertEqual(len(owned_images), 1)
         self.assertEqual(len(segments), 1)
-        for owned in [*owned_images, *segments]:
+        for owned in segments:
             with self.assertRaises(ValueError):
                 owned.getpixel((0, 0))
         send.assert_not_awaited()
-
-    async def test_head_scaled_copy_and_resize_close_after_success(self) -> None:
-        client = _client("m02", width_px=8)
-        image = _black_dot_image(10, 2, ((0, 0), (9, 1)))
-        send = AsyncMock()
-        client._send = send
-
-        original_copy = Image.Image.copy
-        original_resize = Image.Image.resize
-        copied_images: list[Image.Image] = []
-        resized_images: list[Image.Image] = []
-        rendered_images: list[Image.Image] = []
-        original_builder = PhomemoClient._build_released_job
-
-        def track_copy(source: Image.Image) -> Image.Image:
-            result = original_copy(source)
-            if source.size == image.size:
-                copied_images.append(result)
-            return result
-
-        def track_resize(
-            source: Image.Image,
-            size: tuple[int, int],
-            resample: int = Image.Resampling.BICUBIC,
-            box: tuple[float, float, float, float] | None = None,
-            reducing_gap: float | None = None,
-        ) -> Image.Image:
-            result = original_resize(
-                source,
-                size,
-                resample=resample,
-                box=box,
-                reducing_gap=reducing_gap,
-            )
-            if source.size == image.size:
-                resized_images.append(result)
-            return result
-
-        def track_build(
-            rendered_image: Image.Image,
-            *,
-            variant: str,
-            paper_mode: PaperMode | None,
-            density: int,
-            feed_count: int,
-            is_first_page: bool,
-            is_last_page: bool,
-            dither: bool,
-        ) -> bytes:
-            rendered_images.append(rendered_image)
-            return original_builder(
-                rendered_image,
-                variant=variant,
-                paper_mode=paper_mode,
-                density=density,
-                feed_count=feed_count,
-                is_first_page=is_first_page,
-                is_last_page=is_last_page,
-                dither=dither,
-            )
-
-        try:
-            with (
-                patch.object(Image.Image, "copy", new=track_copy),
-                patch.object(Image.Image, "resize", new=track_resize),
-                patch.object(client, "_build_released_job", side_effect=track_build),
-            ):
-                await client.print_images([image], split_mode=False, dither=False)
-                self.assertEqual(image.getpixel((0, 0)), 0)
-        finally:
-            image.close()
-
-        send.assert_awaited_once()
-        self.assertEqual(len(copied_images), 1)
-        self.assertEqual(len(resized_images), 1)
-        self.assertEqual(len(rendered_images), 1)
-        self.assertEqual(rendered_images[0].size, (8, 2))
-        for owned in [*copied_images, *resized_images, *rendered_images]:
-            with self.assertRaises(ValueError):
-                owned.getpixel((0, 0))
 
     async def test_unknown_variant_fails_before_copy_or_raster_conversion(self) -> None:
         client = _client("printmaster_variant")
@@ -876,25 +791,6 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
 
         dimensions_only.copy.assert_not_called()
         send.assert_not_awaited()
-
-    async def test_m02_pro_without_variant_retains_legacy_dpi_route(self) -> None:
-        client = _client(None, width_px=624, dpi=300)
-        image = _black_dot_image(100, 10, ())
-        legacy_print = AsyncMock()
-        client._print_m02 = legacy_print
-
-        try:
-            await client.print_images([image], dither=False)
-        finally:
-            image.close()
-
-        legacy_print.assert_awaited_once()
-        call_args = legacy_print.await_args
-        if call_args is None:
-            self.fail("legacy M02 print route was not called")
-        working_image = call_args.args[0]
-        self.assertEqual(working_image.size, (148, 15))
-        working_image.close()
 
 
 if __name__ == "__main__":

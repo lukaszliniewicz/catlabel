@@ -1,7 +1,7 @@
 import { resolveDpi, scaleItemForDpi } from '../../domain/document';
 import { rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
-import { changedPrinterSettings, isPrinterProfile, shownDarkness } from '../../domain/printer';
+import { changedPrinterSettings, isPrinterProfile, isPrinterSupportedModelsResponse, shownDarkness } from '../../domain/printer';
 import { errorMessage } from '../errors';
 
 const EMPTY_PROFILE = { speed: 0, energy: 0, feed_lines: 50, paper_mode: null };
@@ -40,12 +40,24 @@ export const createPrinterSlice = (set, get) => ({
     }
     return { manualPrinters: newManual };
   }),
-  restorePrinterChoice: async () => {
-    if (get().selectedPrinter) return;
+  /** Offline profiles are copies of the model list, so correct what a newer version knows better. */
+  refreshManualPrinters: async () => {
     try {
+      const { models } = await apiJson('/api/printers/supported_models', {}, { validate: isPrinterSupportedModelsResponse });
+      const current = new Map(models.map(model => [`manual-${model.model_id}`, model]));
+      set(state => ({ manualPrinters: state.manualPrinters.map(printer => {
+        const model = current.get(printer.address);
+        return model ? { ...printer, ...model, name: `Offline: ${model.name}` } : printer;
+      }) }));
+    } catch (error) { console.error('Offline profiles were not refreshed', error); }
+  },
+  restorePrinterChoice: async () => {
+    if (get().selectedPrinter || get().manualPrinters.length === 0) return;
+    try {
+      await get().refreshManualPrinters();
       const address = localStorage.getItem('catlabel_selected_offline_profile_v1');
       const profile = get().manualPrinters.find(printer => printer.address === address && printer.transport === 'offline');
-      if (profile) await get().setSelectedPrinter(profile.address, profile);
+      if (profile && !get().selectedPrinter) await get().setSelectedPrinter(profile.address, profile);
     } catch (error) { set({ apiError: errorMessage(error, 'The remembered offline profile could not be restored.') }); }
   },
   printerProfile: EMPTY_PROFILE,
@@ -133,43 +145,29 @@ export const createPrinterSlice = (set, get) => ({
       }
 
       if (isNewPrinter && !hasDocument) {
-        if (isPreCutMedia) {
-          const model = info.model_id ? info.model_id.toLowerCase() : '';
+        const label = info.default_label;
+        const hardwareWidth = info.width_px || calcMmToPx(48);
+        const fits = (currentState.isRotated ? newH : newW) <= hardwareWidth;
 
-          if (model === 'd11' || model === 'd110' || model === 'd101') {
-            newW = calcMmToPx(40);
-            newH = calcMmToPx(15);
-            rot = true;
-          } else if (model === 'b1' || model === 'b21' || model === 'b18') {
-            newW = calcMmToPx(50);
-            newH = calcMmToPx(30);
-            rot = true;
-          } else {
-            newW = info.width_px || calcMmToPx(48);
-            newH = info.width_px || calcMmToPx(48);
-            rot = false;
-          }
+        if (label && (isPreCutMedia || !fits)) {
+          newW = calcMmToPx(label.width_mm);
+          newH = calcMmToPx(label.height_mm);
+          rot = label.is_rotated;
           border = 'none';
-        } else {
-          const hardwareWidth = info.width_px || 384;
-          const currentPrintHeadDimension = currentState.isRotated ? newH : newW;
-
-          if (currentPrintHeadDimension <= hardwareWidth) {
-            // Keep the current physical dimensions after the DPI conversion above.
-          } else if (hardwareWidth === 384) {
-            newW = hardwareWidth;
-            newH = hardwareWidth;
-            rot = false;
-          } else if (hardwareWidth > 384) {
-            newW = hardwareWidth;
-            newH = Math.round(hardwareWidth * 1.5);
-            rot = false;
-          } else {
-            newW = calcMmToPx(40);
-            newH = hardwareWidth;
-            rot = true;
-            border = 'none';
-          }
+        } else if (isPreCutMedia) {
+          newW = hardwareWidth;
+          newH = hardwareWidth;
+          rot = false;
+          border = 'none';
+        } else if (!fits && hardwareWidth < 384) {
+          newW = calcMmToPx(40);
+          newH = hardwareWidth;
+          rot = true;
+          border = 'none';
+        } else if (!fits) {
+          newW = hardwareWidth;
+          newH = hardwareWidth === 384 ? hardwareWidth : Math.round(hardwareWidth * 1.5);
+          rot = false;
         }
       }
     }

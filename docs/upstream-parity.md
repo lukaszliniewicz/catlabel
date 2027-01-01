@@ -16,7 +16,7 @@ The source license is Apache 2.0. The repository `NOTICE` retains upstream attri
 | Funny LX | `printing/runtime/funny_lx.py` | Keep strict ready/footer queries and existing retries. Apply darkness only when negotiated; passive status stays diagnostic. Unsupported manual motion is unavailable. The reversed variant remains a local extension. |
 | S001 | `protocol/families/yk_*.py`, `printing/runtime/yk_astra_p1.py` | Released Orgstra S001 uses 96-pixel head, four-row slices, six-pixel padding and distinct media feed recipes. New support requires both encoder and status/completion integration. |
 | NIIMBOT D11/D11S/D110 | `protocol/families/niimbot_core.py`, dedicated `vendors/niimbot` | CONNECT/model/version probe before print commands; height-only versus height/width page commands; empty/sparse/dense row metadata; E0 versus finite A3/B3 completion. D11 auto-selection requires a complete B5 version field. |
-| Phomemo | `protocol/families/phomemo_esc_core.py`, dedicated `vendors/phomemo` | Current compact M02/M02S/M02X/T02 geometry and wire recipes, integrated with local preflight, spooling and fault pacing. M02X uses density levels 1..4 and fixed compact feed. Classic remains preferred with BLE fallback. The advertised legacy M02 Pro retains its separate local geometry. |
+| Phomemo | `protocol/families/phomemo_esc_core.py`, dedicated `vendors/phomemo` | Current compact M02/M02S/M02X/M02 Pro/T02 geometry and wire recipes, integrated with local preflight, spooling and fault pacing. M02X uses density levels 1..4 and fixed compact feed. Classic remains preferred with BLE fallback. M02 Pro uses the same recipe with its 576-dot head. |
 | Paper transforms | Generic client and shared paper/rendering helpers | Apply released render-height and preset rotation in the correct order; preserve user rotation and width budgets. Metadata parsing alone is not rendering parity. |
 | Selected post-release changes | Exact commits listed below | Declared-payload accessor, separate control notifications and physical-chunk permission hook, plus corrected Phomemo ownership vetoes. |
 
@@ -51,6 +51,26 @@ The immutable release bundle and legacy JSON hashes are unchanged. Source metada
 
 NIIMBOT completion is armed before pixels and remembers early live E0 events. Frames whose first byte arrived before arming and queued callbacks from another generation cannot complete the new page; partial device errors remain fatal. Neither the source protocol nor the local guard can prove physical job association for an entire delayed frame arriving after arming. Missing completion fails with delivery uncertainty and never retries pixels.
 
+
+## Label geometry of the Niimbot and Phomemo drivers
+
+TiMini-Print does not cover the B series, D101, D30 family, P12, A30, M03, M04S,
+M200 or PM-241. Their head widths, feed directions and label sizes were compared with
+[niimbluelib](https://github.com/MultiMote/niimbluelib) and its
+[hardware table](https://printers.niim.blue/hardware/models/), and with
+[phomymo](https://github.com/transcriptionstream/phomymo). None of these models has
+been measured on paper for CatLabel.
+
+- A design is turned once, when its images are decoded. The drivers never turn it
+  again. Side-feeding printers (Niimbot D series and B18, Phomemo D30, Q30, P12 and
+  A30) therefore need `isRotated` designs whose height spans the head.
+- `width_px` is the print head. Pre-cut Niimbot labels can be wider: up to
+  `label_width_px` they keep their size and their margins stay blank. Wider designs
+  shrink, and strips are refused for pre-cut labels.
+- A label narrower than the head is centred, except on D30, Q30, P12, A30, M04S and
+  PM-241. Those recipes take a raster as wide as the label.
+- phomymo prints D30 and P12 labels from their other end. That changes which end leaves
+  the printer first, and nothing on the label.
 
 ## LuckP A41 and ordinary Phomemo follow-up
 

@@ -32,7 +32,15 @@ interface Paper {
   key: string;
   label: string;
   paper_mode: string | null;
+  width_px?: number;
   [metadata: string]: unknown;
+}
+
+interface LabelSize {
+  width_mm: number;
+  height_mm: number;
+  /** The label reads along the roll, so its height spans the print head. */
+  is_rotated: boolean;
 }
 
 interface HardwareInfo {
@@ -60,6 +68,9 @@ interface HardwareInfo {
   support_state?: string;
   support_note?: string | null;
   supported_paper_modes?: PaperModeOption[];
+  /** The widest pre-cut label, when its margins reach beyond the print head. */
+  label_width_px?: number;
+  default_label?: LabelSize;
   /** Listed only for a printer that takes several papers of the same type. */
   papers?: Paper[];
   detection_status?: DetectionStatus;
@@ -207,6 +218,11 @@ const isPrinterCapability = (value: unknown): value is PrinterCapability => (
 
 const isPaper = (value: unknown): value is Paper => (
   isRecord(value) && isString(value.key) && isString(value.label) && isNullableString(value.paper_mode)
+  && hasOptionalField(value, 'width_px', isFiniteNumber)
+);
+
+const isLabelSize = (value: unknown): value is LabelSize => (
+  isRecord(value) && isFiniteNumber(value.width_mm) && isFiniteNumber(value.height_mm) && typeof value.is_rotated === 'boolean'
 );
 
 const isPrinterCapabilities = (value: unknown): value is PrinterCapabilities => (
@@ -243,6 +259,8 @@ const isHardwareInfo = (value: unknown): value is HardwareInfo => (
   && hasOptionalField(value, 'support_state', isString)
   && hasOptionalField(value, 'support_note', isNullableString)
   && hasOptionalField(value, 'supported_paper_modes', isPaperModeOptionArray)
+  && hasOptionalField(value, 'label_width_px', isFiniteNumber)
+  && hasOptionalField(value, 'default_label', isLabelSize)
   && hasOptionalField(value, 'papers', (item): item is Paper[] => Array.isArray(item) && item.every(isPaper))
   && hasOptionalField(
     value,

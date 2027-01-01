@@ -785,17 +785,15 @@ class PhomemoReleasedClientStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(elapsed, 0.02)
         self.assertEqual(len(transport.writes), 1)
 
-    async def test_legacy_and_m02_pro_do_not_attach_released_helper(self) -> None:
-        for variant in (None, "m02_pro"):
-            with self.subTest(variant=variant):
-                client = _client(variant)
-                transport = _FakeSppBackend("classic")
-                client.transport = transport
+    async def test_older_recipes_do_not_attach_the_released_helper(self) -> None:
+        client = _client(None)
+        transport = _FakeSppBackend("classic")
+        client.transport = transport
 
-                self.assertTrue(await client.connect())
-                self.assertIsNone(client._released_status)
-                self.assertIsNone(transport.notify_callback)
-                self.assertIsNone(transport.controller)
+        self.assertTrue(await client.connect())
+        self.assertIsNone(client._released_status)
+        self.assertIsNone(transport.notify_callback)
+        self.assertIsNone(transport.controller)
 
 
 if __name__ == "__main__":
