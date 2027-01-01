@@ -933,6 +933,10 @@ class PrinterModelRegistry:
         speeds = _optional_mapping(defaults.get("speed"), "print speeds")
         energy = _optional_mapping(defaults.get("energy"), "print energy")
         image_energy = _integer_tiers(energy.get("image"), "image energy")
+        heat_levels = [
+            _tier(image_energy, level, _middle(image_energy, 0))
+            for level in ("low", "middle", "high")
+        ]
         text_energy = _integer_tiers(energy.get("text"), "text energy")
         image_speed = int(speeds.get("image") or 0)
         text_speed = int(speeds.get("text") or image_speed)
@@ -1087,8 +1091,10 @@ class PrinterModelRegistry:
             default_density=default_density,
             max_density=maximum_density,
             max_speed=max(image_speed, text_speed, 1),
-            min_energy=max(1, _tier(image_energy, "low", 1)),
-            max_energy=max(1, _tier(image_energy, "high", _middle(image_energy, 1))),
+            # Some printers use more heat for the light level than for the normal one.
+            # No heat at all means that the printer uses its own.
+            min_energy=max(1, min(heat_levels)) if any(heat_levels) else 0,
+            max_energy=max(heat_levels),
             testing=family is ProtocolFamily.PHOMEMO_ESC,
             testing_note=(
                 "PrintMaster recipe and reply handling verified with fixtures; physical printing is unverified."

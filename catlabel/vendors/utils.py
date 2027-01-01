@@ -124,17 +124,21 @@ def extract_raw_hardware_info(model) -> dict:
     text_speed = max(0, int(getattr(model, "text_print_speed", 0) or 0))
     max_speed = max(default_speed, text_speed, 1)
 
-    min_energy = _safe_positive_int(getattr(model, "thin_energy", 0), 1)
-    default_energy = _safe_positive_int(getattr(model, "moderation_energy", 0), 5000)
-    default_energy = max(min_energy, default_energy)
-    max_energy = _safe_positive_int(getattr(model, "deepen_energy", 0), default_energy)
-    max_energy = max(default_energy, max_energy)
+    model_min_energy = getattr(model, "min_energy", None)
+    model_max_energy = getattr(model, "max_energy", None)
+    if model_max_energy == 0:
+        min_energy = default_energy = max_energy = 0
+    else:
+        min_energy = _safe_positive_int(model_min_energy, 1)
+        default_energy = max(
+            min_energy,
+            _safe_positive_int(getattr(model, "moderation_energy", 0), 5000),
+        )
+        max_energy = _safe_positive_int(model_max_energy, default_energy)
 
     model_no = str(getattr(model, "model_no", "") or "generic")
     vendor = str(getattr(model, "vendor", "generic") or "generic")
     media_type = str(getattr(model, "media_type", "continuous") or "continuous")
-    model_min_energy = getattr(model, "min_energy", None)
-    model_max_energy = getattr(model, "max_energy", None)
     model_max_speed = getattr(model, "max_speed", None)
     protocol_family = getattr(model, "protocol_family", "legacy")
     protocol_variant = getattr(model, "protocol_variant", None)
@@ -198,16 +202,8 @@ def extract_raw_hardware_info(model) -> dict:
         "model_id": model_no,
         "default_speed": default_speed,
         "default_energy": reported_default_energy,
-        "min_energy": (
-            _safe_positive_int(model_min_energy, min_energy)
-            if model_min_energy is not None
-            else min_energy
-        ),
-        "max_energy": (
-            _safe_positive_int(model_max_energy, max_energy)
-            if model_max_energy is not None
-            else max_energy
-        ),
+        "min_energy": min_energy,
+        "max_energy": max_energy,
         "max_speed": (
             max(1, int(model_max_speed or 0))
             if model_max_speed is not None

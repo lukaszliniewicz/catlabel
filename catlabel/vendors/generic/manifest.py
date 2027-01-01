@@ -105,7 +105,7 @@ class GenericManifest(VendorManifest):
                 "default": raw_info.get("default_speed", 0),
             },
             "energy": {
-                "available": True,
+                "available": raw_info.get("max_energy") != 0,
                 "min": raw_info.get("min_energy", 1000),
                 "max": raw_info.get("max_energy", 65535),
                 "step": 500,

@@ -30,15 +30,18 @@
         "gt04": "b04bfe56c1fd",
         "hd1": "59db94654537",
         "iprintit": "de7a6cac37c9",
+        "jx001": "30600f7896a3",
         "l1_u2": "c61ad16aada9",
         "lgm01": "ca3b581b35f3",
         "lt01": "011ed3851069",
         "ly01": "ca872ab2dc56",
+        "ly02": "e1b92af21615",
         "ly03": "e4b2a2191e83",
         "ly05": "67cbba26d2fd",
         "m2": "011ed3851069",
         "mini_printer": "f88e50084c33",
         "p10": "fbea77878d23",
+        "p5ai": "e1b92af21615",
         "p6": "598ebb70a1c7",
         "p7": "de7a6cac37c9",
         "pocket_printer": "23ea00be082a",
@@ -57,27 +60,10 @@
         "x16": "23ea00be082a",
         "x5": "e4b2a2191e83",
         "x7": "e4b2a2191e83",
+        "xw001": "fe274b13db1f",
+        "xw002": "6fb8886876af",
         "xw004": "f89b0ddb0702",
         "zhhc": "82df2b875753"
-      }
-    },
-    {
-      "reason": "To fix: these printers should use their own heat, so upstream sends no heat command. CatLabel sends a heat of 1. The feed differs as above.",
-      "output": {
-        "jx001": "4eec979db14e",
-        "ly02": "5e234ee44564",
-        "p5ai": "5e234ee44564",
-        "xw001": "70a129cc05ad",
-        "xw002": "ab2ad39ab89d"
-      }
-    },
-    {
-      "reason": "To fix: CatLabel takes the light heat of 5000 as the lowest allowed, although the normal heat is 3500.",
-      "output": {
-        "gt08": "219c8f6163c5",
-        "gt09": "12efda79cb54",
-        "pr88": "7c0d683e9c68",
-        "x8": "7c0d683e9c68"
       }
     },
     {

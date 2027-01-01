@@ -573,6 +573,8 @@ class GenericClient(BasePrinterClient):
                     int(resolved_energy or hardware_default_energy), max_allowed_energy
                 ),
             )
+            if not (caps.get("energy") or {}).get("available", True):
+                use_energy = 0  # The printer uses its own heat.
         use_feed = (
             self.printer_profile.feed_lines
             if self.printer_profile and self.printer_profile.feed_lines is not None
