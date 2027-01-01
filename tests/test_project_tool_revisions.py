@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 from sqlalchemy import Engine, create_engine
@@ -59,7 +60,7 @@ class ProjectToolRevisionTests(unittest.TestCase):
             [
                 {"action": "old_action"},
                 {
-                    "action": "loaded_project_id",
+                    "action": "saved_project_id",
                     "project_id": project_id,
                     "revision": 1,
                 },
@@ -77,7 +78,14 @@ class ProjectToolRevisionTests(unittest.TestCase):
         self.assertEqual(canvas_state["__project_revision__"], 1)
         self.assertEqual(
             canvas_state["__actions__"],
-            [{"action": "loaded_project_id", "project_id": project_id, "revision": 1}],
+            [
+                {
+                    "action": "loaded_project_id",
+                    "name": "Original",
+                    "project_id": project_id,
+                    "revision": 1,
+                }
+            ],
         )
 
         canvas_state["custom"] = "updated"
@@ -100,12 +108,46 @@ class ProjectToolRevisionTests(unittest.TestCase):
             canvas_state["__actions__"][-2:],
             [
                 {
-                    "action": "loaded_project_id",
+                    "action": "saved_project_id",
                     "project_id": project_id,
                     "revision": 2,
                 },
                 {"action": "refresh_projects"},
             ],
+        )
+
+    def test_the_editor_learns_of_edits_after_the_design_was_opened(self) -> None:
+        canvas_state: dict[str, Any] = {"items": [], "width": 384, "height": 384}
+        for name, arguments, edited in (
+            ("save_project", {"name": "Jam"}, False),
+            ("list_directory", {}, False),
+            ("clear_canvas", {}, True),
+            ("save_project", {"name": "Empty jam"}, False),
+        ):
+            with self.subTest(name=name, edited=edited):
+                ai_tools.execute_tool(name, arguments, canvas_state)
+                saved = [
+                    action
+                    for action in canvas_state["__actions__"]
+                    if action["action"] == "saved_project_id"
+                ]
+                self.assertEqual(saved[-1].get("edited", False), edited)
+
+    def test_every_assistant_tool_is_known_to_edit_or_not(self) -> None:
+        others = {
+            "create_category",
+            "delete_category",
+            "delete_project",
+            "get_element_bounds",
+            "list_directory",
+            "load_project",
+            "request_visual_preview",
+            "save_project",
+            "trigger_ui_action",
+            "update_project",
+        }
+        self.assertEqual(
+            set(ai_tools.ToolRegistry._tools), ai_tools._DESIGN_TOOLS | others
         )
 
     def test_stale_update_preserves_canvas_and_database(self) -> None:
@@ -205,7 +247,10 @@ class ProjectToolRevisionTests(unittest.TestCase):
         self.assertNotIn("__project_id__", canvas_state)
         self.assertNotIn("__project_revision__", canvas_state)
         self.assertEqual(canvas_state["custom"], "keep")
-        self.assertEqual(canvas_state["__actions__"], [{"action": "keep"}])
+        self.assertEqual(
+            canvas_state["__actions__"],
+            [{"action": "keep"}, {"action": "detached_project"}],
+        )
         self.assertEqual(canvas_state["items"], [])
         self.assertEqual(canvas_state["currentPage"], 0)
         self.assertEqual(
