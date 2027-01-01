@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlmodel import Session, select
 from starlette.responses import Response
+from starlette.types import Scope
 
 from ..core.database import create_db_and_tables, engine
 from ..core.models import Address, Font, LabelPreset, Project, Settings
@@ -449,7 +450,21 @@ async def convert_pdf(request: Request, file: Annotated[UploadFile, File()]):
     return {"images": await run_until_disconnect(request, convert_uploaded_pdf(file))}
 
 
+class FrontendFiles(StaticFiles):
+    """Let browsers keep hashed assets, but always check for a newer page."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        hashed = path.replace("\\", "/").startswith("assets/")
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable" if hashed else "no-cache"
+        )
+        return response
+
+
 if FRONTEND_DIRECTORY.exists():
     app.mount(
-        "/", StaticFiles(directory=str(FRONTEND_DIRECTORY), html=True), name="frontend"
+        "/",
+        FrontendFiles(directory=str(FRONTEND_DIRECTORY), html=True),
+        name="frontend",
     )
