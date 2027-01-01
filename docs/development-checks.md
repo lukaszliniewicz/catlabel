@@ -24,6 +24,7 @@ On Windows, use `.venv\Scripts\python.exe`. Run results belong under ignored
 | `static` | Public-document visibility/links; generated dependency and document/edit-schema drift; Ruff, formatting, basedpyright, frontend TypeScript, React lint, both Knip modes, Python/frontend cycles and Import Linter contracts. |
 | `fast` | Static checks plus backend and frontend unit tests. |
 | `full` | The fast lane plus a production frontend build in a temporary directory. |
+| `browser` | A fresh frontend build, opened in Chromium against a real server with a scratch database (`tests/browser_*.py`). Needs `python -m playwright install chromium`. |
 | `audit` | Installed Python and locked frontend dependencies against current advisory metadata. |
 
 Vulture findings at 80% confidence or higher are advisory. Context-manager
@@ -34,7 +35,7 @@ The runner does not replace committed frontend assets. Backend tests use a
 temporary working directory and must not depend on a user's database. Paid
 provider calls and physical prints belong in explicit integration checks.
 
-Linux runs the shared Python typing gate. Windows/macOS CI explicitly use
+Linux runs the shared Python typing gate and the browser lane. Windows/macOS CI explicitly use
 `--without-typing`; the Windows-only SDK import test runs on Windows. Frontend
 TypeScript checks remain enabled everywhere. A configured workflow or resolved
 platform lock does not establish a successful native installation or print.
@@ -47,7 +48,7 @@ pip/Pixi manifests; `--write` deliberately regenerates them.
 
 The backend document/edit models generate checked-in JSON schemas and frontend
 contract types. Run `python -m tools.sync_document_contract --check` to detect
-drift, or `--write` after an intentional model change.
+drift, or without arguments after an intentional model change.
 
 Refresh the hash-locked checker and complete development environments explicitly:
 
@@ -88,9 +89,10 @@ checks the domain and API utilities; remaining JavaScript/JSX is outside that
 compiler's scope.
 
 Advisory collection failures, skipped packages and malformed tool output fail the
-audit. `checks/audit-exceptions.json` requires exact advisory/package/version
-scope, rationale, owner and expiry. Expired or unrelated exceptions fail; baseline
-capture cannot create advisory exceptions.
+audit. Each entry in `checks/audit-exceptions.json` names one advisory for one
+package, with a reason, an owner and an expiry date. Expired and unused entries
+fail. The audit runs weekly and when a lock file or exception changes, so a new
+advisory cannot fail unrelated work.
 
 ## Public docs and releases
 

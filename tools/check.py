@@ -7,6 +7,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -36,13 +37,56 @@ def compare_debt(
     return additions, resolved
 
 
-def run(command: list[str], cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
+def check_environment() -> dict[str, str]:
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     env["PYTHONPATH"] = str(ROOT)
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def run(command: list[str], cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        command, cwd=cwd, env=env, text=True, capture_output=True, check=False
+        command,
+        cwd=cwd,
+        env=check_environment(),
+        text=True,
+        capture_output=True,
+        check=False,
     )
+
+
+def run_live(
+    command: list[str], cwd: Path, *, timeout: float, **extra_environment: str
+) -> bool:
+    """Stream output, so that a hung command shows where it stopped."""
+    sys.stdout.flush()
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=check_environment() | extra_environment,
+        start_new_session=os.name != "nt",
+    )
+    try:
+        return process.wait(timeout) == 0
+    except subprocess.TimeoutExpired:
+        print(f"Stopped after {timeout:.0f} s: {command}", file=sys.stderr, flush=True)
+        return False
+    finally:
+        if process.poll() is None:
+            stop_process_tree(process)
+
+
+def stop_process_tree(process: subprocess.Popen[bytes]) -> None:
+    """Stop a command together with the servers and browsers that it started."""
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            capture_output=True,
+            check=False,
+        )
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def tool_json(command: list[str], cwd: Path = ROOT) -> Any:
@@ -234,6 +278,7 @@ def collect_audits() -> dict[str, list[dict[str, Any]]]:
                     "package": package["name"],
                     "version": package["version"],
                     "id": advisory["id"],
+                    "aliases": advisory["aliases"],
                 }
             )
     npm = "npm.cmd" if os.name == "nt" else "npm"
@@ -246,86 +291,108 @@ def collect_audits() -> dict[str, list[dict[str, Any]]]:
     )["packages"]
     for package, info in payload["vulnerabilities"].items():
         versions = sorted({locked[node]["version"] for node in info["nodes"]})
-        for advisory in info["via"]:
+        advisories: list[dict[str, Any] | str] = info["via"]
+        for advisory in advisories:
+            # A string names another vulnerable package, which has its own entry.
             if isinstance(advisory, dict):
                 npm_findings.append(
                     {
                         "package": package,
-                        "id": advisory["source"],
+                        "versions": versions,
+                        "id": advisory["url"].rsplit("/", 1)[-1],
                         "severity": advisory["severity"],
                         "range": advisory["range"],
-                        "versions": versions,
-                    }
-                )
-            else:
-                npm_findings.append(
-                    {
-                        "package": package,
-                        "via": advisory,
-                        "versions": versions,
-                        "severity": info["severity"],
                     }
                 )
     return {"python-advisories": python, "npm-advisories": npm_findings}
 
 
-def audit_allowances() -> dict[str, list[dict[str, Any]]]:
-    allowed: dict[str, list[dict[str, Any]]] = {}
-    for exception in json.loads(AUDIT_EXCEPTIONS.read_text(encoding="utf-8")):
-        if (
-            not exception["owner"]
-            or not exception["reason"]
-            or date.fromisoformat(exception["expires"]) < date.today()
-        ):
-            raise RuntimeError(
-                "Missing rationale/owner or expired dependency exception"
-            )
-        allowed.setdefault(exception["tool"], []).append(exception["finding"])
-    return allowed
+def review_audits(
+    current: dict[str, list[dict[str, Any]]],
+    exceptions: list[dict[str, Any]],
+    today: date,
+) -> list[str]:
+    """Describe every advisory or exception that needs attention."""
+    problems: list[str] = []
+    unused: set[tuple[str, str, str]] = set()
+    for entry in exceptions:
+        name = f"Exception for {entry['package']} {entry['id']}"
+        key = (entry["tool"], entry["package"], entry["id"])
+        if key in unused:
+            problems.append(f"{name} is listed twice")
+        unused.add(key)
+        if not entry["owner"] or not entry["reason"]:
+            problems.append(f"{name} needs an owner and a reason")
+        if date.fromisoformat(entry["expires"]) < today:
+            problems.append(f"{name} expired on {entry['expires']}")
+    reviewed = frozenset(unused)
+    for tool, findings in current.items():
+        for finding in findings:
+            names = {finding["id"], *finding.get("aliases", [])}
+            matches = {(tool, finding["package"], name) for name in names} & reviewed
+            if not matches:
+                problems.append(f"New advisory: {json.dumps(finding, sort_keys=True)}")
+            unused -= matches
+    problems.extend(
+        f"Exception for {package} {identifier} matches nothing; remove it"
+        for _, package, identifier in sorted(unused)
+    )
+    return problems
+
+
+def write_report(path: Path | None, current: dict[str, list[dict[str, Any]]]) -> None:
+    if path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
+
+
+def audit(report: Path | None) -> bool:
+    current = collect_audits()
+    write_report(report, current)
+    problems = review_audits(
+        current, json.loads(AUDIT_EXCEPTIONS.read_text(encoding="utf-8")), date.today()
+    )
+    for tool, findings in current.items():
+        print(f"{tool}: {len(findings)} current")
+    for problem in problems:
+        print(problem)
+    return not problems
+
+
+def backend_tests(scratch: Path, pattern: str, **extra_environment: str) -> bool:
+    command = [sys.executable, "-m", "unittest", "discover", "-v"]
+    command += ["-s", str(ROOT / "tests"), "-t", str(ROOT), "-p", pattern]
+    return run_live(command, scratch, timeout=600, **extra_environment)
 
 
 def test_and_build(lane: str) -> bool:
-    commands: list[tuple[list[str], Path]] = []
     npm = "npm.cmd" if os.name == "nt" else "npm"
+    frontend = ROOT / "frontend"
+    passed = True
     with tempfile.TemporaryDirectory(prefix="catlabel-check-") as directory:
         scratch = Path(directory)
-        commands.append(
-            (
-                [
-                    sys.executable,
-                    "-m",
-                    "unittest",
-                    "discover",
-                    "-s",
-                    str(ROOT / "tests"),
-                    "-t",
-                    str(ROOT),
-                    "-v",
-                ],
-                scratch,
+        if lane in ("fast", "full"):
+            passed = backend_tests(scratch, "test*.py")
+            passed = (
+                run_live([npm, "run", "test"], frontend, timeout=300, CI="1") and passed
             )
-        )
-        commands.append(([npm, "run", "test"], ROOT / "frontend"))
-        if lane == "full":
-            commands.append(
-                (
-                    [npm, "run", "build", "--", "--outDir", str(scratch / "frontend")],
-                    ROOT / "frontend",
+        if lane in ("full", "browser"):
+            build = scratch / "frontend"
+            command = [npm, "run", "build", "--", "--outDir", str(build)]
+            passed = run_live(command, frontend, timeout=300) and passed
+            if lane == "browser" and passed:
+                passed = backend_tests(
+                    scratch, "browser_*.py", CATLABEL_FRONTEND_DIR=str(build)
                 )
-            )
-        passed = True
-        for command, cwd in commands:
-            result = run(command, cwd)
-            print(result.stdout)
-            print(result.stderr, file=sys.stderr)
-            passed = result.returncode == 0 and passed
-        return passed
+    return passed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--lane", choices=["static", "fast", "full", "audit"], default="full"
+        "--lane",
+        choices=["static", "fast", "full", "browser", "audit"],
+        default="full",
     )
     parser.add_argument(
         "--write-baseline",
@@ -341,8 +408,14 @@ def main() -> int:
         "--report", type=Path, help="Write complete uncapped current diagnostics"
     )
     args = parser.parse_args()
+    if args.write_baseline and args.lane in ("audit", "browser"):
+        parser.error("--write-baseline applies only to static diagnostics")
     try:
         check_versions()
+        if args.lane == "audit":
+            return 0 if audit(args.report) else 1
+        if args.lane == "browser":
+            return 0 if test_and_build(args.lane) else 1
         generated = run([sys.executable, "-m", "tools.sync_dependencies", "--check"])
         if generated.returncode:
             raise RuntimeError(generated.stdout + generated.stderr)
@@ -355,20 +428,8 @@ def main() -> int:
         if public_docs.returncode:
             details = (public_docs.stdout + public_docs.stderr).strip()
             raise RuntimeError(details or "Public documentation check failed")
-        if args.lane == "audit" and args.write_baseline:
-            raise RuntimeError(
-                "Audit exceptions require individual written review, not baseline capture"
-            )
-        current = (
-            collect_audits()
-            if args.lane == "audit"
-            else collect_static(typing=not args.without_typing)
-        )
-        if args.report:
-            args.report.parent.mkdir(parents=True, exist_ok=True)
-            args.report.write_text(
-                json.dumps(current, indent=2) + "\n", encoding="utf-8"
-            )
+        current = collect_static(typing=not args.without_typing)
+        write_report(args.report, current)
         if args.write_baseline:
             if args.without_typing or os.environ.get("CI"):
                 raise RuntimeError(
@@ -383,11 +444,7 @@ def main() -> int:
             print(
                 "Wrote diagnostic-specific baseline; review its diff before committing."
             )
-        allowed = (
-            audit_allowances()
-            if args.lane == "audit"
-            else json.loads(BASELINE.read_text(encoding="utf-8"))
-        )
+        allowed = json.loads(BASELINE.read_text(encoding="utf-8"))
         passed = True
         for tool, records in current.items():
             added, resolved = compare_debt(records, allowed.get(tool, []))

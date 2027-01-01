@@ -4,8 +4,8 @@ The firmware threshold policy and the ``10 ff c0 <speed>`` dialect packet are
 attributed to Dejniel/TiMini-Print commit
 ``76b3171bb956603277f7d97863d7e607d3de2e89`` (Apache-2.0). This local
 implementation uses strict ASCII numeric parsing, conservative unknown-firmware
-ranges (density 0..2, default 1; speed disabled), and a bounded BLE notification
-collector to match this repository's transport API.
+ranges (density 0..2, default 1; speed disabled), and the whole reply window on
+every route.
 """
 
 from __future__ import annotations
@@ -98,20 +98,11 @@ class LuckA41RuntimeController(RuntimeController):
     async def _query_firmware(
         self, session: RuntimeSessionApi, *, timeout: float
     ) -> str | None:
-        has_query_route = session.can_query_control_packet()
-        has_notification_route = (
-            not has_query_route and session.can_send_control_packet_wait_notification()
-        )
-        if not has_query_route and not has_notification_route:
+        if not (
+            session.can_query_control_packet()
+            or session.can_send_control_packet_wait_notification()
+        ):
             return None
-
-        use_notification_route = not has_query_route
-        collected_reply = bytearray()
-
-        def collect_notification(payload: bytes) -> bool:
-            if len(collected_reply) <= 128:
-                collected_reply.extend(payload[: 129 - len(collected_reply)])
-            return False
 
         step = ProtocolStep.query(
             "firmware",
@@ -119,26 +110,15 @@ class LuckA41RuntimeController(RuntimeController):
             expect=ProtocolReplyExpectation.NONE,
             timeout_sec=min(timeout, QUERY_TIMEOUT_SEC),
             include_in_payload=False,
-            reply_matcher=(
-                ProtocolReplyMatcher(complete=collect_notification)
-                if use_notification_route
-                else _TEXT_REPLY
-            ),
+            reply_matcher=_TEXT_REPLY,
             reply_required=False,
         )
         try:
-            route_reply = await execute_protocol_step(
+            reply = await execute_protocol_step(
                 session, step, timeout=timeout, log_prefix="Luck A41"
             )
         except TimeoutError:
-            if not use_notification_route:
-                return None
-            route_reply = None
-
-        # Native query transports return their own aggregated reply. The BLE
-        # waiter returns only matching notifications, so its always-false
-        # matcher feeds a bounded full-window collector and then times out.
-        reply = bytes(collected_reply) if use_notification_route else route_reply
+            return None
         if reply is None or len(reply) > 128:
             return None
 

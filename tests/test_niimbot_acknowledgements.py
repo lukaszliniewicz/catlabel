@@ -915,7 +915,6 @@ class NiimbotPrintAcknowledgementTests(unittest.IsolatedAsyncioTestCase):
         invalid_packets: tuple[NiimbotPacket | None, ...] = (
             None,
             NiimbotPacket(0xE4, b""),
-            NiimbotPacket(0xE4, b"\x00"),
             NiimbotPacket(0xE4, b"\x02"),
             NiimbotPacket(0xE4, b"\x01\x00"),
             NiimbotPacket(0xE5, b"\x01"),
@@ -945,6 +944,64 @@ class NiimbotPrintAcknowledgementTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(raised.exception.stage, "end_page")
             self.assertTrue(raised.exception.delivery_uncertain)
             self.assertEqual(calls, [(RequestCodeEnum.END_PAGE_PRINT, b"\x01", 0.75)])
+
+    async def test_batch_waits_while_the_printer_is_still_printing(self) -> None:
+        client = _client()
+        calls: Counter[int] = Counter()
+        writes: list[bytes] = []
+        busy: list[int] = []
+
+        async def fake_send(req_code, data=b"", timeout=5.0):
+            code = int(req_code)
+            calls[code] += 1
+            if code == RequestCodeEnum.START_PRINT:
+                busy[:] = [RequestCodeEnum.END_PAGE_PRINT] + [
+                    RequestCodeEnum.END_PRINT
+                ] * 3
+            if code in busy:
+                busy.remove(code)
+                return NiimbotPacket(_RESPONSE_CODES[RequestCodeEnum(code)], b"\x00")
+            return _positive_response(code, data)
+
+        async def fake_write_raw(data: bytes) -> None:
+            writes.append(data)
+
+        raster_patch, sleep_patch = self._patch_raster_and_delays()
+        with (
+            patch.object(client, "send_command", new=fake_send),
+            patch.object(client, "write_raw", new=fake_write_raw),
+            raster_patch,
+            sleep_patch,
+        ):
+            await client.print_images(
+                [Image.new("RGB", (8, 1), "white"), Image.new("RGB", (8, 1), "white")]
+            )
+
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 4)
+        # Per label: one reset and four attempts to finish; then the final cleanup.
+        self.assertEqual(calls[RequestCodeEnum.END_PRINT], 11)
+
+    async def test_a_printer_that_stays_busy_fails_as_uncertain(self) -> None:
+        client = _client()
+        client._completion_poll_interval = 0.01
+        calls: list[float] = []
+
+        async def fake_send(_req_code, _data=b"", timeout=5.0):
+            calls.append(timeout)
+            return NiimbotPacket(0xE4, b"\x00")
+
+        with (
+            patch.object(client, "send_command", new=fake_send),
+            self.assertRaisesRegex(NiimbotPrintError, "still busy") as raised,
+        ):
+            await client._wait_for_end_page_ack(timeout=0.2)
+
+        self.assertEqual(raised.exception.stage, "end_page")
+        self.assertTrue(raised.exception.delivery_uncertain)
+        self.assertGreater(len(calls), 1)
+        self.assertEqual(calls[0], 0.2)
+        self.assertLess(calls[-1], 0.2, "a retry may not outlast the deadline")
 
     async def test_existing_print_error_is_not_wrapped(self) -> None:
         client = _client()

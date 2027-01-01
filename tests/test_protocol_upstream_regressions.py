@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from catlabel.protocol import (
     ImageEncoding,
@@ -15,7 +16,7 @@ from catlabel.protocol.families.v5g import (
     encode_density_payload,
 )
 from catlabel.protocol.packet import prefixed_packet_length
-from catlabel.raster import PixelFormat
+from catlabel.raster import PixelFormat, RasterBuffer
 
 
 def _packets(payload: bytes, family: ProtocolFamily) -> list[bytes]:
@@ -273,6 +274,44 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             image_pipeline=pipeline,
         )
         self.assertEqual(two_bands.count(b"\x1b\x33\x00\x0a"), 2)
+
+    def test_esc_star_encoding_does_not_revalidate_the_raster_per_dot(self) -> None:
+        validations: list[int] = []
+        validate = RasterBuffer.validate
+
+        def counted(raster: RasterBuffer) -> None:
+            validations.append(len(raster.pixels))
+            validate(raster)
+
+        width, height = 16, 30
+        pixels = [int((x + y) % 3 == 0) for y in range(height) for x in range(width)]
+        with patch.object(RasterBuffer, "validate", counted):
+            payload = _build_job(
+                pixels=pixels,
+                width=width,
+                is_text=False,
+                speed=20,
+                energy=0,
+                density=None,
+                blackening=3,
+                lsb_first=True,
+                protocol_family=ProtocolFamily.LEGACY,
+                protocol_variant="esc_star_eight",
+                feed_padding=0,
+                dev_dpi=200,
+                image_pipeline=ImagePipelineConfig(
+                    formats=(PixelFormat.BW1,), encoding=ImageEncoding.LEGACY_RAW
+                ),
+            )
+        self.assertLess(len(validations), height)
+
+        printed: list[int] = []
+        for band in payload.split(b"\x1b\x2a\x21\x10\x00")[1:]:
+            columns = [band[x * 3 : x * 3 + 3] for x in range(width)]
+            for y in range(24):
+                printed += [column[y // 8] >> (7 - y % 8) & 1 for column in columns]
+        self.assertEqual(printed[: len(pixels)], pixels)
+        self.assertFalse(any(printed[len(pixels) :]))
 
     def test_esc_star_page_flow_limits_initialization_and_final_media_feed(
         self,

@@ -634,6 +634,17 @@ class NiimbotReleasedClientTests(unittest.IsolatedAsyncioTestCase):
         client._clear_completion_state()
         client._finish_print()
 
+    async def test_identical_rows_keep_the_full_printing_time(self) -> None:
+        client = _client("d11_v1")
+        # The protocol sends identical rows together, in two frames here.
+        raster = RasterBuffer([1] * (96 * 300), width=96)
+        with patch.object(
+            client, "_wait_for_end_print_ack", new=AsyncMock()
+        ) as wait_for_end:
+            _, writes = await self._run_print(client, raster, image_size=(96, 300))
+        self.assertEqual(len(writes), 2)
+        wait_for_end.assert_awaited_once_with(300)
+
     async def test_missing_completion_and_negative_end_page_ack_never_replay_rows(
         self,
     ) -> None:
@@ -663,7 +674,8 @@ class NiimbotReleasedClientTests(unittest.IsolatedAsyncioTestCase):
                     if code == RequestCodeEnum.GET_INFO:
                         return NiimbotPacket(0x48, b"\x12\x34")
                     if code == RequestCodeEnum.END_PAGE_PRINT and end_page_is_bad:
-                        return NiimbotPacket(0xE4, b"\x00")
+                        # 00 would mean that the printer is still busy.
+                        return NiimbotPacket(0xE4, b"\x02")
                     response = _ACK_RESPONSES.get(RequestCodeEnum(code))
                     if response is None:
                         raise AssertionError(code)

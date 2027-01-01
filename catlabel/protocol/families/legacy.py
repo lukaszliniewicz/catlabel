@@ -145,17 +145,17 @@ def _esc_star_energy_byte(energy: int) -> int:
 
 def _esc_star_24dot_payload(request: PrintJobRequest) -> bytes:
     raster = request.require_raster(PixelFormat.BW1)
+    # Reading height validates every pixel, so read it once.
+    width, height, pixels = raster.width, raster.height, raster.pixels
     output = bytearray()
-    for band in range((raster.height + 23) // 24):
-        output += bytes(
-            [0x1B, 0x2A, 0x21, raster.width & 0xFF, (raster.width >> 8) & 0xFF]
-        )
-        for x in range(raster.width):
+    for band in range((height + 23) // 24):
+        output += bytes([0x1B, 0x2A, 0x21, width & 0xFF, (width >> 8) & 0xFF])
+        for x in range(width):
             for stripe in range(3):
                 value = 0
                 for bit in range(8):
                     y = band * 24 + stripe * 8 + bit
-                    if y < raster.height and raster.pixels[y * raster.width + x]:
+                    if y < height and pixels[y * width + x]:
                         value |= 1 << (7 - bit)
                 output.append(value)
         output += b"\x1b\x33\x00\x0a"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -456,11 +457,10 @@ class ModernCatalogTests(unittest.TestCase):
             self.assertEqual(list(self.root.glob(".candidate.json.*.tmp")), [])
 
     def test_actual_pinned_four_file_catalog_when_available(self) -> None:
-        source_root = Path("/tmp/catlabel-upstream-port-2026-10-31/catalogs")
-        if not source_root.is_dir():
-            self.skipTest(
-                "parent-acquired pinned v0.9.1 source artifact is unavailable"
-            )
+        configured = os.environ.get("CATLABEL_UPSTREAM_CATALOGS")
+        if not configured:
+            self.skipTest("CATLABEL_UPSTREAM_CATALOGS does not name v0.9.1 catalogs")
+        source_root = Path(configured)
         data = modern_bundle()
         filenames = {
             "catalog_models.json": "printer_models.json",

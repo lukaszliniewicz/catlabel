@@ -167,8 +167,12 @@ class LuckA41RuntimeTests(unittest.IsolatedAsyncioTestCase):
         for route in ("query", "notification"):
             with self.subTest(route=route):
                 session = ProbeSession(b"v1.26", route=route, fragments=(b"v1.", b"26"))
-                await _probe(LuckA41RuntimeController(), session, timeout=9.0)
+                controller = LuckA41RuntimeController()
+                await _probe(controller, session, timeout=9.0)
 
+                self.assertEqual(
+                    controller.debug_snapshot()["firmware_version"], "1.26"
+                )
                 if route == "notification":
                     self.assertEqual(session.queries, [])
                     self.assertEqual(
@@ -182,6 +186,21 @@ class LuckA41RuntimeTests(unittest.IsolatedAsyncioTestCase):
                         session.queries, [(LUCK_VERSION_QUERY_PACKET, 3.0)]
                     )
                     self.assertEqual(session.notifications, [])
+
+    async def test_old_firmware_is_recognised_however_its_reply_is_split(self) -> None:
+        for fragments in ((b"1.25",), (b"1.", b"25"), (b"1", b".", b"2", b"5")):
+            with self.subTest(fragments=fragments):
+                session = ProbeSession(None, route="notification", fragments=fragments)
+                controller = LuckA41RuntimeController()
+                await _probe(controller, session, timeout=1.0)
+
+                self.assertEqual(
+                    controller.debug_snapshot()["firmware_version"], "1.25"
+                )
+                capabilities = controller.runtime_capabilities()
+                assert capabilities is not None
+                assert capabilities.print_controls is not None
+                self.assertIsNone(capabilities.print_controls.speed)
 
     async def test_query_uses_caller_timeout_when_shorter_than_budget(self) -> None:
         session = ProbeSession(b"1.26")

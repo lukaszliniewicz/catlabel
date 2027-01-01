@@ -7,7 +7,7 @@ from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -34,6 +34,7 @@ from ..services.layout_engine import TEMPLATE_METADATA
 from ..services.prepared_prints import PreparedPrintStore
 from ..services.uploads import convert_uploaded_pdf, store_uploaded_font
 from . import routes_print
+from .disconnect import run_until_disconnect
 from .request_limits import RequestLimitsMiddleware
 from .routes_ai import migrate_legacy_provider
 from .routes_ai import router as ai_router
@@ -444,8 +445,8 @@ def generate_template(req: TemplateGenerateRequest):
 
 
 @app.post("/api/pdf/convert")
-async def convert_pdf(file: Annotated[UploadFile, File()]):
-    return {"images": await convert_uploaded_pdf(file)}
+async def convert_pdf(request: Request, file: Annotated[UploadFile, File()]):
+    return {"images": await run_until_disconnect(request, convert_uploaded_pdf(file))}
 
 
 if FRONTEND_DIRECTORY.exists():

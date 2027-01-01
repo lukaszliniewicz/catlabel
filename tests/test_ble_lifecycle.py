@@ -18,6 +18,12 @@ from catlabel.transport.bluetooth.bleak_lifecycle import _BleakLifecycle
 NOTIFY = "0000ffe2-0000-1000-8000-00805f9b34fb"
 CONTROL = "0000ffe3-0000-1000-8000-00805f9b34fb"
 
+# A test either needs a deadline to pass or must never notice it. Deadlines meant
+# to pass still leave a busy machine time to reach the stage under test.
+EXPIRING = 0.2
+GENEROUS = 10.0
+STALLED = 60.0
+
 
 class _Characteristic:
     def __init__(self, uuid: str, properties: list[str]) -> None:
@@ -51,7 +57,7 @@ class _Client:
 
     async def stall(self, stage: str) -> None:
         if self.stage == stage:
-            await asyncio.sleep(1)
+            await asyncio.sleep(STALLED)
         if self.stage == f"resistant-{stage}":
             try:
                 await self.release.wait()
@@ -90,8 +96,8 @@ class _StageSocket(_BleakSocket):
         self,
         client: _Client,
         *,
-        setup_timeout: float = 0.01,
-        cleanup_timeout: float = 0.025,
+        setup_timeout: float = EXPIRING,
+        cleanup_timeout: float = GENEROUS,
     ) -> None:
         super().__init__(
             pairing_hint=True,
@@ -178,7 +184,7 @@ class BleSetupDeadlineTests(unittest.TestCase):
         for failure in ("error", "timeout"):
             with self.subTest(failure=failure):
                 client = _LateConnectClient(failure)
-                socket = _StageSocket(client)
+                socket = _StageSocket(client, cleanup_timeout=EXPIRING)
                 client.owner = socket
                 transport = socket._transport
                 try:
@@ -245,7 +251,7 @@ class BleSetupDeadlineTests(unittest.TestCase):
                     self.assertRaises(TimeoutError),
                 ):
                     socket.connect(("fake", 0))
-                self.assertLess(time.monotonic() - started, 0.3)
+                self.assertLess(time.monotonic() - started, EXPIRING * 10)
                 self.assertFalse(socket._connected)
                 self.assertIsNone(socket._client)
                 self.assertIsNone(socket._loop)
@@ -254,7 +260,7 @@ class BleSetupDeadlineTests(unittest.TestCase):
 
     def test_successful_setup_preserves_endpoints_and_mtu(self) -> None:
         client = _Client()
-        socket = _StageSocket(client, setup_timeout=1.0, cleanup_timeout=1.0)
+        socket = _StageSocket(client, setup_timeout=GENEROUS)
         with patch.dict(sys.modules, {"bleak": _bleak(client)}):
             socket.connect(("fake", 0))
         self.assertTrue(socket._connected)
@@ -268,7 +274,7 @@ class BleSetupDeadlineTests(unittest.TestCase):
 
     def test_cancellation_resistant_setup_retains_ownership_until_retry(self) -> None:
         client = _Client("resistant-connect")
-        socket = _StageSocket(client)
+        socket = _StageSocket(client, cleanup_timeout=EXPIRING)
         transport = socket._transport
         with (
             patch.dict(sys.modules, {"bleak": _bleak(client)}),
@@ -300,7 +306,7 @@ class BleSetupDeadlineTests(unittest.TestCase):
         client = _Client("failed-subscribe")
         client.stop_errors[NOTIFY] = RuntimeError("unsubscribe failed")
         client.disconnect_error = RuntimeError("disconnect failed")
-        socket = _StageSocket(client, setup_timeout=1.0, cleanup_timeout=1.0)
+        socket = _StageSocket(client, setup_timeout=GENEROUS)
         transport = socket._transport
         with (
             patch.dict(sys.modules, {"bleak": _bleak(client)}),
@@ -318,9 +324,11 @@ class BleSetupDeadlineTests(unittest.TestCase):
 
 
 class BleCleanupDeadlineTests(unittest.TestCase):
-    def attach(self, client: _Client) -> _BleakSocket:
+    def attach(
+        self, client: _Client, *, cleanup_timeout: float = GENEROUS
+    ) -> _BleakSocket:
         socket = _BleakSocket()
-        socket._cleanup_timeout = 0.025
+        socket._cleanup_timeout = cleanup_timeout
         socket._loop = asyncio.new_event_loop()
         socket._client = client
         socket._connected = True
@@ -330,7 +338,7 @@ class BleCleanupDeadlineTests(unittest.TestCase):
         for stage in ("disconnect", "resistant-disconnect"):
             with self.subTest(stage=stage):
                 client = _Client(stage)
-                socket = self.attach(client)
+                socket = self.attach(client, cleanup_timeout=EXPIRING)
                 loop = socket._loop
                 transport = socket._transport
                 assert loop is not None
@@ -390,7 +398,7 @@ class BleCleanupDeadlineTests(unittest.TestCase):
 
     def test_resistant_runtime_stop_cannot_prevent_physical_disconnect(self) -> None:
         client = _Client("resistant-stop")
-        socket = self.attach(client)
+        socket = self.attach(client, cleanup_timeout=EXPIRING)
         loop = socket._loop
         transport = socket._transport
 
@@ -469,12 +477,14 @@ class BleAsyncOwnershipTests(unittest.IsolatedAsyncioTestCase):
             await lifecycle.run(
                 "resistant",
                 operation,
-                deadline=asyncio.get_running_loop().time() + 0.005,
+                deadline=asyncio.get_running_loop().time() + EXPIRING,
             )
         self.assertEqual(len(lifecycle.tasks), 1)
         release.set()
         self.assertTrue(
-            await lifecycle.quiesce(deadline=asyncio.get_running_loop().time() + 0.02)
+            await lifecycle.quiesce(
+                deadline=asyncio.get_running_loop().time() + GENEROUS
+            )
         )
         await asyncio.sleep(0)
         self.assertFalse(lifecycle.tasks)
@@ -484,7 +494,7 @@ class BleAsyncOwnershipTests(unittest.IsolatedAsyncioTestCase):
         socket = _BleakSocket()
         socket._client = client
         socket._connected = True
-        socket._cleanup_timeout = 0.025
+        socket._cleanup_timeout = GENEROUS
         entered = asyncio.Event()
         release = asyncio.Event()
 
@@ -496,7 +506,7 @@ class BleAsyncOwnershipTests(unittest.IsolatedAsyncioTestCase):
         socket._transport._runtime_controller = Controller()
         socket._transport._started_notify_endpoints = list(_Service.characteristics[1:])
         cleanup = asyncio.create_task(socket._safe_disconnect_async())
-        await entered.wait()
+        await asyncio.wait_for(entered.wait(), GENEROUS)
         cleanup.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await cleanup

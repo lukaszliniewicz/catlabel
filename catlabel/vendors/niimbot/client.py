@@ -92,6 +92,12 @@ _INFO_RESPONSE_CODES: dict[int, int] = {
 }
 
 
+# How long a printer may answer "still printing" to END_PRINT. 80 rows a second is
+# 10 mm/s at 203 dpi, slower than these printers feed.
+_END_PRINT_SECONDS = 15.0
+_SLOWEST_ROWS_PER_SECOND = 80.0
+
+
 def _expected_response_codes(request_code: int, data: bytes) -> frozenset[int]:
     if request_code == RequestCodeEnum.GET_INFO:
         if len(data) != 1:
@@ -715,14 +721,59 @@ class NiimbotClient(BasePrinterClient):
                 _device_error_message(packet, stage),
             )
 
+    async def _finish_when_ready(
+        self,
+        request_code: RequestCodeEnum,
+        stage: str,
+        *,
+        reply_timeout: float,
+        busy_timeout: float,
+    ) -> None:
+        """Repeat a closing command while the printer answers 00, still printing.
+
+        Both closing commands follow the raster, so any failure is uncertain.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + busy_timeout
+        while True:
+            self._raise_for_print_device_error(stage)
+            packet = await self.send_command(
+                request_code, b"\x01", timeout=reply_timeout
+            )
+            self._raise_for_print_device_error(stage)
+            if (
+                packet is None
+                or packet.type not in _expected_response_codes(request_code, b"\x01")
+                or packet.data != b"\x00"
+            ):
+                break
+            await asyncio.sleep(self._completion_poll_interval)
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise NiimbotPrintError(
+                    stage,
+                    True,
+                    f"Printer was still busy {busy_timeout:.0f} seconds after the "
+                    "label was sent.",
+                )
+            reply_timeout = min(reply_timeout, remaining)
+        self._require_positive_ack(request_code, b"\x01", packet, stage, True)
+
     async def _wait_for_end_page_ack(self, timeout: float = 15.0) -> None:
         logger.debug("Waiting for END_PAGE_PRINT acknowledgment...")
-        await self._send_required_ack(
+        await self._finish_when_ready(
             RequestCodeEnum.END_PAGE_PRINT,
-            b"\x01",
-            timeout,
             "end_page",
-            True,
+            reply_timeout=timeout,
+            busy_timeout=timeout,
+        )
+
+    async def _wait_for_end_print_ack(self, rows: int) -> None:
+        await self._finish_when_ready(
+            RequestCodeEnum.END_PRINT,
+            "end_print",
+            reply_timeout=3.0,
+            busy_timeout=_END_PRINT_SECONDS + rows / _SLOWEST_ROWS_PER_SECOND,
         )
 
     def _configured_d_variant(self) -> str | None:
@@ -1030,13 +1081,7 @@ class NiimbotClient(BasePrinterClient):
             await self._wait_for_page_index(waiter, variant=variant)
 
             current_stage = "end_print"
-            await self._send_required_ack(
-                RequestCodeEnum.END_PRINT,
-                b"\x01",
-                timeout=3.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
+            await self._wait_for_end_print_ack(raster.height)
             return attempted
         except NiimbotPrintError as exc:
             if attempted:
@@ -1205,13 +1250,7 @@ class NiimbotClient(BasePrinterClient):
 
                 logger.info(f"Tearing down print session for label {i + 1}...")
                 current_stage = "end_print"
-                await self._send_required_ack(
-                    RequestCodeEnum.END_PRINT,
-                    b"\x01",
-                    timeout=3.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
+                await self._wait_for_end_print_ack(raster.height)
 
                 if i < len(images) - 1:
                     current_stage = "between_labels"

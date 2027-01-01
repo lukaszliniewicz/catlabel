@@ -167,12 +167,23 @@ def normalize_document(value: JsonObject) -> JsonObject:
     return normalized
 
 
-def create_document(width_mm: float, height_mm: float, dpi: float = 203) -> JsonObject:
+def create_document(
+    width_mm: float,
+    height_mm: float,
+    dpi: float = 203,
+    *,
+    is_rotated: bool = False,
+    split_mode: bool = False,
+    border: str = "none",
+) -> JsonObject:
     return normalize_document(
         {
             "dpi": dpi,
             "width": round(width_mm * dpi / 25.4),
             "height": round(height_mm * dpi / 25.4),
+            "isRotated": is_rotated,
+            "splitMode": split_mode,
+            "canvasBorder": border,
         }
     )
 
@@ -219,6 +230,8 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
                 dpi=dpi,
                 width=round(operation["width_mm"] * dpi / 25.4),
                 height=round(operation["height_mm"] * dpi / 25.4),
+                isRotated=operation.get("is_rotated", document["isRotated"]),
+                splitMode=operation.get("split_mode", document["splitMode"]),
             )
         elif op == "set_border":
             document["canvasBorder"] = operation["border"]
@@ -323,6 +336,14 @@ class EditOperation(BaseModel):
     width_mm: float | None = Field(default=None, gt=0)
     height_mm: float | None = Field(default=None, gt=0)
     dpi: float | None = Field(default=None, gt=0, le=2400)
+    is_rotated: bool | None = Field(
+        default=None,
+        description="For set_geometry: true when the label reads along the roll, so that height_mm spans the print head. Unchanged when omitted.",
+    )
+    split_mode: bool | None = Field(
+        default=None,
+        description="For set_geometry: print a design wider than the print head as strips. Unchanged when omitted.",
+    )
     border: Border | None = None
     thickness: float | None = Field(default=None, gt=0)
     records: list[JsonObject] | None = Field(

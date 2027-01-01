@@ -99,6 +99,32 @@
       "default": null,
       "title": "Dpi"
     },
+    "is_rotated": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For set_geometry: true when the label reads along the roll, so that height_mm spans the print head. Unchanged when omitted.",
+      "title": "Is Rotated"
+    },
+    "split_mode": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For set_geometry: print a design wider than the print head as strips. Unchanged when omitted.",
+      "title": "Split Mode"
+    },
     "border": {
       "anyOf": [
         {
