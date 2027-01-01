@@ -10,6 +10,8 @@ class BleBulkWriteProfile:
     chunk_cap: int = 20
     write_delay_ms: int = 50
     flow_controlled: bool = False
+    # Kept free only where the system does not say how much a write may carry.
+    fallback_payload_reserve: int = 0
 
 
 @dataclass(frozen=True)
@@ -62,13 +64,13 @@ _PROFILES = {
         notify_char_uuid="0000ae02-0000-1000-8000-00805f9b34fb",
         bulk_write=BleBulkWriteProfile(
             char_uuid="0000ae03-0000-1000-8000-00805f9b34fb",
-            chunk_cap=180,
+            chunk_cap=480,
             write_delay_ms=30,
             flow_controlled=True,
+            fallback_payload_reserve=5,
         ),
         # A full buffer can hold the printer for minutes on a long label.
         flow_resume_timeout_s=600.0,
-        write_without_response_payload_reserve=5,
     ),
     "phomemo_esc": BleTransportProfile(
         preferred_service_uuid="0000ff00-0000-1000-8000-00805f9b34fb",

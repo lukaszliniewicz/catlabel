@@ -604,11 +604,16 @@ class _BleakTransportSession:
         *,
         response: bool,
         reserve: int = 0,
+        fallback_reserve: int = 0,
         verified_payload: int | None = None,
     ) -> int:
         if response:
             return fallback
-        payload = fallback if verified_payload is None else min(verified_payload, 512)
+        payload = (
+            fallback - fallback_reserve
+            if verified_payload is None
+            else min(verified_payload, 512)
+        )
         try:
             max_without_response = getattr(
                 characteristic,
@@ -742,6 +747,7 @@ class _BleakTransportSession:
                     self._mtu_size,
                     response=response,
                     reserve=self._transport_profile.write_without_response_payload_reserve,
+                    fallback_reserve=bulk_write.fallback_payload_reserve,
                     verified_payload=self._verified_payload,
                 ),
                 bulk_write.chunk_cap,

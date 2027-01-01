@@ -189,6 +189,20 @@ class V5XFaultTests(FaultTestCase):
 
         self.assertEqual(printer.received, len(RASTER))
 
+    async def test_writes_are_as_large_as_the_link_allows(self) -> None:
+        # Only a limit that the system does not know keeps five bytes free.
+        for limit, largest in ((244, 244), (509, 480), (None, 239)):
+            with self.subTest(limit=limit):
+                controller, printer = await self.connect("v5x")
+                bulk = printer.session.bindings.bulk_write_char
+                bulk.max_write_without_response_size = limit
+                printer.act_after = len(RASTER)
+                printer.act = lambda printer=printer: printer.say_later(
+                    0.05, v5x_status(0)
+                )
+                await self.send(controller, printer, V5X_JOB)
+                self.assertEqual(max(map(len, printer.writes)), largest)
+
     async def test_a_fault_stops_the_job_and_names_the_reason(self) -> None:
         for code, reason in (
             (0x01, PrinterStatusCode.PAPER_OUT),
