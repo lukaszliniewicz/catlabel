@@ -25,12 +25,10 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
-class EditorTestCase(unittest.TestCase):
-    """Share one server and browser per class; every test gets a fresh page."""
+class ServerTestCase(unittest.TestCase):
+    """Share one server per class."""
 
     url: ClassVar[str]
-    _playwright: ClassVar[Playwright]
-    _browser: ClassVar[Browser]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -42,10 +40,6 @@ class EditorTestCase(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(prefix="catlabel-browser-")
         cls.addClassCleanup(scratch.cleanup)
         cls._start_server(Path(scratch.name))
-        cls._playwright = sync_playwright().start()
-        cls.addClassCleanup(cls._playwright.stop)
-        cls._browser = cls._playwright.chromium.launch()
-        cls.addClassCleanup(cls._browser.close)
 
     @classmethod
     def _start_server(cls, scratch: Path) -> None:
@@ -86,6 +80,21 @@ class EditorTestCase(unittest.TestCase):
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait()
+
+
+class EditorTestCase(ServerTestCase):
+    """Add one browser per class; every test gets a fresh page."""
+
+    _playwright: ClassVar[Playwright]
+    _browser: ClassVar[Browser]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls._playwright = sync_playwright().start()
+        cls.addClassCleanup(cls._playwright.stop)
+        cls._browser = cls._playwright.chromium.launch()
+        cls.addClassCleanup(cls._browser.close)
 
     def setUp(self) -> None:
         context = self._browser.new_context(viewport={"width": 1440, "height": 900})

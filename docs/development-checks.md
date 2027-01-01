@@ -48,7 +48,7 @@ pip/Pixi manifests; `--write` deliberately regenerates them.
 
 The backend document/edit models generate checked-in JSON schemas and frontend
 contract types. Run `python -m tools.sync_document_contract --check` to detect
-drift, or `--write` after an intentional model change.
+drift, or without arguments after an intentional model change.
 
 Refresh the hash-locked checker and complete development environments explicitly:
 

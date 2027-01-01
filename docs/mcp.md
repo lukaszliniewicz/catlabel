@@ -134,14 +134,18 @@ prefix, for example `catlabel_catlabel_design_create`.
 
 1. Inspect `catlabel_server_info` and `catlabel_catalog_get` for fonts, templates,
    models and the document/edit schema.
-2. Create a named design, load an existing one or make a working copy. Creation
-   dimensions use millimetres; ordinary element geometry uses document pixels.
+2. Create a named design, load an existing one or make a working copy. Start
+   pre-cut labels from a `preset_id` in the presets catalog, which sets size and
+   orientation. For other sizes give millimetres, and set `is_rotated` when the
+   label reads along the roll. Ordinary element geometry uses document pixels.
 3. Apply supported edits with the saved `expected_revision`. Stale edits fail
    instead of overwriting somebody else's changes.
 4. Create a preview at that revision. The result includes a PNG, immutable preview
    ID/hash, selected pages, dimensions and renderer identity. `preview_get` accepts
    `image_index` for other pages or batch records; `artifact_get` retrieves a
    bounded PNG without requiring resource browsing. Full artifacts are resources.
+   Previews show the label as it reads. Printing turns a rotated label to fit the
+   print head.
 5. Scan printers and choose an explicit address. Prepare a plan using the preview
    ID/hash. Inspect its printer, frozen settings, copies, source pages and expiry.
 6. Start that plan with its exact hash and a unique idempotency key, using the

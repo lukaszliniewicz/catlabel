@@ -29,12 +29,20 @@ from ..rendering.image_payload import decode_image_payloads
 from ..rendering.template import render_via_browser_async
 from . import printers, projects
 from .artifacts import ArtifactStore
-from .documents import canonical_bytes, content_hash, normalize_document
+from .documents import (
+    canonical_bytes,
+    content_hash,
+    create_document,
+    normalize_document,
+)
 from .print_executor import execute_owned_print_jobs
 from .print_jobs import PrintJobCoordinator
 from .uploads import convert_uploaded_pdf
 
 JsonObject = dict[str, Any]
+
+# Raise this when stored previews no longer match what _execute expects.
+RENDER_CONTRACT = 2
 
 
 class HarnessServices:
@@ -108,6 +116,20 @@ class HarnessServices:
                     ]
                 }
         raise ValueError("Unknown catalog kind.")
+
+    def document_from_preset(self, preset_id: int, dpi: float) -> JsonObject:
+        with Session(self.engine) as session:
+            preset = session.get(LabelPreset, preset_id)
+            if preset is None:
+                raise ValueError("Preset not found. List them in the presets catalog.")
+            return create_document(
+                preset.width_mm,
+                preset.height_mm,
+                dpi,
+                is_rotated=preset.is_rotated,
+                split_mode=preset.split_mode,
+                border=preset.border,
+            )
 
     async def import_asset(self, encoded: str, mime_type: str) -> JsonObject:
         from fastapi import UploadFile
@@ -248,7 +270,7 @@ class HarnessServices:
             "frontend_sha256": bundle.hexdigest(),
             "playwright": version("playwright"),
             "template_sha256": content_hash(self.catalog("templates")),
-            "render_contract": 1,
+            "render_contract": RENDER_CONTRACT,
         }
 
     async def preview(
@@ -274,6 +296,8 @@ class HarnessServices:
             raise ValueError("Select existing unique pages.")
         render_document = copy.deepcopy(document)
         render_document["__secure_network__"] = True
+        # Show the label as it reads. _execute turns it for the print head, once.
+        render_document["isRotated"] = False
         render_document["pageLayouts"] = [
             p for p in document["pageLayouts"] if p["pageIndex"] in selected
         ]
@@ -369,6 +393,10 @@ class HarnessServices:
         preview = self.get_preview(preview_id)
         if preview["preview_hash"] != expected_preview_hash:
             raise ValueError("Preview hash does not match.")
+        if preview["renderer"]["render_contract"] != RENDER_CONTRACT:
+            raise ValueError(
+                "Another CatLabel version made this preview. Create a new preview."
+            )
         scan = await printers.scan_printers()
         from ..printing.admission import canonical_device_address
 

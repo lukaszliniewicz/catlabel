@@ -14,8 +14,10 @@ from unittest.mock import AsyncMock, patch
 
 from PIL import Image
 from sqlalchemy import create_engine
-from sqlmodel import SQLModel
+from sqlmodel import Session, SQLModel
 
+from catlabel.core.models import LabelPreset
+from catlabel.rendering.image_payload import decode_image_payloads
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import apply_operations, create_document
 from catlabel.services.harness import HarnessServices
@@ -47,6 +49,23 @@ class DocumentEditTests(unittest.TestCase):
         self.assertEqual(original["items"], [])
         with self.assertRaisesRegex(ValueError, "retain at least"):
             apply_operations(original, [{"op": "remove_page", "page_index": 0}])
+
+    def test_geometry_edits_set_orientation_and_otherwise_keep_it(self):
+        size = {"op": "set_geometry", "width_mm": 40, "height_mm": 12}
+        original = create_document(40, 12, 203)
+        self.assertFalse(original["isRotated"])
+        rotated = apply_operations(
+            original, [{**size, "is_rotated": True, "split_mode": True}]
+        )
+        self.assertEqual((rotated["width"], rotated["height"]), (320, 96))
+        self.assertTrue(rotated["isRotated"])
+        self.assertTrue(rotated["splitMode"])
+        kept = apply_operations(rotated, [size])
+        self.assertTrue(kept["isRotated"])
+        self.assertTrue(kept["splitMode"])
+        self.assertFalse(
+            apply_operations(rotated, [{**size, "is_rotated": False}])["isRotated"]
+        )
 
 
 @unittest.skipUnless(SDK_AVAILABLE, "MCP optional dependency is not installed")
@@ -255,6 +274,99 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(executions), 1)
             self.assertEqual(executions[0]["size"], (384, 200))
             self.assertEqual(executions[0]["settings"], plan["manifest"]["settings"])
+
+    async def test_preset_label_is_turned_for_the_print_head_exactly_once(self):
+        with Image.new("RGB", (320, 96), "white") as label, io.BytesIO() as output:
+            label.paste("black", (0, 0, 40, 20))
+            label.save(output, "PNG")
+            encoded = base64.b64encode(output.getvalue()).decode("ascii")
+
+        async def renderer(document, _records, _copies):
+            return decode_image_payloads([encoded], rotate=bool(document["isRotated"]))
+
+        received: list[Image.Image] = []
+
+        async def driver(_address, prepare, *_args, **kwargs):
+            await kwargs["on_delivery_start"]()
+            received.extend(await prepare())
+            return {"success": True, "count": 1, "delivery": "submitted"}
+
+        with Session(self.engine) as session:
+            preset = LabelPreset(
+                name="D11 label", width_mm=40, height_mm=12, is_rotated=True
+            )
+            session.add(preset)
+            session.commit()
+            preset_id = preset.id
+        devices = [
+            {"address": "AA:BB:CC:DD:EE:FF", "vendor": "niimbot", "model_id": "d11"}
+        ]
+        with (
+            patch("catlabel.services.harness.render_via_browser_async", new=renderer),
+            patch("catlabel.services.harness.execute_owned_print_jobs", new=driver),
+            patch(
+                "catlabel.services.printers.scan_printers",
+                new=AsyncMock(return_value={"devices": devices}),
+            ),
+        ):
+            async with self.client() as client:
+                design = await self.call(
+                    client, "catlabel_design_create", name="Jar", preset_id=preset_id
+                )
+                canvas = design["canvas_state"]
+                self.assertEqual((canvas["width"], canvas["height"]), (320, 96))
+                self.assertTrue(canvas["isRotated"])
+                preview = await self.call(
+                    client,
+                    "catlabel_preview_create",
+                    design_id=design["id"],
+                    expected_revision=design["revision"],
+                )
+                page = self.artifacts.read_bytes(preview["artifacts"][0]["id"])
+                with Image.open(io.BytesIO(page)) as shown:
+                    self.assertEqual(shown.size, (320, 96))
+                arguments = {
+                    "preview_id": preview["preview_id"],
+                    "expected_preview_hash": preview["preview_hash"],
+                    "printer_address": devices[0]["address"],
+                }
+                plan = await self.call(client, "catlabel_print_prepare", **arguments)
+                with patch("catlabel.services.harness.RENDER_CONTRACT", 99):
+                    outdated = await client.call_tool(
+                        "catlabel_print_prepare", arguments
+                    )
+                self.assertTrue(outdated.is_error)
+                self.assertIn("new preview", str(outdated.structured_content))
+                job = await self.call(
+                    client,
+                    "catlabel_print_start",
+                    plan_id=plan["id"],
+                    expected_plan_hash=plan["plan_hash"],
+                    idempotency_key="rotated-once",
+                )
+                for _ in range(100):
+                    job = await self.call(client, "catlabel_job_get", job_id=job["id"])
+                    if job["state"] == "submitted":
+                        break
+                    await asyncio.sleep(0.01)
+        # The same pixels that the editor sends for this label.
+        expected = decode_image_payloads([encoded], rotate=True)[0]
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0].size, (96, 320))
+        self.assertEqual(
+            received[0].tobytes(), expected.convert("RGB").tobytes(), job["state"]
+        )
+
+    async def test_a_preset_cannot_be_combined_with_a_document(self):
+        async with self.client() as client:
+            for arguments in (
+                {"preset_id": 1, "document": create_document(48, 25)},
+                {"preset_id": 999},
+            ):
+                result = await client.call_tool(
+                    "catlabel_design_create", {"name": "Invalid", **arguments}
+                )
+                self.assertTrue(result.is_error)
 
     async def test_asset_import_and_portable_export(self):
         output = io.BytesIO()

@@ -201,15 +201,26 @@ class Registry:
             dpi: float = 203,
             category_id: int | None = None,
             document: dict[str, Any] | None = None,
+            preset_id: int | None = None,
+            is_rotated: bool = False,
         ) -> MCPResult:
-            """Create a saved design with physical dimensions or a validated document."""
+            """Create a saved design from a preset, physical dimensions or a validated document.
+
+            Start pre-cut labels from a preset: it sets size and orientation. Without one,
+            use is_rotated when the label reads along the roll, so height_mm spans the print head.
+            """
 
             def create() -> dict[str, Any]:
-                value = (
-                    create_document(width_mm, height_mm, dpi)
-                    if document is None
-                    else normalize_document(document)
-                )
+                if preset_id is not None and document is not None:
+                    raise ValueError("Supply preset_id or document, not both.")
+                if document is not None:
+                    value = normalize_document(document)
+                elif preset_id is not None:
+                    value = service.document_from_preset(preset_id, dpi)
+                else:
+                    value = create_document(
+                        width_mm, height_mm, dpi, is_rotated=is_rotated
+                    )
                 saved = projects.create_project(
                     projects.ProjectCreate(
                         name=name, canvas_state=value, category_id=category_id
