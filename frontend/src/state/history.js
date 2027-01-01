@@ -1,103 +1,63 @@
+const DOCUMENT_KEYS = [
+  'items',
+  'canvasWidth',
+  'canvasHeight',
+  'currentDpi',
+  'isRotated',
+  'splitMode',
+  'canvasBorder',
+  'canvasBorderThickness',
+  'pageLayouts',
+  'batchRecords'
+];
+const HISTORY_LIMIT = 50;
+const PAUSE_MS = 400;
+
+const snapshot = state => Object.fromEntries(DOCUMENT_KEYS.map(key => [key, state[key]]));
+const isSameDocument = (left, right) => DOCUMENT_KEYS.every(key => left[key] === right[key]);
+
+/** Record document edits as undo steps. A pause in editing closes a step. */
 export const withHistory = (config) => {
-  let historyTimeout;
-  let storedPrevState = null;
+  let timer;
+  let beforeEdits = null;
 
   return (set, get, api) => {
+    const commitPending = () => {
+      clearTimeout(timer);
+      const baseline = beforeEdits;
+      beforeEdits = null;
+      const state = get();
+      if (!baseline || isSameDocument(baseline, state)) return;
+      const past = state.history.slice(0, state.historyIndex + 1);
+      const history = [...(past.length ? past : [baseline]), snapshot(state)].slice(-HISTORY_LIMIT);
+      set({ history, historyIndex: history.length - 1, canUndo: true, canRedo: false });
+    };
+
     const historySet = (args, replace, options = {}) => {
       if (options.history === 'reset') {
         const patch = typeof args === 'function' ? args(get()) : args;
-        clearTimeout(historyTimeout);
-        storedPrevState = null;
-        set({
-          ...patch,
-          history: [],
-          historyIndex: -1,
-          canUndo: false,
-          canRedo: false,
-          _isUndoRedo: false
-        }, replace, options);
+        clearTimeout(timer);
+        beforeEdits = null;
+        set({ ...patch, history: [], historyIndex: -1, canUndo: false, canRedo: false }, replace, options);
         return;
       }
-
       if (options.history === 'skip') {
         set(args, replace, options);
         return;
       }
-
-      if (!storedPrevState) {
-        storedPrevState = get();
-      }
-
-      set(args, replace, options);
-      const nextState = get();
-
-      // If this change was triggered by undo/redo, strip the flag, reset the baseline, and exit.
-      if (nextState._isUndoRedo) {
-        set({ _isUndoRedo: false });
-        storedPrevState = null;
+      if (options.history === 'travel') {
+        // Undo and redo move between finished steps, so finish the current one first.
+        commitPending();
+        set(args, replace, options);
         return;
       }
 
-      clearTimeout(historyTimeout);
-      historyTimeout = setTimeout(() => {
-        const finalState = get();
-        const relevantKeys = [
-          'items',
-          'canvasWidth',
-          'canvasHeight',
-          'currentDpi',
-          'isRotated',
-          'splitMode',
-          'canvasBorder',
-          'canvasBorderThickness',
-          'pageLayouts',
-          'batchRecords'
-        ];
-        let changed = false;
-
-        for (const key of relevantKeys) {
-          if (storedPrevState[key] !== finalState[key]) {
-            changed = true;
-            break;
-          }
-        }
-
-        if (changed) {
-          const snap = {};
-          for (const key of relevantKeys) {
-            snap[key] = finalState[key];
-          }
-
-          const currentHistory = finalState.history || [];
-          const currentIndex = finalState.historyIndex !== undefined ? finalState.historyIndex : -1;
-
-          // Truncate future history if the user makes a new change after undoing
-          let newHistory = currentHistory.slice(0, currentIndex + 1);
-
-          // If this is the very first change, push the original baseline state first
-          if (newHistory.length === 0) {
-            const prevSnap = {};
-            for (const key of relevantKeys) {
-              prevSnap[key] = storedPrevState[key];
-            }
-            newHistory.push(prevSnap);
-          }
-
-          newHistory.push(snap);
-
-          // Limit stack to 50 items to prevent memory bloat
-          if (newHistory.length > 50) newHistory.shift();
-
-          set({
-            history: newHistory,
-            historyIndex: newHistory.length - 1,
-            canUndo: newHistory.length > 1,
-            canRedo: false
-          });
-        }
-
-        storedPrevState = null;
-      }, 400);
+      const previous = get();
+      set(args, replace, options);
+      if (isSameDocument(previous, get())) return;
+      beforeEdits ??= snapshot(previous);
+      clearTimeout(timer);
+      timer = setTimeout(commitPending, PAUSE_MS);
     };
 
     return config(historySet, get, api);
