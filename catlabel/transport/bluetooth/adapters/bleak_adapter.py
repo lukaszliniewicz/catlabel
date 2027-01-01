@@ -7,6 +7,7 @@ binding plus byte-transfer policy to `_BleakTransportSession`.
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import sys
 from collections.abc import Callable, Mapping
@@ -28,6 +29,29 @@ def _missing_bleak_error() -> RuntimeError:
     return RuntimeError(
         "bleak is required for BLE Bluetooth support. Install it with: pip install bleak"
     )
+
+
+def _close_bleak_loop(loop: asyncio.AbstractEventLoop) -> None:
+    """Release the BlueZ subscription while its private loop can still run."""
+    # Bleak 3.0.2 only reaps closed loops when it creates another manager.
+    # Look up the existing manager without loading BlueZ or opening a new bus.
+    bluez = sys.modules.get("bleak.backends.bluezdbus.manager")
+    managers = getattr(bluez, "_global_instances", None)
+    try:
+        if managers is not None:
+            manager = managers.get(loop)
+            bus = getattr(manager, "_bus", None)
+            if bus is not None:
+                bus.disconnect()
+                loop.run_until_complete(
+                    asyncio.wait_for(bus.wait_for_disconnect(), timeout=1.0)
+                )
+            managers.pop(loop, None)
+    except Exception:
+        # Leave the entry for Bleak's own cleanup and preserve any scan error.
+        logging.getLogger(__name__).debug("BlueZ bus cleanup failed", exc_info=True)
+    finally:
+        loop.close()
 
 
 class _BleakSocket:
@@ -649,7 +673,7 @@ class _BleakSocket:
             return
         if any(not task.done() for task in self._lifecycle.tasks):
             return
-        loop.close()
+        _close_bleak_loop(loop)
         self._loop = None
 
     def _handle_notification(self, sender: Any, data: Any) -> None:
@@ -706,7 +730,7 @@ class _BleakBleAdapter(_BleBluetoothAdapter):
             try:
                 devices = loop.run_until_complete(scan())
             finally:
-                loop.close()
+                _close_bleak_loop(loop)
         except Exception as exc:
             raise RuntimeError(f"BLE scan failed: {exc}") from exc
 
