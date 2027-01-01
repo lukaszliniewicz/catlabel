@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
+import { shortcutLetter } from '../utils/canvasShortcuts';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
 
 const describeState = ({ saveStatus, isDocumentDirty, currentProjectId }) => {
@@ -57,7 +58,7 @@ export default function DocumentHeader() {
 
   useEffect(() => {
     const keyDown = event => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+      if (shortcutLetter(event) !== 's' || event.shiftKey) return;
       event.preventDefault(); // Never offer to save the web page instead.
       if (!event.repeat && !document.querySelector('[aria-modal="true"]')) save();
     };

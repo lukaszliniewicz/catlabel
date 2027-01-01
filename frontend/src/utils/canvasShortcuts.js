@@ -1,3 +1,10 @@
+/** Name the letter that is pressed together with Ctrl or Cmd, also on a Cyrillic or Greek keyboard. */
+export function shortcutLetter({ key, code, ctrlKey, metaKey, altKey }) {
+  if (!(ctrlKey || metaKey) || altKey) return '';
+  const isLatin = key.charCodeAt(0) < 128;
+  return (isLatin ? key : code?.match(/^Key([A-Z])$/)?.[1] ?? '').toLowerCase();
+}
+
 export function ignoreCanvasShortcut(event) {
   if (document.querySelector('[aria-modal="true"]')) return true;
   const target = event.target;

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { serializeCanvasDocument } from '../domain/document';
+import { newId } from '../utils/newId';
 import ConfirmActionDialog from './ConfirmActionDialog';
 
+// Every visit keeps its draft under a key of its own, which begins like this.
 const DRAFT_KEY = 'catlabel_document_draft_v1';
-const RECOVERY_KEY = 'catlabel_document_recovery_v1';
 const MAX_DRAFT_CHARACTERS = 1_500_000;
 const BUTTON = 'min-h-9 border border-neutral-500 px-3 text-sm hover:bg-amber-100 dark:hover:bg-amber-900';
 
@@ -18,29 +19,22 @@ const parseDraft = raw => {
   } catch { return { invalid: true }; }
 };
 
-const readWaiting = () => {
+/** List what earlier visits and other tabs left behind, the newest first. */
+const readDrafts = () => {
   try {
-    const waiting = JSON.parse(localStorage.getItem(RECOVERY_KEY));
-    return Array.isArray(waiting) ? waiting : [];
+    return Object.keys(localStorage).filter(key => key.startsWith(DRAFT_KEY))
+      .map(key => { const raw = localStorage.getItem(key); return { ...parseDraft(raw), key, raw }; })
+      .sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')));
   } catch { return []; }
 };
-const storeWaiting = waiting => {
-  if (waiting.length) localStorage.setItem(RECOVERY_KEY, JSON.stringify(waiting));
-  else localStorage.removeItem(RECOVERY_KEY);
-};
 
-/** Move work left by an earlier visit to the others that wait, so that autosave can use its place. */
-const takeDrafts = () => {
-  let waiting = readWaiting();
+/** Remove a draft, unless the tab that it belongs to has stored newer edits. Return whether it is gone. */
+const removeDraft = ({ key, raw }) => {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (raw) {
-      waiting = [parseDraft(raw), ...waiting];
-      localStorage.removeItem(DRAFT_KEY); // First, as there may be no room for two copies.
-      storeWaiting(waiting);
-    }
-  } catch { /* Without storage, offer what was read. Autosave reports the problem. */ }
-  return waiting;
+    if (localStorage.getItem(key) !== raw) return false;
+    localStorage.removeItem(key);
+    return true;
+  } catch { return false; /* It is offered again on the next visit. */ }
 };
 
 const describe = draft => {
@@ -52,13 +46,12 @@ const describe = draft => {
 
 /** Keep unsaved work in the browser and offer what an earlier visit left behind. */
 export default function DocumentRecovery() {
-  const [drafts, setDrafts] = useState(takeDrafts);
+  const [drafts, setDrafts] = useState(readDrafts);
+  const [ownKey] = useState(() => `${DRAFT_KEY}:${newId()}`);
   const draft = drafts[0];
   const [failure, setFailure] = useState(null);
   const [notice, setNotice] = useState('');
   const [confirmation, setConfirmation] = useState(null);
-  // Another tab may have stored the draft since, so remove only what this one wrote.
-  const ownDraft = useRef(null);
 
   const persist = useCallback(() => {
     const state = useStore.getState();
@@ -68,11 +61,9 @@ export default function DocumentRecovery() {
           project_revision: state.currentProjectRevision, updated_at: new Date().toISOString(),
           canvas_state: serializeCanvasDocument(state) });
         if (value.length > MAX_DRAFT_CHARACTERS) throw new Error('This design is too large to keep a copy in the browser. Save it to keep your changes.');
-        localStorage.setItem(DRAFT_KEY, value);
-        ownDraft.current = value;
-      } else if (ownDraft.current) {
-        if (localStorage.getItem(DRAFT_KEY) === ownDraft.current) localStorage.removeItem(DRAFT_KEY);
-        ownDraft.current = null;
+        localStorage.setItem(ownKey, value);
+      } else {
+        localStorage.removeItem(ownKey);
       }
       setFailure(null);
       return true;
@@ -81,7 +72,7 @@ export default function DocumentRecovery() {
       setFailure(previous => previous?.message === message ? previous : { message, isDismissed: false });
       return false;
     }
-  }, []);
+  }, [ownKey]);
 
   useEffect(() => {
     let timer;
@@ -114,9 +105,7 @@ export default function DocumentRecovery() {
     setNotice('');
   };
   const discard = () => {
-    // Another tab may have changed the list, so take only this one out of it.
-    try { storeWaiting(readWaiting().filter(({ updated_at }) => updated_at !== draft.updated_at)); }
-    catch { /* It is offered again on the next visit. */ }
+    removeDraft(draft);
     offerNext();
   };
   const recover = approval => {
@@ -138,8 +127,9 @@ export default function DocumentRecovery() {
       setNotice(error.message || 'The unsaved work could not be opened. Your current design was kept.');
       return;
     }
-    if (persist()) discard();
-    else offerNext();
+    const wasRemoved = removeDraft(draft); // First, as there may be no room for two copies.
+    if (!persist() && wasRemoved) localStorage.setItem(draft.key, draft.raw);
+    offerNext();
   };
 
   const isFailing = failure && !failure.isDismissed;

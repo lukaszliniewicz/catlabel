@@ -126,6 +126,9 @@ class ProjectToolRevisionTests(unittest.TestCase):
             ("apply_template", {"template_id": "unknown"}, False),
             ("clear_canvas", {}, True),
             ("save_project", {"name": "Empty jam"}, False),
+            ("set_batch_records", {"variables_list": [{"sweet": 1}]}, True),
+            ("save_project", {"name": "Numbered jam"}, False),
+            ("set_batch_records", {"variables_list": [{"sweet": True}]}, True),
         ):
             with self.subTest(name=name, edited=edited):
                 ai_tools.execute_tool(name, arguments, canvas_state)
