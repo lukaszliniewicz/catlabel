@@ -7,6 +7,8 @@ from ..protocol import ProtocolReplyExpectation, ProtocolStep, ProtocolStepOpera
 from ..protocol.steps import ProtocolWriteChannel, reply_matches_expectation
 from .runtime.base import RuntimeSessionApi
 
+_MAX_QUERY_REPLY_BYTES = 64 * 1024
+
 
 async def execute_protocol_step(
     session: RuntimeSessionApi,
@@ -134,13 +136,27 @@ async def _query_once(
         await session.send_standard_payload(step.data)
         reply = None
     elif session.can_send_control_packet_wait_notification():
+        # Each notification may carry only part of a reply, while the matchers
+        # read a whole one, as query_control_packet gives them.
+        buffer = bytearray()
+
+        def complete(fragment: bytes) -> bool:
+            # This runs in a notification callback, so end the wait and let the
+            # query below report a reply that is too long.
+            buffer.extend(fragment)
+            return len(buffer) > _MAX_QUERY_REPLY_BYTES or reply_complete(bytes(buffer))
+
         reply = await session.send_control_packet_wait_notification(
             step.data,
             label=step.label,
-            match=reply_complete,
+            match=complete,
             timeout=query_timeout,
             required=False,
         )
+        if len(buffer) > _MAX_QUERY_REPLY_BYTES:
+            raise RuntimeError("Protocol query reply exceeded the size limit")
+        if buffer:
+            reply = bytes(buffer)
     else:
         raise RuntimeError(
             f"Protocol query {step.label!r} requires request/reply transport support"

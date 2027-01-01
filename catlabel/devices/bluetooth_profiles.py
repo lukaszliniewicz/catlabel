@@ -37,11 +37,13 @@ _TINY = BleTransportProfile(
     flow_controlled_standard_write=True,
     flow_resume_timeout_s=600.0,
 )
+# Luck jobs begin with queries, so a BLE connection needs a reply route.
+_LUCK = BleTransportProfile(prefer_generic_notify=True)
 _PROFILES = {
     "legacy": _TINY,
     "legacy_prefixed": _TINY,
-    "luck_normal": BleTransportProfile(),
-    "luck_normal_a4": BleTransportProfile(),
+    "luck_normal": _LUCK,
+    "luck_normal_a4": _LUCK,
     "v5g": BleTransportProfile(
         prefer_generic_notify=True,
         standard_chunk_cap=56 * 8,

@@ -64,12 +64,11 @@ class FakeConnection:
         reply = self._reply(packet, timeout)
         if reply is None:
             return None
-        pending = b""
+        # A real session offers each notification alone and returns the last one.
         for value in reply:
-            pending += bytes([value])
-            if match(pending):
-                return pending
-        return pending
+            if match(bytes([value])):
+                return bytes([value])
+        return None
 
 
 def a4_job(*, two_pages: bool = False) -> ProtocolJob:
