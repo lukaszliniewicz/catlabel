@@ -77,12 +77,7 @@ class StatelessProtocolFamilyTests(unittest.TestCase):
         )
         self.assertEqual(
             job.payload,
-            b"SIZE 1 mm,0 mm\r\n"
-            b"GAP 2 mm,0 mm\r\n"
-            b"DIRECTION 0\r\n"
-            b"CLS\r\n"
-            b"BITMAP 0,0,1,2,0,\x7f\xbf\r\n"
-            b"PRINT 1,1\r\n",
+            b"SIZE 1 mm,0 mm\nCLS\nDIRECTION 0\nBITMAP 0,0,1,2,0,\x7f\xbf\nPRINT 1,1\n",
         )
 
     def test_instaprint_core_job_is_byte_exact(self) -> None:

@@ -67,16 +67,15 @@ class ReleasedElephAndToPrintTests(unittest.TestCase):
         )
 
         expected = (
-            b"SIZE 1 mm,1 mm\r\n"
-            b"GAP 2 mm,0 mm\r\n"
-            b"DIRECTION 0\r\n"
-            b"CLS\r\n"
-            b"BITMAP 0,0,1,8,0,\x7f\xff\xff\xff\xff\xff\xff\xff\r\n"
-            b"PRINT 1,1\r\n"
+            b"SIZE 1 mm,1 mm\n"
+            b"CLS\n"
+            b"DIRECTION 0\n"
+            b"BITMAP 0,0,1,8,0,\x7f\xff\xff\xff\xff\xff\xff\xff\n"
+            b"PRINT 1,1\n"
         )
         self.assertEqual(job.payload, expected)
         self.assertNotIn(b"\x10\xff\x10\x03", job.payload)
-        for command in (b"SET RIBBON", b"DENSITY", b"REFERENCE", b"SPEED"):
+        for command in (b"SET RIBBON", b"DENSITY", b"REFERENCE", b"SPEED", b"GAP"):
             self.assertNotIn(command, job.payload)
 
     def test_toprint_p1_preserves_three_media_recipes_and_raw_bitmap(self) -> None:

@@ -67,12 +67,6 @@
       }
     },
     {
-      "reason": "To fix: upstream changed the line endings, the order of the commands and the gap in 481825b.",
-      "output": {
-        "eleph_tspl_p1": "9712eb03fda0"
-      }
-    },
-    {
       "reason": "To fix: CatLabel picks the V5X protocol by a Bluetooth address ending in 59. Upstream now reads it from the advertisement.",
       "output": {
         "bq02_mac59": "upstream has no recipe with this name",

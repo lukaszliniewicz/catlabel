@@ -8,7 +8,7 @@ from ..types import ImageEncoding, ImagePipelineConfig, PaperMode
 from .base import PrintJobRequest, ProtocolBehavior
 from .bitmap import pack_bw1_rows, packed_row_width_bytes
 
-_LINE_END = b"\r\n"
+_LINE_END = b"\n"
 
 
 def build_job(request: PrintJobRequest) -> ProtocolPlan:
@@ -27,9 +27,8 @@ def build_job(request: PrintJobRequest) -> ProtocolPlan:
             f"{_px_to_whole_mm(raster.height, request.dev_dpi)} mm",
         )
     )
-    payload += _command("GAP", "2 mm,0 mm")
-    payload += _command("DIRECTION", "0")
     payload += _command("CLS")
+    payload += _command("DIRECTION", "0")
     bitmap = pack_bw1_rows(raster, lsb_first=False)
     payload += _command_head("BITMAP", f"0,0,{width_bytes},{raster.height},0,")
     payload += bytes(value ^ 0xFF for value in bitmap)
@@ -53,7 +52,8 @@ def _width_bytes(raster: RasterBuffer) -> int:
 
 
 def _px_to_whole_mm(value: int, dpi: int) -> int:
-    return int(float(value) * 25.4 / float(dpi))
+    # These heads have whole dots per millimetre, which the rounded DPI hides.
+    return value // round(dpi / 25.4)
 
 
 def _command(name: str, value: str | None = None) -> bytes:
