@@ -1,0 +1,219 @@
+{
+  "repository": "https://github.com/Dejniel/TiMini-Print",
+  "commit": "361af97b7559fd7c8f77323b66ccd6a9388b6b44",
+  "differences": [
+    {
+      "reason": "Deliberate: CatLabel feeds the number of lines the user chose, 50 by default. Upstream sends two fixed feeds at a set speed.",
+      "output": {
+        "15p3": "fe910a29772f",
+        "58p5": "c1f6e85a4509",
+        "a33": "dddbcdf572e5",
+        "an01": "23ea00be082a",
+        "cmt_0510": "de7a6cac37c9",
+        "d100": "9c06afa7f5a0",
+        "dl_x2": "700087816d33",
+        "dl_x2pro": "26584e346c37",
+        "dl_x7": "dd837f89c730",
+        "dl_x7pro": "039ed226fa5d",
+        "ewtto_et_z0504": "598ebb70a1c7",
+        "fl01": "648ba7e37943",
+        "gb01": "37721720f7e6",
+        "gb02": "8741e3f084b3",
+        "gb02sh": "1ebce1fbe2d1",
+        "gb03": "82df2b875753",
+        "gb03ph": "dddbcdf572e5",
+        "gb03sl": "23ea00be082a",
+        "gb04": "8741e3f084b3",
+        "gb05": "e2f6e5c52254",
+        "gt01": "4c2e6a6361f7",
+        "gt02": "02093aaa83c5",
+        "gt04": "b04bfe56c1fd",
+        "hd1": "59db94654537",
+        "iprintit": "de7a6cac37c9",
+        "l1_u2": "c61ad16aada9",
+        "lgm01": "ca3b581b35f3",
+        "lt01": "011ed3851069",
+        "ly01": "ca872ab2dc56",
+        "ly03": "e4b2a2191e83",
+        "ly05": "67cbba26d2fd",
+        "m2": "011ed3851069",
+        "mini_printer": "f88e50084c33",
+        "p10": "fbea77878d23",
+        "p6": "598ebb70a1c7",
+        "p7": "de7a6cac37c9",
+        "pocket_printer": "23ea00be082a",
+        "pr02": "fbea77878d23",
+        "pr30": "11a615acd32b",
+        "pt001": "ca3b581b35f3",
+        "s01": "c1f6e85a4509",
+        "s101": "de7a6cac37c9",
+        "s102": "de7a6cac37c9",
+        "sc03h": "05c803786893",
+        "seznikneo": "beccf5436a9d",
+        "shipping_printer": "284afd611035",
+        "u1": "ca3b581b35f3",
+        "wq02": "b5b85c52f16f",
+        "x101h_2": "598ebb70a1c7",
+        "x16": "23ea00be082a",
+        "x5": "e4b2a2191e83",
+        "x7": "e4b2a2191e83",
+        "xw004": "f89b0ddb0702",
+        "zhhc": "82df2b875753"
+      }
+    },
+    {
+      "reason": "To fix: these printers should use their own heat, so upstream sends no heat command. CatLabel sends a heat of 1. The feed differs as above.",
+      "output": {
+        "jx001": "4eec979db14e",
+        "ly02": "5e234ee44564",
+        "p5ai": "5e234ee44564",
+        "xw001": "70a129cc05ad",
+        "xw002": "ab2ad39ab89d"
+      }
+    },
+    {
+      "reason": "To fix: CatLabel takes the light heat of 5000 as the lowest allowed, although the normal heat is 3500.",
+      "output": {
+        "gt08": "219c8f6163c5",
+        "gt09": "12efda79cb54",
+        "pr88": "7c0d683e9c68",
+        "x8": "7c0d683e9c68"
+      }
+    },
+    {
+      "reason": "To fix: upstream halved the heat of these two in fea985b.",
+      "output": {
+        "mx02": "bc6ba151b776",
+        "mx03": "814adb9fd11c"
+      }
+    },
+    {
+      "reason": "To fix: upstream corrected the print mode and the start packet in fea985b.",
+      "output": {
+        "ytb01": "d7bdade4e393"
+      }
+    },
+    {
+      "reason": "To fix: the darkness is one step below the middle.",
+      "output": {
+        "funny_lx_d": "c4e01ee91d0e"
+      }
+    },
+    {
+      "reason": "To fix: upstream changed the line endings, the order of the commands and the gap in 481825b.",
+      "output": {
+        "eleph_tspl_p1": "9712eb03fda0"
+      }
+    },
+    {
+      "reason": "To fix: CatLabel picks the V5X protocol by a Bluetooth address ending in 59. Upstream now reads it from the advertisement.",
+      "output": {
+        "bq02_mac59": "upstream has no recipe with this name",
+        "miniprinter_mac59": "upstream has no recipe with this name",
+        "mx02_mac59": "upstream has no recipe with this name",
+        "mx03_mac59": "upstream has no recipe with this name",
+        "mx07_mac59": "upstream has no recipe with this name",
+        "yt01_mac59": "upstream has no recipe with this name"
+      },
+      "detection": {
+        "AZ-P2108X (59)": "yt01_mac59 instead of mx10 or toprint_hprt_esc_zl1",
+        "BQ01 (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ02 (59)": "bq02_mac59 instead of bq02_v5g",
+        "BQ03 (59)": "bq02_mac59 instead of bq02_v5g",
+        "BQ05 (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ06 (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ06B (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ07 (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ08 (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ17 (59)": "bq02_mac59 instead of bq02_v5g",
+        "BQ7A (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ7B (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ95 (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ95B (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ95C (59)": "yt01_mac59 instead of yt01_v5g",
+        "BQ96 (59)": "yt01_mac59 instead of yt01_v5g",
+        "CYLOBTPRINTER (59)": "yt01_mac59 instead of mx05",
+        "EWTTOET-N3687 (59)": "yt01_mac59 instead of yt01_v5g",
+        "EWTTOET-N3689 (59)": "yt01_mac59 instead of yt01_v5g",
+        "EWTTOET-Z0499 (59)": "yt01_mac59 instead of mx05",
+        "GV-MA211 (59)": "yt01_mac59 instead of mx10 or cmt_0510",
+        "JL-BR22 (59)": "miniprinter_mac59 instead of miniprinter_v5g",
+        "K06 (59)": "yt01_mac59 instead of yt01_v5g",
+        "KP-IM606 (59)": "yt01_mac59 instead of mx10",
+        "MINIPRINTER (59)": "miniprinter_mac59 instead of miniprinter_v5g",
+        "MX01 (59)": "yt01_mac59 instead of yt01_v5g",
+        "MX02 (59)": "mx02_mac59 instead of mx02",
+        "MX03 (59)": "mx03_mac59 instead of mx03",
+        "MX05 (59)": "yt01_mac59 instead of mx05",
+        "MX06 (59)": "yt01_mac59 instead of mx05",
+        "MX07 (59)": "mx07_mac59 instead of mx07_v5g",
+        "MX08 (59)": "yt01_mac59 instead of mx08",
+        "MX09 (59)": "yt01_mac59 instead of mx09",
+        "MX10 (59)": "yt01_mac59 instead of mx10",
+        "MX11 (59)": "yt01_mac59 instead of mx11",
+        "MX12 (59)": "yt01_mac59 instead of mx11",
+        "MX13 (59)": "yt01_mac59 instead of mx13_v5g",
+        "MXPC-100 (59)": "yt01_mac59 instead of yt01_v5g",
+        "MXTP-100 (59)": "yt01_mac59 instead of mx05",
+        "MXW009 (59)": "yt01_mac59 instead of mx10",
+        "MXW010 (59)": "yt01_mac59 instead of mxw010_v5g",
+        "PD01 (59)": "yt01_mac59 instead of pd01_v5g",
+        "URBANWORXKIDSCAMERA (59)": "yt01_mac59 instead of yt01_v5g",
+        "X6 (59)": "yt01_mac59 instead of yt01_v5g or x6",
+        "XOPOPPY (59)": "yt01_mac59 instead of mx13_v5g",
+        "YT01 (59)": "yt01_mac59 instead of yt01_v5g",
+        "YT02 (59)": "yt01_mac59 instead of yt01_v5g"
+      }
+    },
+    {
+      "reason": "To fix: an 88-dot printer that CatLabel drives as a 384-dot one.",
+      "detection": {
+        "P11": "toprint_hprt_esc_zl1 instead of pocket_printer or toprint_hprt_esc_p11"
+      }
+    },
+    {
+      "reason": "To fix: older rules for ambiguous names refuse these, and upstream has settled them since.",
+      "detection": {
+        "A43": "unknown instead of a43",
+        "D1": "unknown instead of pocket_printer",
+        "D80-1A": "unknown instead of luck_d80",
+        "D80_1A": "unknown instead of luck_d80",
+        "GT08": "unknown instead of gt08",
+        "GW08": "unknown instead of gt08",
+        "Label Printer": "unknown instead of label_printer",
+        "TD-11308": "unknown instead of pocket_printer"
+      }
+    },
+    {
+      "reason": "To fix: several models share these names. Upstream lets the user choose and CatLabel picks one.",
+      "detection": {
+        "58P5": "58p5 instead of 58p5 or toprint_hprt_esc_zl1",
+        "AI01": "ai01 instead of ai01 or p5ai",
+        "AZ-P2108X": "mx10 instead of mx10 or toprint_hprt_esc_zl1",
+        "GV-MA211": "mx10 instead of mx10 or cmt_0510",
+        "Mini Printer": "mini_printer instead of miniprinter_v5g or mini_printer",
+        "P10": "p10 instead of p10 or toprint_tspl_p1",
+        "P1_1A": "eleph_tspl_p1 instead of pocket_printer or toprint_tspl_p1 or eleph_tspl_p1",
+        "P20 max": "seznikneo instead of seznikneo or toprint_hprt_esc_zl1",
+        "P5AI": "p5ai instead of p5ai or toprint_hprt_esc_zl1",
+        "X1": "v5x instead of v5x or x1",
+        "X6": "yt01_v5g instead of yt01_v5g or x6"
+      }
+    },
+    {
+      "reason": "To fix: upstream has separate recipes for these V5X printers.",
+      "detection": {
+        "JK01": "v5x instead of ibleem_v5x",
+        "KERUI": "v5x instead of funprint_v5x",
+        "MXW01-1": "v5x instead of funprint_v5x"
+      }
+    },
+    {
+      "reason": "CatLabel still knows two names that upstream has dropped.",
+      "detection": {
+        "AC695X_PRINT": "v5x instead of unknown",
+        "V5X": "v5x instead of unknown"
+      }
+    }
+  ]
+}

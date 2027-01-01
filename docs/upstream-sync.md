@@ -80,6 +80,24 @@ unsupported PrintMaster candidate. Bare `D80_` aliases remain unknown rather tha
 being assigned a wire protocol. More specific unambiguous aliases such as
 `DP_D80_` still select Luck. This follows the pinned upstream group precedence.
 
+## Comparing with upstream
+
+`tools/compare_upstream.py` prints the same label through CatLabel and through
+TiMini-Print, for one label and for two, and looks up every catalogue name in both.
+It uses default settings without dithering and no printer. Runtime exchanges, such as
+status replies and pacing, are outside its scope.
+
+```sh
+python -m tools.compare_upstream --upstream /path/to/TiMini-Print
+```
+
+Add `--all` to list the accepted differences too. They are kept with their reasons and
+the upstream commit in `checks/upstream-differences.json`. CI fails on a new difference
+and on an accepted one that changed or no longer exists. After an intended change to
+listed printers, `--update` records their new state; additions and removals stay manual.
+To compare with a newer upstream, change the commit there and explain what the
+comparison then reports.
+
 ## Future synchronization checklist
 
 1. Fetch the upstream tag and review commits since the revision recorded in
@@ -87,8 +105,9 @@ being assigned a wire protocol. More specific unambiguous aliases such as
 2. Regenerate the catalog and inspect the source commit recorded by the tool.
 3. Add protocol fixtures and runtime tests before enabling a new family or
    runtime-dependent variant.
-4. Verify the layer rules in [architecture.md](architecture.md).
-5. Run the full backend test suite and an application import smoke test.
+4. Move the commit in `checks/upstream-differences.json` and review what changes.
+5. Verify the layer rules in [architecture.md](architecture.md).
+6. Run the full backend test suite and an application import smoke test.
 
 ## Four-file upstream catalogs
 
