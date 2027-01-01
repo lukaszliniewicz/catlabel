@@ -35,7 +35,8 @@ export function NumberField({ value, onCommit, onStep, onLeave, min = -Infinity,
     onChange={event => (isTyping(event) ? setDraft : commit)(event.target.value)}
     onBlur={() => { commitDraft.current(); onLeave?.(); }}
     onKeyDown={event => {
-      if (event.key === 'Enter') commitDraft.current();
+      const isSaving = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's';
+      if (event.key === 'Enter' || isSaving) commitDraft.current();
       else if (event.key === 'Escape' && draft !== null) { event.stopPropagation(); setDraft(null); }
       else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();

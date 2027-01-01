@@ -13,6 +13,16 @@ A project canvas has one physical width and height and one or more pages:
 
 Project hydration is atomic. It validates collection shapes, migrates legacy single-page HTML/templates, clamps batch/copy limits, rebuilds managed template markup at the loaded dimensions, clears selection, and can reset undo history when opening another project.
 
+Change the design only through store actions, because undo does not record
+`useStore.setState`; a lint rule checks this. An undo step also remembers the page
+in view and the pages ticked for printing, and returns to them when it changes the
+pages. Copy elements with `cloneItem`, which gives a group's contents new IDs too.
+
+`DocumentRecovery` keeps unsaved work in browser storage. Work left by an earlier
+visit moves to a second key at the start, so autosave continues while it is offered.
+Saving checks the structure of a design; the render budget applies only to previews
+and printing.
+
 The checked-in TypeScript document contract is generated from the backend schema.
 External saved revisions produce a reload notice without replacing a dirty canvas
 or resetting its undo history. Managed images load through the authenticated API
