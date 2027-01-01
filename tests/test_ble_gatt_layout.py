@@ -212,7 +212,7 @@ class BleGattLayoutSelectionTests(unittest.TestCase):
         service.characteristics.pop()
         client = _Client([service])
         module = ModuleType("bleak")
-        module.__dict__["BleakClient"] = lambda _target: client
+        module.__dict__["BleakClient"] = lambda _target, **_options: client
 
         class Socket(_BleakSocket):
             async def _resolve_client_target(self, address: str) -> str:

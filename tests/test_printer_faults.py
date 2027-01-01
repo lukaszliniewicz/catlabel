@@ -15,6 +15,7 @@ from catlabel.printing.errors import PrinterNotReadyError
 from catlabel.printing.runtime.base import PreparedRuntimeContext, RuntimeController
 from catlabel.printing.runtime.factory import runtime_controller_for_device
 from catlabel.printing.runtime.funny_lx import FunnyLxRuntimeController
+from catlabel.printing.runtime.v5c import _PHASE_LABELS
 from catlabel.printing.runtime.v5x import V5XRuntimeController
 from catlabel.printing.send import send_prepared_job
 from catlabel.protocol import (
@@ -23,6 +24,7 @@ from catlabel.protocol import (
     ProtocolStep,
     ProtocolStepOperation,
 )
+from catlabel.protocol.families.v5c import V5C_NOTIFY_PAUSE
 from catlabel.protocol.families.v5x import (
     V5X_FINALIZE_PACKET,
     V5X_NOTIFY_PAUSE_PACKETS,
@@ -337,6 +339,24 @@ class WholeBackendFaultTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(printer.received, 1000)
 
 
+class V5CFaultTests(FaultTestCase):
+    async def test_a_fault_ends_a_pause(self) -> None:
+        controller, printer = await self.connect("v5c")
+
+        def pause_then_fail() -> None:
+            printer.say(V5C_NOTIFY_PAUSE)
+            fault = make_packet(0xA1, b"\x01", ProtocolFamily.V5C)
+            printer.say_later(0.1, fault)
+
+        printer.act = pause_then_fail
+        phases = (b"\x01", bytes(4000), b"\x02")
+        steps = tuple(map(ProtocolStep.send, _PHASE_LABELS, phases))
+        error = await self.fails(controller, printer, ProtocolJob(steps=steps))
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+        self.assertLess(printer.received, 4000)
+
+
 class ToPrintFaultTests(FaultTestCase):
     job = ProtocolJob(payload=bytes(2000))
 
@@ -371,7 +391,7 @@ class InstaPrintTests(FaultTestCase):
     async def test_the_link_stays_open_while_the_buffer_prints(self) -> None:
         controller, printer = await self.connect("instaprint_core")
         with patch(
-            "catlabel.printing.runtime.instaprint_core.asyncio.sleep", new=AsyncMock()
+            "catlabel.printing.runtime.session.asyncio.sleep", new=AsyncMock()
         ) as sleep:
             await self.send(controller, printer, ProtocolJob(payload=bytes(2048)))
             sleep.reset_mock()

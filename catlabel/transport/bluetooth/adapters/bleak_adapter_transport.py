@@ -462,6 +462,9 @@ class _BleakTransportSession:
         state = "pause" if paused else "resume"
         self.report_debug(f"flow {state}: {payload.hex()}")
 
+    async def hold(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+
     def can_wait_for_notification(self) -> bool:
         return self.notify_started
 

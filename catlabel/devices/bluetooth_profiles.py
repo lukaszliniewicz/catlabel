@@ -54,6 +54,7 @@ _PROFILES = {
     "v5c": BleTransportProfile(
         prefer_generic_notify=True,
         flow_controlled_standard_write=True,
+        flow_resume_timeout_s=600.0,
     ),
     "v5x": BleTransportProfile(
         preferred_service_uuid="0000ae30-0000-1000-8000-00805f9b34fb",

@@ -9,7 +9,6 @@ See NOTICE for attribution.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -47,4 +46,4 @@ class InstaPrintRuntimeController(RuntimeController):
         seconds = self._pending_bytes / _DRAIN_BYTES_PER_SEC + _DRAIN_MARGIN_SEC
         self._pending_bytes = 0
         session.report_debug(f"Holding the link {seconds:.1f} s while the label prints")
-        await asyncio.sleep(seconds)
+        await session.hold(seconds)

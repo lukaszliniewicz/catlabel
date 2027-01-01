@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -38,6 +38,9 @@ class FakePrinter:
         self.on_write: Callable[[bytes], None] | None = None
         self.device = SimpleNamespace(name="Printer", address=ADDRESS)
         self.client: Any = None
+        self.targets: list[Any] = []
+        self.on_connect: Callable[[Any], Awaitable[None]] | None = None
+        self.adapter = _BleakBleAdapter()
 
     @property
     def received(self) -> int:
@@ -45,6 +48,11 @@ class FakePrinter:
 
     def say(self, payload: bytes) -> None:
         self.client.notify(payload)
+
+    def switch_off(self) -> None:
+        """End the link as the system reports it, from the loop that owns it."""
+        self.client.connected = False
+        self.client.lost(self.client)
 
     @contextmanager
     def nearby(self) -> Iterator[None]:
@@ -57,12 +65,16 @@ class FakePrinter:
             def __init__(self, target: Any, disconnected_callback=None, **_: Any):
                 self.target = target
                 self.lost = disconnected_callback
+                self.owner = getattr(disconnected_callback, "__self__", None)
                 self.services = printer.services
                 self.callback: Callable[[Any, bytes], None] | None = None
                 self.connected = False
 
             async def connect(self) -> None:
+                printer.targets.append(self.target)
                 await asyncio.sleep(0)
+                if printer.on_connect is not None:
+                    await printer.on_connect(self.target)
                 self.connected = True
                 printer.client = self
 
@@ -104,12 +116,11 @@ class FakePrinter:
         bleak.__dict__["BleakScanner"] = SimpleNamespace(
             discover=discover, find_device_by_filter=find_device_by_filter
         )
-        adapter = _BleakBleAdapter()
         with (
             patch.dict("sys.modules", {"bleak": bleak}),
             patch(
                 "catlabel.transport.bluetooth.backend._get_ble_adapter",
-                return_value=adapter,
+                return_value=self.adapter,
             ),
         ):
             yield

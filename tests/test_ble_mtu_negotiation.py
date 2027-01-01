@@ -130,7 +130,7 @@ class _WritingRuntime:
 
 def _fake_bleak_module(client: _FakeBleakClient) -> ModuleType:
     module = ModuleType("bleak")
-    module.__dict__["BleakClient"] = lambda _target: client
+    module.__dict__["BleakClient"] = lambda _target, **_options: client
     return module
 
 

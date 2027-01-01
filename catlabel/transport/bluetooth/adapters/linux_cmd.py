@@ -12,17 +12,16 @@ class LinuxCommandTools:
             raise RuntimeError("bluetoothctl not found")
         timeout_s = max(1, int(timeout))
         self._run_bluetoothctl(
-            ["--timeout", str(timeout_s), "scan", "on"], timeout=timeout_s
+            ["--timeout", str(timeout_s), "scan", "on"], timeout=timeout_s + 2
         )
         devices_output = self._run_bluetoothctl(["devices"])
         if devices_output is None:
-            return [], None
-        paired_output = self._run_bluetoothctl(["devices", "Paired"]) or ""
-        paired_addresses = self._parse_paired_addresses(paired_output)
-        if not paired_addresses:
-            paired_output = self._run_bluetoothctl(["paired-devices"]) or ""
-            paired_addresses = self._parse_paired_addresses(paired_output)
-        derived_paired = set() if not paired_addresses else None
+            raise RuntimeError("The computer's Bluetooth service is not responding.")
+        paired_output = self._run_bluetoothctl(["devices", "Paired"])
+        if paired_output is None:  # Older versions have a command of its own.
+            paired_output = self._run_bluetoothctl(["paired-devices"])
+        paired_addresses = self._parse_paired_addresses(paired_output or "")
+        derived_paired = set() if paired_output is None else None
         devices = []
         for line in devices_output.splitlines():
             line = line.strip()
@@ -34,7 +33,7 @@ class LinuxCommandTools:
             address = parts[1]
             normalized = self._normalize_address(address)
             name = parts[2] if len(parts) > 2 else ""
-            if paired_addresses:
+            if paired_output is not None:
                 paired = normalized in paired_addresses
             else:
                 paired = self._bluetoothctl_is_paired(normalized)
@@ -48,11 +47,7 @@ class LinuxCommandTools:
                     transport=DeviceTransport.CLASSIC,
                 )
             )
-        if paired_addresses:
-            return DeviceInfo.dedupe(devices), paired_addresses
-        if derived_paired:
-            return DeviceInfo.dedupe(devices), derived_paired
-        return DeviceInfo.dedupe(devices), None
+        return DeviceInfo.dedupe(devices), paired_addresses or derived_paired or None
 
     def resolve_rfcomm_channels(self, address: str) -> list[int]:
         if not shutil.which("sdptool"):
@@ -64,6 +59,7 @@ class LinuxCommandTools:
                 stderr=subprocess.DEVNULL,
                 check=False,
                 text=True,
+                timeout=10,
             )
         except Exception:
             return []
@@ -108,7 +104,8 @@ class LinuxCommandTools:
         return bool(shutil.which("bluetoothctl"))
 
     @staticmethod
-    def _run_bluetoothctl(args: list[str], timeout: float | None = None) -> str | None:
+    def _run_bluetoothctl(args: list[str], timeout: float = 5.0) -> str | None:
+        """Return the output, or None if the command failed or did not finish."""
         if not shutil.which("bluetoothctl"):
             return None
         try:
@@ -122,7 +119,7 @@ class LinuxCommandTools:
             )
         except Exception:
             return None
-        return result.stdout or ""
+        return (result.stdout or "") if result.returncode == 0 else None
 
     @staticmethod
     def _normalize_address(address: str) -> str:

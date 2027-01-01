@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -34,6 +35,10 @@ class RuntimeSessionApi(Protocol):
     def can_send_bulk_payload(self) -> bool: ...
 
     def can_wait_for_notification(self) -> bool: ...
+
+    async def hold(self, seconds: float) -> None:
+        """Keep the link open, and raise if it ends early."""
+        await asyncio.sleep(seconds)
 
     def can_send_control_packet_wait_notification(self) -> bool: ...
 

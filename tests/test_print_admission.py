@@ -598,6 +598,18 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(write_detail["stage"], "print")
         self.assertTrue(write_detail["delivery_uncertain"])
 
+    async def test_a_lost_connection_is_named(self):
+        async def lose_the_link() -> None:
+            raise ConnectionError("The Bluetooth connection to the printer was lost.")
+
+        self.client.print_hook = lose_the_link
+        error = await self._execute_error()
+        self.assertEqual(error.status_code, 503)
+        self.assertEqual(
+            _error_detail(error)["message"],
+            "The connection to the printer was lost. Some labels may already have printed.",
+        )
+
     async def test_a_printer_fault_is_explained_in_plain_words(self):
         for uncertain, outcome, retryable in (
             (True, "some labels may already be printed", False),

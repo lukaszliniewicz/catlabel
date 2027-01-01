@@ -19,6 +19,8 @@ from .types import DeviceInfo, DeviceTransport, ScanFailure, SocketLike
 _MACOS_FALLBACK_COOLDOWN_SEC = 0.35
 _MACOS_BLE_REFRESH_TIMEOUT_SEC = 3.0
 _STANDARD_WRITE_TIMEOUT_SEC = 8.0
+# Finding, connecting to and setting up a BLE printer. Eight seconds was too short.
+_BLE_SETUP_TIMEOUT_SEC = 12.0
 
 
 class SppBackend:
@@ -44,6 +46,7 @@ class SppBackend:
         self._flow_controlled_standard_write = False
         self._flow_resume_timeout_s: float | None = None
         self._disconnect_requested = threading.Event()
+        self._connect_cancelled = threading.Event()
         self._reporter = reporter
 
     @staticmethod
@@ -71,19 +74,14 @@ class SppBackend:
         device: DeviceInfo,
         pairing_hint: bool | None = None,
     ) -> None:
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(
-            self._executor,
-            self._connect_attempts_blocking,
-            [device],
-            pairing_hint,
-        )
+        await self.connect_attempts([device], pairing_hint)
 
     async def connect_attempts(
         self,
         attempts: list[DeviceInfo],
         pairing_hint: bool | None = None,
     ) -> None:
+        self._connect_cancelled.clear()
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(
             self._executor,
@@ -160,10 +158,33 @@ class SppBackend:
             and self._classic_receive is not None
         )
 
+    async def hold(self, seconds: float) -> None:
+        """Keep the link open, and raise if it ends early."""
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(self._executor, self._hold_blocking, seconds)
+
+    def _hold_blocking(self, seconds: float) -> None:
+        if not self._sock or not self._connected:
+            raise RuntimeError("Not connected to a Bluetooth device")
+        if self._transport is DeviceTransport.CLASSIC:
+            self._disconnect_requested.wait(seconds)
+            self._ensure_classic_ready_for_io()
+            return
+        hold = getattr(self._sock, "hold", None)
+        if callable(hold):
+            hold(seconds)
+        else:
+            self._disconnect_requested.wait(seconds)
+
     async def disconnect(self) -> None:
         self._connected = False
+        self._connect_cancelled.set()
         self._disconnect_requested.set()
         self._flow_resume_event.set()
+        # Closing waits for the worker, so end what the worker is waiting for.
+        interrupt = getattr(self._sock, "interrupt", None)
+        if callable(interrupt):
+            interrupt()
         stop_error: BaseException | None = None
         hub = self._classic_receive
         if hub is not None:
@@ -313,6 +334,10 @@ class SppBackend:
             delay_ms,
         )
 
+    def _check_connect_cancelled(self) -> None:
+        if self._connect_cancelled.is_set():
+            raise ConnectionAbortedError("Connecting to the printer was cancelled.")
+
     def _connect_attempts_blocking(
         self,
         attempts: list[DeviceInfo],
@@ -352,6 +377,7 @@ class SppBackend:
         errors: list[tuple[DeviceInfo, Exception]] = []
 
         for index, candidate in enumerate(unique_attempts):
+            self._check_connect_cancelled()
             if (
                 IS_MACOS
                 and index > 0
@@ -391,6 +417,7 @@ class SppBackend:
             except Exception as exc:
                 if self._sock is not None or self._classic_receive is not None:
                     raise
+                self._check_connect_cancelled()
                 errors.append((candidate, exc))
                 self._reporter.debug(
                     short="Bluetooth",
@@ -463,6 +490,7 @@ class SppBackend:
                 short="Bluetooth",
                 detail=f"Pairing check failed for {device.address}: {exc}",
             )
+        self._check_connect_cancelled()
         channels = _resolve_rfcomm_channels(adapter, device.address)
         self._reporter.debug(
             short="Bluetooth",
@@ -470,6 +498,7 @@ class SppBackend:
         )
         last_error = None
         for channel in channels:
+            self._check_connect_cancelled()
             sock = None
             hub: ClassicReceiveHub | None = None
             try:
@@ -493,8 +522,14 @@ class SppBackend:
                 self._disconnect_requested.clear()
                 set_timeout = getattr(sock, "settimeout", None)
                 if callable(set_timeout):
-                    set_timeout(_STANDARD_WRITE_TIMEOUT_SEC)
+                    set_timeout(
+                        _BLE_SETUP_TIMEOUT_SEC
+                        if device.transport is DeviceTransport.BLE
+                        else _STANDARD_WRITE_TIMEOUT_SEC
+                    )
                 sock.connect((device.address, channel))
+                if callable(set_timeout):
+                    set_timeout(_STANDARD_WRITE_TIMEOUT_SEC)
                 profile = device.ble_profile
                 flow_controlled = bool(
                     device.transport is DeviceTransport.CLASSIC
@@ -546,6 +581,13 @@ class SppBackend:
                     self._disconnect_blocking()
                 except Exception as cleanup_error:
                     raise exc from cleanup_error
+        if device.transport is DeviceTransport.BLE and last_error:
+            if _is_timeout_error(last_error):
+                raise RuntimeError(
+                    "The printer did not answer over Bluetooth LE. Make sure it is "
+                    "on, in range and not connected to another device."
+                ) from last_error
+            raise RuntimeError(f"Bluetooth LE connection failed: {last_error}")
         if last_error and _is_timeout_error(last_error):
             if pair_error:
                 raise RuntimeError(

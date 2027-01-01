@@ -374,12 +374,15 @@ async def execute_claimed_print_jobs(
                         else f"{exc.remedy} Then print again."
                     ),
                 ) from exc
+            is_lost = uncertain and isinstance(exc, ConnectionError)
             message = (
-                "The print job stopped. Some labels may already have printed."
+                "The connection to the printer was lost. Some labels may already have printed."
+                if is_lost
+                else "The print job stopped. Some labels may already have printed."
                 if uncertain
                 else "The printer rejected the job before label data was sent."
             )
-            raw_status = getattr(exc, "status_code", 500)
+            raw_status = getattr(exc, "status_code", 503 if is_lost else 500)
             raise _print_service_error(
                 job_id=job_id,
                 stage=str(getattr(exc, "stage", "print")),

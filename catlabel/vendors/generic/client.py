@@ -221,6 +221,9 @@ class _GenericBackendConnection:
     def set_flow_paused(self, paused: bool, *, payload: bytes = b"") -> None:
         self._backend.set_flow_paused(paused, payload=payload)
 
+    async def hold(self, seconds: float) -> None:
+        await self._backend.hold(seconds)
+
     def can_send_control_packet(self) -> bool:
         checker = getattr(self._backend, "can_send_control_packet", None)
         return bool(checker()) if callable(checker) else False

@@ -193,6 +193,9 @@ class V5CRuntimeController(RuntimeController):
             session.set_flow_paused(False, payload=packet.raw)
         elif packet.opcode == 0xA1:
             self._update_status(session, packet)
+            if self._active_scope is not None and self._active_scope.error is not None:
+                # A faulty printer does not resume, so wake the writer to stop it.
+                session.set_flow_paused(False, payload=packet.raw)
         elif packet.opcode == 0xAA:
             self._update_max_print_height(packet.payload)
         elif packet.opcode in (0xA8, 0xA9):
