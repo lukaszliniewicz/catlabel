@@ -1081,7 +1081,7 @@ class NiimbotClient(BasePrinterClient):
             await self._wait_for_page_index(waiter, variant=variant)
 
             current_stage = "end_print"
-            await self._wait_for_end_print_ack(len(encoded_rows))
+            await self._wait_for_end_print_ack(raster.height)
             return attempted
         except NiimbotPrintError as exc:
             if attempted:
