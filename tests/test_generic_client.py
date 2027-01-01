@@ -22,7 +22,6 @@ from catlabel.protocol.packet import (
 from catlabel.rendering.paper_layout import PaperImageLayout, iter_prepared_paper_images
 from catlabel.transport.bluetooth import SppBackend
 from catlabel.transport.bluetooth.types import DeviceInfo, DeviceTransport
-from catlabel.vendors.generic import client as generic_client_module
 from catlabel.vendors.generic.client import GenericClient
 from catlabel.vendors.generic.manifest import GenericManifest
 
@@ -488,9 +487,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     image.getpixel((0, 0))
             self.assertEqual(kwargs["timeout"], 1.0)
-            self.assertIs(
-                kwargs["reporter"], generic_client_module.reporting.DUMMY_REPORTER
-            )
+            self.assertIs(kwargs["reporter"], client.reporter)
             self.assertIs(kwargs["runtime_context"], client._runtime_context)
             sent_jobs.append(job)
 

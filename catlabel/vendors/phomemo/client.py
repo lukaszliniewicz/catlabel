@@ -4,7 +4,6 @@ from contextlib import ExitStack, suppress
 
 from PIL import Image, ImageOps
 
-from ... import reporting
 from ...core.resource_limits import (
     MAX_PRINT_JOBS,
     ResourceLimitError,
@@ -42,7 +41,7 @@ _RELEASED_STATUS_VARIANTS = frozenset({"m02", "m02s", "m02x", "t02"})
 class PhomemoClient(BasePrinterClient):
     def __init__(self, device, hardware_info, printer_profile, settings):
         super().__init__(device, hardware_info, printer_profile, settings)
-        self.transport = SppBackend()
+        self.transport = SppBackend(self.reporter)
         self._released_status: PhomemoReleasedStatus | None = None
 
     async def connect(self) -> bool:
@@ -138,13 +137,15 @@ class PhomemoClient(BasePrinterClient):
             raise
 
         if not status.observing:
-            reporting.DUMMY_REPORTER.warning(
+            self.reporter.warning(
                 short="Phomemo status observation unavailable",
                 detail=(
                     "Phomemo completion is unavailable and unverified on this "
                     "transport. Printing will continue with estimated page pacing."
                 ),
             )
+        else:
+            await status.query(self._send)
         self._released_status = status
 
     async def _send(self, data: bytes) -> None:

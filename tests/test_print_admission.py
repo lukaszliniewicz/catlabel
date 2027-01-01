@@ -16,11 +16,14 @@ from sqlmodel import SQLModel, create_engine
 from catlabel.api import routes_print
 from catlabel.core.resource_limits import ResourceLimitError
 from catlabel.printing.admission import DeviceAdmission, canonical_device_address
+from catlabel.printing.errors import PrinterNotReadyError
+from catlabel.protocol.status import PrinterStatusCode
 from catlabel.vendors import VendorRegistry
 
 
 class _FakeClient:
     def __init__(self) -> None:
+        self.warnings: list[str] = []
         self.connect_calls = 0
         self.disconnect_calls = 0
         self.print_calls = 0
@@ -594,6 +597,36 @@ class PrintAdmissionRouteTests(unittest.IsolatedAsyncioTestCase):
         write_detail = _error_detail(write_failure)
         self.assertEqual(write_detail["stage"], "print")
         self.assertTrue(write_detail["delivery_uncertain"])
+
+    async def test_a_printer_fault_is_explained_in_plain_words(self):
+        for uncertain, outcome, retryable in (
+            (True, "some labels may already be printed", False),
+            (False, "Nothing was printed", True),
+        ):
+            with self.subTest(uncertain=uncertain):
+
+                async def run_out_of_paper(uncertain=uncertain) -> None:
+                    error = PrinterNotReadyError(
+                        "V5X printer fault 0x01", PrinterStatusCode.PAPER_OUT
+                    )
+                    error.delivery_uncertain = uncertain
+                    raise error
+
+                self.client.print_hook = run_out_of_paper
+                detail = _error_detail(await self._execute_error())
+
+                self.assertIn("The printer is out of paper.", detail["message"])
+                self.assertIn(outcome, detail["message"])
+                self.assertIn("Load paper.", detail["suggestion"])
+                self.assertEqual(detail["code"], "paper_out")
+                self.assertEqual(detail["delivery_uncertain"], uncertain)
+                self.assertEqual(detail["retryable"], retryable)
+
+    async def test_warnings_from_the_printer_reach_the_receipt(self):
+        self.assertNotIn("warnings", await self._execute())
+        self.client.warnings = ["Funny LX retry limit exceeded"]
+        receipt = await self._execute()
+        self.assertEqual(receipt["warnings"], ["Funny LX retry limit exceeded"])
 
     async def test_validation_rejection_precedes_connect_and_releases_claim(self):
         self.client.validation_error = ResourceLimitError("split job exceeds limit")

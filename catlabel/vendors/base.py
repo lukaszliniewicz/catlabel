@@ -1,12 +1,16 @@
+import logging
 from abc import ABC, abstractmethod
 
 from PIL import Image
 
+from .. import reporting
 from ..core.resource_limits import (
     MAX_PRINT_JOBS,
     ResourceLimitError,
     validate_image_budget,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class BasePrinterClient(ABC):
@@ -16,6 +20,15 @@ class BasePrinterClient(ABC):
         self.printer_profile = printer_profile
         self.settings = settings
         self.last_error = None
+        self._warnings = reporting.WarningListSink()
+        self.reporter = reporting.Reporter(
+            (reporting.LoggingSink(logger), self._warnings)
+        )
+
+    @property
+    def warnings(self) -> list[str]:
+        """What the printer or its driver warned about during this print."""
+        return self._warnings.warnings
 
     @abstractmethod
     async def connect(self) -> bool:

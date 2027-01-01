@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import AsyncExitStack
 from typing import Any
 
 from .. import reporting
@@ -10,6 +10,7 @@ from ..protocol import (
     ProtocolStepOperation,
     ProtocolWriteChannel,
 )
+from .errors import PrinterNotReadyError
 from .runtime.base import PreparedRuntimeContext, RuntimeController
 from .runtime.factory import runtime_controller_for_device
 from .runtime.session import RuntimeConnectionSession
@@ -48,12 +49,15 @@ async def send_prepared_job(
     if controller is not None:
         await session.attach_runtime_controller(controller, timeout=timeout)
 
-    scope = (
-        controller.job_scope(session, job, timeout=timeout)
-        if controller is not None
-        else nullcontext()
-    )
-    async with scope:
+    async with AsyncExitStack() as scope:
+        if controller is not None:
+            try:
+                await scope.enter_async_context(
+                    controller.job_scope(session, job, timeout=timeout)
+                )
+            except PrinterNotReadyError as exc:
+                exc.delivery_uncertain = False  # Nothing of this job was sent.
+                raise
         await _send_job(session, connection, job, controller, timeout=timeout)
 
 

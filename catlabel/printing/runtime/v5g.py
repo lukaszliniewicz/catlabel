@@ -2,23 +2,27 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
 from ...protocol.families.v5g import (
     V5G_CONNECT_QUERY_PACKET,
+    V5G_FAULT_REASONS,
     V5G_TEMPERATURE_QUERY_PACKET,
     decode_density_payload,
     encode_density_payload,
 )
 from ...protocol.family import ProtocolFamily
 from ...protocol.packet import (
+    PrefixedPacketStreamDecoder,
     make_packet,
     prefixed_packet_opcode,
     prefixed_packet_payload,
     split_prefixed_packets,
 )
+from ..errors import PrinterNotReadyError
 from .base import RuntimeController
 
 
@@ -53,6 +57,7 @@ class _V5GSessionState:
     last_print_record_density: int | None = None
     last_print_mode_is_text: bool = False
     pending_reset_task: asyncio.Task | None = None
+    fault: int | None = None
 
 
 def supports_v5g_d2_status(density_profile_key: str | None) -> bool:
@@ -346,6 +351,7 @@ class V5GRuntimeController(RuntimeController):
         )
         self._density_profile = density_profile
         self._density_levels = density_levels
+        self._decoder = PrefixedPacketStreamDecoder(ProtocolFamily.V5G)
 
     def adopt_previous(self, previous: RuntimeController | None) -> None:
         if not isinstance(previous, V5GRuntimeController):
@@ -355,6 +361,7 @@ class V5GRuntimeController(RuntimeController):
         pending_reset_task = self._state.pending_reset_task
         density_profile = self._density_profile
         density_levels = self._density_levels
+        self._decoder = previous._decoder
         self._state = previous._state
         self._state.helper_kind = helper_kind or self._state.helper_kind
         self._state.density_profile_key = (
@@ -444,21 +451,39 @@ class V5GRuntimeController(RuntimeController):
     def prepare_standard_payload(self, session, data: bytes) -> bytes:
         return self._prepare_v5g_standard_payload(session, data)
 
-    def on_standard_send_started(self, session) -> None:
+    @asynccontextmanager
+    async def job_scope(self, session, job, *, timeout: float) -> AsyncIterator[None]:
+        """Stop the job when the printer reports that it cannot print."""
+        _ = session, job, timeout
+        self._raise_fault()
         self._state.printing = True
+        try:
+            yield
+            self._raise_fault()
+        finally:
+            self._state.printing = False
+            self._state.last_complete_time = time.time()
 
-    def on_standard_send_finished(self, session) -> None:
-        self._state.printing = False
-        self._state.last_complete_time = time.time()
+    async def before_write(self, session, *, size: int, timeout: float) -> None:
+        _ = session, size, timeout
+        if self._state.printing:
+            self._raise_fault()
+
+    def _raise_fault(self) -> None:
+        status = self._state.fault
+        if status is not None:
+            raise PrinterNotReadyError(
+                f"V5G printer status 0x{status:02x}", V5G_FAULT_REASONS[status]
+            )
 
     def handle_notification(self, session, payload: bytes) -> None:
-        opcode = prefixed_packet_opcode(payload, ProtocolFamily.V5G)
-        if opcode == 0xA3:
-            self._update_status(session, payload)
-        elif opcode == 0xD2:
-            self._update_d2_status(session, payload)
-        elif opcode == 0xD3:
-            self._update_temperature(session, payload)
+        for packet in self._decoder.feed(payload):
+            if packet.opcode == 0xA3:
+                self._update_status(session, packet.payload)
+            elif packet.opcode == 0xD2:
+                self._update_d2_status(session)
+            elif packet.opcode == 0xD3:
+                self._update_temperature(session, packet.payload)
 
     def _select_levels(self, *, is_text: bool) -> DensityLevels | None:
         if self._density_levels is not None:
@@ -686,11 +711,20 @@ class V5GRuntimeController(RuntimeController):
             return False
         return payload[0] == 0x01
 
-    def _update_status(self, session, payload: bytes) -> None:
-        raw = prefixed_packet_payload(payload, ProtocolFamily.V5G)
+    def _update_status(self, session, raw: bytes) -> None:
         if not raw:
             return
         status = raw[0]
+        if status in V5G_FAULT_REASONS:
+            if self._state.fault != status:
+                session.report_warning(
+                    short="V5G printer reported a fault",
+                    detail=f"{V5G_FAULT_REASONS[status]} (status 0x{status:02x})",
+                )
+            self._state.fault = status
+        elif status == 0x00 and not self._state.printing:
+            # During a job the first fault stands, even if the printer recovers.
+            self._state.fault = None
         if status == 0x00:
             self._state.didian_status = False
         elif status == 0x08:
@@ -701,15 +735,11 @@ class V5GRuntimeController(RuntimeController):
             f"V5G status status=0x{status:02x} didian={self._state.didian_status} d2={self._state.d2_status}"
         )
 
-    def _update_d2_status(self, session, payload: bytes) -> None:
-        raw = prefixed_packet_payload(payload, ProtocolFamily.V5G)
-        if raw is None:
-            return
+    def _update_d2_status(self, session) -> None:
         self._state.d2_status = True
         session.report_debug("V5G D2 status received")
 
-    def _update_temperature(self, session, payload: bytes) -> None:
-        raw = prefixed_packet_payload(payload, ProtocolFamily.V5G)
+    def _update_temperature(self, session, raw: bytes) -> None:
         if not raw:
             return
         previous = self._state.temperature_c

@@ -1,0 +1,58 @@
+"""Printer conditions that stop a job, adapted from TiMini-Print.
+
+Source: 361af97b7559fd7c8f77323b66ccd6a9388b6b44. See NOTICE for attribution.
+"""
+
+from __future__ import annotations
+
+from ..protocol.status import PrinterStatusCode
+
+_MESSAGES = {
+    PrinterStatusCode.PAPER_OUT: ("The printer is out of paper.", "Load paper."),
+    PrinterStatusCode.COVER_OPEN: ("The printer's cover is open.", "Close the cover."),
+    PrinterStatusCode.OVERHEATED: (
+        "The print head is too hot.",
+        "Let the printer cool down.",
+    ),
+    PrinterStatusCode.LOW_BATTERY: (
+        "The printer's battery is too low.",
+        "Charge the printer.",
+    ),
+    PrinterStatusCode.NOT_READY: (
+        "The printer is not ready.",
+        "Check the paper and the cover.",
+    ),
+    PrinterStatusCode.PRINTER_ERROR: (
+        "The printer reported a fault.",
+        "Check the paper, the cover and the battery.",
+    ),
+}
+
+
+class PrinterNotReadyError(RuntimeError):
+    """The printer reported a condition that stopped the job.
+
+    The text of the error keeps the protocol's own detail for diagnosis.
+    Never retry the job automatically, because labels may already be printed.
+    """
+
+    status_code = 503
+
+    def __init__(
+        self,
+        detail: str,
+        reason: PrinterStatusCode,
+        *other_reasons: PrinterStatusCode,
+    ) -> None:
+        super().__init__(detail)
+        self.reasons = tuple(dict.fromkeys((reason, *other_reasons)))
+        self.delivery_uncertain = True
+
+    @property
+    def message(self) -> str:
+        """Say what is wrong, in words for the person at the printer."""
+        return " ".join(_MESSAGES[reason][0] for reason in self.reasons)
+
+    @property
+    def remedy(self) -> str:
+        return " ".join(_MESSAGES[reason][1] for reason in self.reasons)

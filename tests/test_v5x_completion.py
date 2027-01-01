@@ -10,7 +10,10 @@ from tests.runtime_session_fake import RuntimeSessionFake
 
 
 class _FakeSession(RuntimeSessionFake):
-    def __init__(self, frames: list[bytes | None]) -> None:
+    def __init__(
+        self, controller: V5XRuntimeController, frames: list[bytes | None]
+    ) -> None:
+        self.controller = controller
         self.frames = frames
         self.debug: list[str] = []
         self.wait_labels: list[str] = []
@@ -22,15 +25,9 @@ class _FakeSession(RuntimeSessionFake):
         self.wait_labels.append(label)
         frame = self.frames.pop(0)
         if frame is not None:
+            self.controller.handle_notification(self, frame)
             self.assert_match = match(frame)
         return frame
-
-    def extract_prefixed_opcode(self, payload: bytes):
-        return payload[2] if payload.startswith(b"\x22\x21") else None
-
-    def extract_prefixed_payload(self, packet: bytes):
-        length = int.from_bytes(packet[4:6], "little")
-        return packet[6 : 6 + length]
 
     def report_debug(self, message: str) -> None:
         self.debug.append(message)
@@ -94,7 +91,9 @@ class V5XCompletionTests(unittest.IsolatedAsyncioTestCase):
     async def test_idle_status_finishes_without_active_polling(self) -> None:
         controller = V5XRuntimeController()
         controller._COMPLETION_GRACE_S = 0
-        session = _FakeSession([make_packet(0xA1, b"\x00", ProtocolFamily.V5X)])
+        session = _FakeSession(
+            controller, [make_packet(0xA1, b"\x00", ProtocolFamily.V5X)]
+        )
 
         await controller.wait_for_completion(session, timeout=0.01)
 
@@ -105,7 +104,7 @@ class V5XCompletionTests(unittest.IsolatedAsyncioTestCase):
     async def test_quiet_window_finishes_without_status_query(self) -> None:
         controller = V5XRuntimeController()
         controller._COMPLETION_GRACE_S = 0
-        session = _FakeSession([None])
+        session = _FakeSession(controller, [None])
 
         await controller.wait_for_completion(session, timeout=0.01)
 

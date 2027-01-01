@@ -10,6 +10,7 @@ from PIL import Image
 from ... import reporting
 from ...devices import get_ble_transport_profile
 from ...printing import build_raster_job, send_prepared_job
+from ...printing.errors import PrinterNotReadyError
 from ...printing.job_spool import ProtocolJobSpool
 from ...printing.runtime.base import PreparedRuntimeContext, RuntimeController
 from ...printing.runtime.factory import runtime_controller_for_device
@@ -96,8 +97,16 @@ def _chosen_density(capability: Mapping[str, Any], saved: int | None) -> int | N
 class _GenericBackendConnection:
     """Expose SppBackend through the printing runtime connection contract."""
 
-    def __init__(self, backend: SppBackend, *, chunk_size: int, delay_ms: int) -> None:
+    def __init__(
+        self,
+        backend: SppBackend,
+        *,
+        chunk_size: int,
+        delay_ms: int,
+        reporter: reporting.Reporter = reporting.DUMMY_REPORTER,
+    ) -> None:
         self._backend = backend
+        self._reporter = reporter
         self._chunk_size = chunk_size
         self._delay_ms = delay_ms
         self._controller: RuntimeController | None = None
@@ -127,7 +136,7 @@ class _GenericBackendConnection:
             return
         self._loop = asyncio.get_running_loop()
         self._loop_thread = threading.get_ident()
-        session = RuntimeConnectionSession(self, reporter=reporting.DUMMY_REPORTER)
+        session = RuntimeConnectionSession(self, reporter=self._reporter)
         self._session = session
         self._backend.register_notify_callback(self._handle_classic_notification)
         register_write_check = getattr(
@@ -144,9 +153,7 @@ class _GenericBackendConnection:
             try:
                 await self.stop_runtime_controller()
             except Exception as cleanup_error:
-                reporting.DUMMY_REPORTER.debug(
-                    short="Runtime cleanup", detail=str(cleanup_error)
-                )
+                self._reporter.debug(short="Runtime cleanup", detail=str(cleanup_error))
             raise
         self._initialized = True
 
@@ -280,7 +287,7 @@ class _GenericBackendConnection:
 class GenericClient(BasePrinterClient):
     def __init__(self, device, hardware_info, printer_profile, settings):
         super().__init__(device, hardware_info, printer_profile, settings)
-        self.backend = SppBackend()
+        self.backend = SppBackend(self.reporter)
         self.registry = PrinterModelRegistry.load()
         self.model_match = None
         if not getattr(device, "model", None):
@@ -550,13 +557,14 @@ class GenericClient(BasePrinterClient):
                 self.backend,
                 chunk_size=mtu,
                 delay_ms=delay_ms,
+                reporter=self.reporter,
             )
             self._runtime_connection = connection
         runtime_context = PreparedRuntimeContext(runtime_controller=runtime_controller)
         if runtime_controller is not None:
             runtime_session = RuntimeConnectionSession(
                 connection,
-                reporter=reporting.DUMMY_REPORTER,
+                reporter=self.reporter,
             )
             await runtime_session.attach_runtime_controller(
                 runtime_controller, timeout=1.0
@@ -658,14 +666,19 @@ class GenericClient(BasePrinterClient):
                     and protocol_family is not ProtocolFamily.PHOMEMO_ESC
                 ):
                     job = ProtocolJob(payload=job.payload, steps=job.steps)
-                await send_prepared_job(
-                    self.model,
-                    connection,
-                    job,
-                    timeout=1.0,
-                    reporter=reporting.DUMMY_REPORTER,
-                    runtime_context=runtime_context,
-                )
+                try:
+                    await send_prepared_job(
+                        self.model,
+                        connection,
+                        job,
+                        timeout=1.0,
+                        reporter=self.reporter,
+                        runtime_context=runtime_context,
+                    )
+                except PrinterNotReadyError as exc:
+                    # An earlier page may have printed, whatever became of this one.
+                    exc.delivery_uncertain = exc.delivery_uncertain or index > 0
+                    raise
 
                 if (
                     index < total_images - 1

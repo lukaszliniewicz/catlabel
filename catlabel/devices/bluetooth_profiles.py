@@ -65,6 +65,8 @@ _PROFILES = {
             write_delay_ms=30,
             flow_controlled=True,
         ),
+        # A full buffer can hold the printer for minutes on a long label.
+        flow_resume_timeout_s=600.0,
         write_without_response_payload_reserve=5,
     ),
     "phomemo_esc": BleTransportProfile(
@@ -100,7 +102,8 @@ _PROFILES = {
     ),
     "instaprint_core": BleTransportProfile(
         standard_chunk_cap=180,
-        standard_write_delay_ms=10,
+        # Faster writes garble the label. The printer has no flow control.
+        standard_write_delay_ms=70,
     ),
     "funny_lx": BleTransportProfile(
         preferred_service_uuid="0000ffe6-0000-1000-8000-00805f9b34fb",

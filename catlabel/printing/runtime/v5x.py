@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from ...protocol.families.base import SplitWritePlan
@@ -22,8 +24,18 @@ from ...protocol.packet import (
     prefixed_packet_opcode,
     prefixed_packet_payload,
 )
+from ...protocol.status import PrinterStatusCode
 from ...protocol.steps import ProtocolStep, ProtocolStepOperation, ProtocolWriteChannel
+from ..errors import PrinterNotReadyError
 from .base import RuntimeController
+
+_FAULT_GROUP = 0x01
+_FAULT_REASONS = {
+    0x01: PrinterStatusCode.PAPER_OUT,
+    0x09: PrinterStatusCode.PAPER_OUT,
+    0x04: PrinterStatusCode.OVERHEATED,
+    0x08: PrinterStatusCode.LOW_BATTERY,
+}
 
 
 @dataclass
@@ -52,6 +64,10 @@ class _V5XSessionState:
     pending_status_poll: asyncio.Task | None = None
     command_ack_events: dict[int, asyncio.Event] = field(default_factory=dict)
     connect_info_event: asyncio.Event | None = None
+    printing: bool = False
+    job_fault: int | None = None
+    status_count: int = 0
+    idle_since_finalizer: bool = False
 
 
 @dataclass(frozen=True)
@@ -155,6 +171,38 @@ class V5XRuntimeController(RuntimeController):
         self._state.command_ack_events.clear()
         self._state.last_a9_status = None
         self._state.connect_info_event = None
+
+    @asynccontextmanager
+    async def job_scope(self, session, job, *, timeout: float) -> AsyncIterator[None]:
+        """Stop the job at the first fault the printer reports during it."""
+        _ = session, job, timeout
+        # An earlier fault does not block a new job. The printer answers its
+        # start command, which is the current state of affairs.
+        self._state.job_fault = None
+        self._state.printing = True
+        try:
+            yield
+            self._raise_job_fault()
+        except TimeoutError:
+            # A printer that stopped often just falls silent. Name the cause.
+            self._raise_job_fault()
+            raise
+        finally:
+            self._state.printing = False
+            self._state.job_fault = None
+
+    async def before_write(self, session, *, size: int, timeout: float) -> None:
+        _ = session, size, timeout
+        if self._state.printing:
+            self._raise_job_fault()
+
+    def _raise_job_fault(self) -> None:
+        code = self._state.job_fault
+        if code is not None:
+            raise PrinterNotReadyError(
+                f"V5X printer fault 0x{code:02x}",
+                _FAULT_REASONS.get(code, PrinterStatusCode.PRINTER_ERROR),
+            )
 
     async def send_payload(self, session, data: bytes, *, timeout: float) -> bool:
         split = split_print_stream(data)
@@ -417,6 +465,7 @@ class V5XRuntimeController(RuntimeController):
         )
 
     async def _send_finalizer(self, session, packet: bytes, *, timeout: float) -> None:
+        self._state.idle_since_finalizer = False
         sent = await session.send_control_packet(packet, timeout=timeout)
         if not sent:
             raise RuntimeError("V5X finalizer send unavailable")
@@ -503,21 +552,22 @@ class V5XRuntimeController(RuntimeController):
         deadline = time.monotonic() + self._COMPLETION_MAX_S
         capped = True
         while time.monotonic() < deadline:
+            self._raise_job_fault()
+            if self._state.idle_since_finalizer:
+                session.report_debug("V5X reported idle (task_state=0); print finished")
+                capped = False
+                break
+            # The connection also offers frames from before the finalizer. Only
+            # a frame that arrives from now on raises the count.
+            seen = self._state.status_count
             frame = await session.wait_for_notification(
                 "V5X print completion 0xa1",
-                lambda payload: (
-                    prefixed_packet_opcode(payload, ProtocolFamily.V5X) == 0xA1
-                ),
+                lambda _payload, seen=seen: self._state.status_count != seen,
                 timeout=self._COMPLETION_QUIET_S,
                 required=False,
             )
             if frame is None:
                 session.report_debug("V5X status quiet; print assumed finished")
-                capped = False
-                break
-            raw = prefixed_packet_payload(frame, ProtocolFamily.V5X)
-            if raw and raw[0] == 0x00:
-                session.report_debug("V5X reported idle (task_state=0); print finished")
                 capped = False
                 break
         if capped:
@@ -526,6 +576,7 @@ class V5XRuntimeController(RuntimeController):
             )
         if self._COMPLETION_GRACE_S > 0:
             await asyncio.sleep(self._COMPLETION_GRACE_S)
+        self._raise_job_fault()
 
     def handle_notification(self, session, payload: bytes) -> None:
         if payload in V5X_NOTIFY_PAUSE_PACKETS:
@@ -629,11 +680,15 @@ class V5XRuntimeController(RuntimeController):
 
     async def _send_status_poll(self, session) -> None:
         await asyncio.sleep(0.7)
-        await self._send_command(session, V5X_STATUS_POLL_PACKET)
-        session.report_debug("scheduled status poll: 0xa3")
+        if await self._send_command(session, V5X_STATUS_POLL_PACKET):
+            session.report_debug("scheduled status poll: 0xa3")
 
-    async def _send_command(self, session, packet: bytes) -> None:
-        await session.send_control_packet(packet, timeout=1.0)
+    async def _send_command(self, session, packet: bytes) -> bool:
+        try:
+            return await session.send_control_packet(packet, timeout=1.0)
+        except PrinterNotReadyError:
+            # The job in progress reports this fault.
+            return False
 
     def _validate_command_ack(self, opcode: int) -> None:
         if opcode != 0xA9:
@@ -642,7 +697,10 @@ class V5XRuntimeController(RuntimeController):
         if status is None:
             raise RuntimeError("V5X start print response did not include a status byte")
         if status != 0x00:
-            raise RuntimeError(f"V5X start print was rejected (status=0x{status:02x})")
+            raise PrinterNotReadyError(
+                f"V5X start print was rejected (status=0x{status:02x})",
+                PrinterStatusCode.NOT_READY,
+            )
 
     def _adjust_density_payload(self, payload: bytes, context: _V5XJobContext) -> bytes:
         if len(payload) != 1:
@@ -751,7 +809,12 @@ class V5XRuntimeController(RuntimeController):
 
     def _update_status(self, session, payload: bytes) -> None:
         raw = prefixed_packet_payload(payload, ProtocolFamily.V5X)
-        if raw is None or len(raw) < 8:
+        if not raw:
+            return
+        self._state.status_count += 1
+        if raw[0] == 0x00:
+            self._state.idle_since_finalizer = True
+        if len(raw) < 8:
             return
         self._state.task_state = raw[0]
         self._state.task_state_name = self._task_state_name(raw[0])
@@ -759,6 +822,12 @@ class V5XRuntimeController(RuntimeController):
         self._state.temperature_c = raw[4]
         self._state.error_group = raw[6]
         self._state.error_code = raw[7]
+        if self._state.printing and raw[6] == _FAULT_GROUP:
+            if self._state.job_fault is None:
+                self._state.job_fault = raw[7]
+            # A printer that stopped may never ask for more data. Let the
+            # paused writer go on, so that it meets the fault.
+            session.set_flow_paused(False)
         self._handle_error_state(session, raw[6], raw[7])
 
     @staticmethod

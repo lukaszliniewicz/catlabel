@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -140,6 +141,36 @@ class StderrSink(ReportSink):
         if message.level in self._prefix_levels:
             prefix = "Warning: " if message.level == "warning" else "Error: "
         print(f"{prefix}{text}", file=self._stream)
+
+
+class LoggingSink(ReportSink):
+    """Write a printer session's messages to the application log."""
+
+    def __init__(self, logger: logging.Logger) -> None:
+        self._logger = logger
+
+    def emit(self, message: ReportMessage) -> None:
+        serious = message.level in {"warning", "error"}
+        self._logger.log(
+            logging.WARNING if serious else logging.DEBUG,
+            "%s: %s",
+            message.short,
+            message.detail or "",
+        )
+
+
+class WarningListSink(ReportSink):
+    """Collect the warnings of one print for its result."""
+
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+
+    def emit(self, message: ReportMessage) -> None:
+        if message.level != "warning":
+            return
+        text = ": ".join(part for part in (message.short, message.detail) if part)
+        if text not in self.warnings:
+            self.warnings.append(text)
 
 
 class QueueStatusSink(ReportSink):

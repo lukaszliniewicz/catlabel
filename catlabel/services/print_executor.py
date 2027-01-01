@@ -23,6 +23,7 @@ from ..printing.admission import (
     printer_admission,
     same_device_address,
 )
+from ..printing.errors import PrinterNotReadyError
 from ..transport.bluetooth import SppBackend
 from ..vendors import VendorRegistry
 from .printers import (
@@ -56,6 +57,7 @@ def _print_service_error(
     suggestion: str | None = None,
     delivery_uncertain: bool = False,
     code: str | None = None,
+    retryable: bool | None = None,
 ) -> ServiceError:
     detail: dict[str, Any] = {
         "message": message,
@@ -70,6 +72,8 @@ def _print_service_error(
         detail["suggestion"] = suggestion
     if code:
         detail["code"] = code
+    if retryable is not None:
+        detail["retryable"] = retryable
     return ServiceError(
         status_code,
         detail,
@@ -350,6 +354,26 @@ async def execute_claimed_print_jobs(
             await client.print_images(images, split_mode, dither=dither)
         except Exception as exc:
             uncertain = bool(getattr(exc, "delivery_uncertain", True))
+            if isinstance(exc, PrinterNotReadyError):
+                raise _print_service_error(
+                    job_id=job_id,
+                    stage="print",
+                    message=(
+                        f"{exc.message} Printing stopped, and some labels may already be printed."
+                        if uncertain
+                        else f"{exc.message} Nothing was printed."
+                    ),
+                    status_code=exc.status_code,
+                    exc=exc,
+                    delivery_uncertain=uncertain,
+                    code=exc.reasons[0].value,
+                    retryable=not uncertain,
+                    suggestion=(
+                        f"{exc.remedy} Check which labels were printed before you print the rest."
+                        if uncertain
+                        else f"{exc.remedy} Then print again."
+                    ),
+                ) from exc
             message = (
                 "The print job stopped. Some labels may already have printed."
                 if uncertain
@@ -380,12 +404,14 @@ async def execute_claimed_print_jobs(
                 raise pending_cancellation from cleanup_cancellation
             raise
 
+    warnings = getattr(client, "warnings", ())
     return {
         "status": "submitted",
         "submitted": submitted_labels,
         "physical_completion": "unverified",
         "job_id": job_id,
         "message": "Label data sent. Check the printer for the physical output.",
+        **({"warnings": list(warnings)} if warnings else {}),
     }
 
 

@@ -14,15 +14,20 @@ import asyncio
 import math
 import threading
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from typing import Protocol
 
 from ...core.resource_limits import MAX_DIMENSION
 from ...protocol.families.phomemo_replies import PhomemoReplyDecoder
+from ...protocol.status import PrinterStatusCode
+from ..errors import PrinterNotReadyError
 from .base import RuntimeController, RuntimeSessionApi
 
 _MAX_PAGE_DELAY_SEC = MAX_DIMENSION * 0.01375
+# Ask for the cover and the paper. Not every model answers.
+_STATE_QUERIES = ((b"\x1f\x11\x12", 0x05), (b"\x1f\x11\x11", 0x06))
+_STATE_REPLY_SEC = 0.5
 
 
 class PhomemoPacingTransport(Protocol):
@@ -55,6 +60,7 @@ class PhomemoReleasedStatus(RuntimeController):
         self._active = False
         self._start_offset = 0
         self._error: RuntimeError | None = None
+        self._answered: set[int] = set()
 
     @property
     def observing(self) -> bool:
@@ -106,40 +112,62 @@ class PhomemoReleasedStatus(RuntimeController):
                 self._sequence += 1
                 self._record_reply(reply.frame, reply.start_offset)
 
+    async def query(self, send: Callable[[bytes], Awaitable[None]]) -> None:
+        """Learn of an open cover or an empty roll before any label is sent."""
+        for command, opcode in _STATE_QUERIES:
+            self._answered.discard(opcode)
+            await send(command)
+            deadline = time.monotonic() + _STATE_REPLY_SEC
+            while opcode not in self._answered and time.monotonic() < deadline:
+                await asyncio.sleep(0.02)
+
     def _record_reply(self, frame: bytes, start_offset: int) -> None:
         opcode, value = frame[:2]
+        self._answered.add(opcode)
         if opcode == 0x05 and value in (0x98, 0x99):
             self._cover_open = value == 0x99
             if value == 0x99:
-                self._record_active_fault(start_offset, "Phomemo cover opened")
+                self._record_active_fault(
+                    start_offset, "Phomemo cover opened", PrinterStatusCode.COVER_OPEN
+                )
         elif opcode == 0x06:
             self._paper_out = value == 0x88
             if self._paper_out:
-                self._record_active_fault(start_offset, "Phomemo ran out of paper")
+                self._record_active_fault(
+                    start_offset,
+                    "Phomemo ran out of paper",
+                    PrinterStatusCode.PAPER_OUT,
+                )
         elif opcode == 0x03 and value in (0xA8, 0xA9):
             self._overheated = value == 0xA9
             if value == 0xA9:
                 self._record_active_fault(
                     start_offset,
                     "Phomemo print head overheated",
+                    PrinterStatusCode.OVERHEATED,
                 )
 
         if not self._active or start_offset < self._start_offset:
             return
         if opcode == 0x0B and value == 0xB8:
-            self._set_job_error("Phomemo cancelled the active print job")
+            self._set_job_error(RuntimeError("Phomemo cancelled the active print job"))
         elif opcode == 0x0F and value != 0x0C:
             self._set_job_error(
-                f"Phomemo reported print failure (status=0x{value:02x})"
+                PrinterNotReadyError(
+                    f"Phomemo reported print failure (status=0x{value:02x})",
+                    PrinterStatusCode.PRINTER_ERROR,
+                )
             )
 
-    def _record_active_fault(self, start_offset: int, message: str) -> None:
+    def _record_active_fault(
+        self, start_offset: int, message: str, reason: PrinterStatusCode
+    ) -> None:
         if self._active and start_offset >= self._start_offset:
-            self._set_job_error(message)
+            self._set_job_error(PrinterNotReadyError(message, reason))
 
-    def _set_job_error(self, message: str) -> None:
+    def _set_job_error(self, error: RuntimeError) -> None:
         if self._error is None:
-            self._error = RuntimeError(message)
+            self._error = error
 
     def _raise_if_not_ready_locked(self) -> None:
         if self._error is not None:
@@ -147,11 +175,17 @@ class PhomemoReleasedStatus(RuntimeController):
         if self._closed:
             raise RuntimeError("Phomemo status connection is closed")
         if self._cover_open:
-            raise RuntimeError("Phomemo cover is open")
+            raise PrinterNotReadyError(
+                "Phomemo cover is open", PrinterStatusCode.COVER_OPEN
+            )
         if self._paper_out:
-            raise RuntimeError("Phomemo is out of paper")
+            raise PrinterNotReadyError(
+                "Phomemo is out of paper", PrinterStatusCode.PAPER_OUT
+            )
         if self._overheated:
-            raise RuntimeError("Phomemo print head is overheated")
+            raise PrinterNotReadyError(
+                "Phomemo print head is overheated", PrinterStatusCode.OVERHEATED
+            )
 
     def raise_if_not_ready(self) -> None:
         with self._lock:
@@ -164,7 +198,11 @@ class PhomemoReleasedStatus(RuntimeController):
             if self._active:
                 raise RuntimeError("Phomemo already has an active released job")
             self._error = None
-            self._raise_if_not_ready_locked()
+            try:
+                self._raise_if_not_ready_locked()
+            except PrinterNotReadyError as exc:
+                exc.delivery_uncertain = False  # No label has been sent yet.
+                raise
             self._start_offset = self._decoder.received_byte_count
             self._active = True
         try:
