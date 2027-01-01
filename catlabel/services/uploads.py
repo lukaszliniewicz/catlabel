@@ -8,7 +8,8 @@ import math
 import os
 import tempfile
 import threading
-from contextlib import ExitStack, suppress
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager, suppress
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
 from typing import cast
@@ -33,6 +34,8 @@ from ..core.resource_limits import (
 
 _FONT_DIRECTORY = FONTS_DIRECTORY
 _FONT_PROMOTION_LOCK = threading.Lock()
+# PDFium is not thread-safe: two conversions at once crash the process.
+_PDFIUM_LOCK = threading.Lock()
 _PDF_SCALE = 203 / 72
 _PDF_RESPONSE_OVERHEAD_BYTES = 1024
 _PDF_DATA_URL_JSON_OVERHEAD_BYTES = 3
@@ -238,9 +241,27 @@ def _raise_if_pdf_conversion_stopped(stop_event: threading.Event | None) -> None
         raise _PdfConversionAborted
 
 
+@contextmanager
+def _exclusive_pdfium(stop_event: threading.Event | None) -> Generator[None]:
+    """Wait for PDFium, unless the caller asks this conversion to stop."""
+    while True:
+        _raise_if_pdf_conversion_stopped(stop_event)
+        if _PDFIUM_LOCK.acquire(timeout=0.1):
+            break
+    try:
+        yield
+    finally:
+        _PDFIUM_LOCK.release()
+
+
 def _convert_uploaded_pdf_sync(
     data: bytes, *, stop_event: threading.Event | None = None
 ) -> list[str]:
+    with _exclusive_pdfium(stop_event):
+        return _render_pdf_pages(data, stop_event)
+
+
+def _render_pdf_pages(data: bytes, stop_event: threading.Event | None) -> list[str]:
     _raise_if_pdf_conversion_stopped(stop_event)
     try:
         document = pdfium.PdfDocument(data)
