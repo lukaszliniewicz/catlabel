@@ -156,14 +156,14 @@ if ! verified_binary "$pixi"; then
     if ! verified_binary "$download"; then
         echo 'Pixi download failed checksum or size verification. The previous binary was preserved.' >&2; exit 4
     fi
-    chmod 755 -- "$download"
+    chmod 755 "$download" # On macOS, "--" after the mode would be a file name.
     if [[ "$("$download" --version)" != "pixi $version" ]]; then
         echo 'The verified Pixi binary could not start with the expected version.' >&2; exit 4
     fi
     mv -f -- "$download" "$pixi"
     download=''
 fi
-if [[ ! -x "$pixi" ]]; then chmod 755 -- "$pixi"; fi
+if [[ ! -x "$pixi" ]]; then chmod 755 "$pixi"; fi
 if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (( needs_browser || install_headless || install_ai || install_mcp )); then
     rm -f -- "$stamp"
     if (( repair )); then
