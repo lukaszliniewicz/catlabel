@@ -75,6 +75,14 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
                 found = printers.get_printer_profile(spelling, db_engine=self.engine)
                 self.assertEqual((found.id, found.energy), (updated.id, 5))
 
+        with Session(self.engine) as session:
+            session.add(PrinterProfile(mac_address="aa-bb-cc-dd-ee-ff", energy=1))
+            session.commit()
+        for spelling in ("aa-bb-cc-dd-ee-ff", "AA:BB:CC:DD:EE:FF"):
+            with self.subTest("a second entry of an older version", spelling=spelling):
+                found = printers.get_printer_profile(spelling, db_engine=self.engine)
+                self.assertEqual(found.id, updated.id)
+
         with self.assertRaises(ServiceError) as raised:
             printers.update_printer_profile(
                 profile.mac_address,

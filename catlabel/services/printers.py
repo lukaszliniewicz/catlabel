@@ -155,16 +155,16 @@ async def scan_printers(
 
 def find_printer_profile(session: Session, address: str) -> PrinterProfile | None:
     """Return the saved settings of a printer, however its address is spelled."""
-    exact = session.exec(
-        select(PrinterProfile).where(PrinterProfile.mac_address == address)
-    ).first()
-    return exact or next(
-        (
-            profile
-            for profile in session.exec(select(PrinterProfile))
-            if same_device_address(profile.mac_address, address)
-        ),
-        None,
+    profiles = [
+        profile
+        for profile in session.exec(select(PrinterProfile).order_by("id"))
+        if same_device_address(profile.mac_address, address)
+    ]
+    # Older versions could save one printer under several spellings. Prefer the one
+    # that a scan gives, so that every caller reads and changes the same settings.
+    return next(
+        (profile for profile in profiles if profile.mac_address.isupper()),
+        profiles[0] if profiles else None,
     )
 
 
