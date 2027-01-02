@@ -65,10 +65,6 @@ def supports_v5g_d2_status(density_profile_key: str | None) -> bool:
     return density_profile_key in {"mx06", "mx08", "mx09"}
 
 
-def supports_v5g_didian_status(density_profile_key: str | None) -> bool:
-    return density_profile_key in {"mx09"}
-
-
 def clamp_density_value(value: int) -> int:
     return max(0, min(0xFFFF, int(value)))
 
@@ -413,12 +409,6 @@ class V5GRuntimeController(RuntimeController):
             ),
             "density_levels": density_levels,
         }
-
-    def debug_update(self, **changes: object) -> None:
-        for key, value in changes.items():
-            if not hasattr(self._state, key):
-                raise KeyError(f"Unknown V5G debug field '{key}'")
-            setattr(self._state, key, value)
 
     async def initialize_connection(
         self, session, *, mtu_size: int, timeout: float

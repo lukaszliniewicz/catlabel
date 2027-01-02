@@ -21,7 +21,6 @@ from ...protocol.families.niimbot_core import (
     protocol_version,
 )
 from ...protocol.status import PrinterStatusCode
-from ...protocol.types import PixelFormat
 from ...rendering.paper_layout import (
     PaperImageLayout,
     plan_image_layout,
@@ -873,7 +872,7 @@ class NiimbotClient(BasePrinterClient):
         self, image: Image.Image, recipe: PrintRecipe, dither: bool
     ) -> tuple[bytes, int, tuple[bytes, ...]]:
         with closing(self._prepare_print_image(image)) as prepared:
-            raster = image_to_raster(prepared, PixelFormat.BW1, dither=dither)
+            raster = image_to_raster(prepared, dither=dither)
         head_width = self._layout().render_width_px
         rows = encode_d_rows(
             raster, count_width=0 if recipe.counts_whole_rows else head_width

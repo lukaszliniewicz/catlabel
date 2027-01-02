@@ -6,16 +6,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-from ...protocol.families.base import SplitWritePlan
 from ...protocol.families.v5x import (
     V5X_CONNECT_INIT_PACKET,
-    V5X_FINALIZE_PACKET,
     V5X_GET_SERIAL_PACKET,
     V5X_NOTIFY_PAUSE_PACKETS,
     V5X_NOTIFY_RESUME_PACKETS,
     V5X_STATUS_POLL_PACKET,
     build_sign_response,
-    split_print_stream,
 )
 from ...protocol.family import ProtocolFamily
 from ...protocol.packet import (
@@ -25,7 +22,7 @@ from ...protocol.packet import (
     prefixed_packet_payload,
 )
 from ...protocol.status import PrinterStatusCode
-from ...protocol.steps import ProtocolStep, ProtocolStepOperation, ProtocolWriteChannel
+from ...protocol.steps import ProtocolStep, ProtocolWriteChannel
 from ..errors import PrinterNotReadyError, mark_delivery, naming_faults
 from .base import RuntimeController
 
@@ -62,9 +59,9 @@ class _V5XSessionState:
     pending_sign_responses: set[asyncio.Task[None]] = field(default_factory=set)
     pending_get_serial: asyncio.Task | None = None
     pending_status_poll: asyncio.Task | None = None
-    command_ack_events: dict[int, asyncio.Event] = field(default_factory=dict)
     connect_info_event: asyncio.Event | None = None
     printing: bool = False
+    starting: bool = False
     job_fault: int | None = None
     status_count: int = 0
     idle_since_finalizer: bool = False
@@ -95,7 +92,6 @@ class V5XRuntimeController(RuntimeController):
         previous_state = previous._state
         previous_state.pending_get_serial = current_state.pending_get_serial
         previous_state.pending_status_poll = current_state.pending_status_poll
-        previous_state.command_ack_events = current_state.command_ack_events
         previous_state.connect_info_event = current_state.connect_info_event
         previous_state.pending_sign_responses.update(
             current_state.pending_sign_responses
@@ -123,17 +119,8 @@ class V5XRuntimeController(RuntimeController):
             "last_ab_status": self._state.last_ab_status,
             "mxw_sign_requested": self._state.mxw_sign_requested,
             "mxw_sign_responses_sent": self._state.mxw_sign_responses_sent,
-            "pending_command_ack_opcodes": sorted(
-                self._state.command_ack_events.keys()
-            ),
             "has_connect_info_event": self._state.connect_info_event is not None,
         }
-
-    def debug_update(self, **changes: object) -> None:
-        for key, value in changes.items():
-            if not hasattr(self._state, key):
-                raise KeyError(f"Unknown V5X debug field '{key}'")
-            setattr(self._state, key, value)
 
     async def initialize_connection(
         self, session, *, mtu_size: int, timeout: float
@@ -168,7 +155,6 @@ class V5XRuntimeController(RuntimeController):
         self._state.pending_sign_responses.clear()
         if pending_background:
             await asyncio.gather(*pending_background, return_exceptions=True)
-        self._state.command_ack_events.clear()
         self._state.last_a9_status = None
         self._state.connect_info_event = None
 
@@ -200,220 +186,50 @@ class V5XRuntimeController(RuntimeController):
                 _FAULT_REASONS.get(code, PrinterStatusCode.PRINTER_ERROR),
             )
 
-    async def send_payload(self, session, data: bytes, *, timeout: float) -> bool:
-        split = split_print_stream(data)
-        has_bulk = bool(split.bulk_payload)
-        self._validate_split_plan(split, has_bulk=has_bulk)
-        self._preflight(session, split, has_bulk=has_bulk)
-        await self._execute_split_plan(session, split, timeout=timeout)
-        return True
-
     async def send_protocol_steps(
-        self,
-        session,
-        steps: tuple[ProtocolStep, ...],
-        *,
-        timeout: float,
+        self, session, steps: tuple[ProtocolStep, ...], *, timeout: float
     ) -> bool:
-        split_result = self._split_protocol_steps(steps)
-        if split_result is None:
-            return False
-        split, has_bulk = split_result
-        self._validate_split_plan(split, has_bulk=has_bulk)
-        self._preflight(session, split, has_bulk=has_bulk)
-        await self._execute_split_plan(session, split, timeout=timeout)
+        if not session.can_send_control_packet_wait_notification():
+            raise RuntimeError("V5X atomic A9 acknowledgment unavailable")
+        context = self._job_context(steps)
+        density_changed = False
+        for step in steps:
+            if step.write_channel is ProtocolWriteChannel.BULK:
+                if not await session.send_bulk_payload(step.data, timeout=timeout):
+                    raise RuntimeError("V5X bulk payload send unavailable")
+                continue
+            packet, density = step.data, None
+            opcode = prefixed_packet_opcode(packet, ProtocolFamily.V5X)
+            if opcode == 0xA9:
+                delay_ms = self._compute_start_delay_ms(
+                    context, density_updated=density_changed
+                )
+                if delay_ms:
+                    await asyncio.sleep(delay_ms / 1000.0)
+                await self._start_print(session, packet, timeout=timeout)
+                continue
+            if opcode == 0xA2:
+                payload = prefixed_packet_payload(packet, ProtocolFamily.V5X) or b""
+                density = self._adjust_density_payload(payload, context)
+                if density == self._state.last_density_payload:
+                    continue
+                packet = make_packet(0xA2, density, ProtocolFamily.V5X)
+            elif opcode == 0xAD:
+                self._state.idle_since_finalizer = False
+            if not await session.send_control_packet(packet, timeout=timeout):
+                raise RuntimeError(f"V5X {step.label} could not be sent")
+            if density is not None:
+                self._state.last_density_payload = density
+                density_changed = True
         return True
 
-    def _split_protocol_steps(
-        self, steps: tuple[ProtocolStep, ...]
-    ) -> tuple[SplitWritePlan, bool] | None:
-        if any(
-            step.operation is not ProtocolStepOperation.SEND
-            or step.write_channel is ProtocolWriteChannel.STANDARD
-            for step in steps
-        ):
-            return None
-        leading: list[bytes] = []
-        trailing: list[bytes] = []
-        bulk_payload = b""
-        has_bulk = False
-        bulk_seen = False
-        for step in steps:
-            if step.write_channel is ProtocolWriteChannel.CONTROL:
-                (trailing if bulk_seen else leading).append(step.data)
-                continue
-            if step.write_channel is ProtocolWriteChannel.BULK:
-                if has_bulk:
-                    raise ValueError("V5X plans may contain at most one bulk step")
-                has_bulk = True
-                bulk_seen = True
-                bulk_payload = step.data
-        if not has_bulk:
-            start_index = next(
-                (
-                    index
-                    for index, packet in enumerate(leading)
-                    if prefixed_packet_opcode(packet, ProtocolFamily.V5X) == 0xA9
-                ),
-                None,
-            )
-            if start_index is not None:
-                trailing.extend(leading[start_index + 1 :])
-                leading = leading[: start_index + 1]
-        return (
-            SplitWritePlan(
-                commands=tuple(leading),
-                bulk_payload=bulk_payload,
-                trailing_commands=tuple(trailing),
-            ),
-            has_bulk,
-        )
-
-    def _validate_split_plan(self, split: SplitWritePlan, *, has_bulk: bool) -> None:
-        packets = split.commands + split.trailing_commands
-        if not packets:
-            raise ValueError("V5X plans must contain at least one control packet")
-        for packet in packets:
-            if not self._is_complete_control_packet(packet):
-                raise ValueError("V5X control step must contain one complete packet")
-
-        opcodes = [
-            prefixed_packet_opcode(packet, ProtocolFamily.V5X) for packet in packets
-        ]
-        start_indexes = [
-            index for index, opcode in enumerate(opcodes) if opcode == 0xA9
-        ]
-        if len(start_indexes) > 1:
-            raise ValueError("V5X plans may contain at most one A9 start command")
-        if split.bulk_payload and not has_bulk:
-            has_bulk = True
-        if has_bulk and not start_indexes:
-            raise ValueError("V5X bulk payload requires an A9 start command")
-
-        if start_indexes:
-            start_packet = packets[start_indexes[0]]
-            if not self._is_valid_start_packet(start_packet):
-                raise ValueError("Invalid V5X A9 start command")
-            if start_indexes[0] != len(split.commands) - 1:
-                raise ValueError("V5X A9 must be the final leading control command")
-            if (
-                not split.trailing_commands
-                or split.trailing_commands[-1] != V5X_FINALIZE_PACKET
-            ):
-                raise ValueError("V5X A9 job must end with its finalizer")
-            if any(opcode == 0xAD for opcode in opcodes[: start_indexes[0]]):
-                raise ValueError("V5X finalizer cannot precede the A9 start command")
-        else:
-            if has_bulk or split.bulk_payload:
-                raise ValueError("V5X raster payload requires an A9 start command")
-            finalizer_indexes = [
-                index for index, opcode in enumerate(opcodes) if opcode == 0xAD
-            ]
-            if finalizer_indexes and finalizer_indexes != [len(opcodes) - 1]:
-                raise ValueError("V5X finalizer must be the last control command")
-
-        if sum(opcode == 0xAD for opcode in opcodes) > 1:
-            raise ValueError("V5X plans may contain only one finalizer")
-
-    @staticmethod
-    def _is_complete_control_packet(packet: bytes) -> bool:
-        packet_length = prefixed_packet_length(packet, 0, ProtocolFamily.V5X)
-        return packet_length is not None and packet_length == len(packet)
-
-    @staticmethod
-    def _is_valid_start_packet(packet: bytes) -> bool:
-        prefix = ProtocolFamily.V5X.require_packet_prefix()
-        if not packet.startswith(prefix + b"\xa9\x00\x04\x00"):
-            return False
-        payload = prefixed_packet_payload(packet, ProtocolFamily.V5X)
-        return (
-            payload is not None
-            and len(payload) == 4
-            and payload[2] == 0x30
-            and payload[3] in (0x00, 0x01, 0x02, 0x03)
-            and packet.endswith(b"\x00\x00")
-        )
-
-    def _preflight(self, session, split: SplitWritePlan, *, has_bulk: bool) -> None:
-        if not session.can_send_control_packet():
-            raise RuntimeError("V5X control packet send unavailable")
-        if (has_bulk or split.bulk_payload) and not session.can_send_bulk_payload():
-            raise RuntimeError("V5X bulk payload send unavailable")
-        if (
-            any(
-                prefixed_packet_opcode(packet, ProtocolFamily.V5X) == 0xA9
-                for packet in split.commands + split.trailing_commands
-            )
-            and not session.can_send_control_packet_wait_notification()
-        ):
-            raise RuntimeError("V5X atomic A9 acknowledgment unavailable")
-
-    async def _execute_split_plan(
-        self,
-        session,
-        split: SplitWritePlan,
-        *,
-        timeout: float,
-    ) -> None:
-        split_context = self.build_split_context(session, split)
-        density_changed = False
-        for packet in split.commands:
-            prepared_packet, density_updated = self.prepare_split_command(
-                session, packet, split_context
-            )
-            if prepared_packet is None:
-                continue
-            packet = prepared_packet
-            opcode = prefixed_packet_opcode(packet, ProtocolFamily.V5X)
-            if opcode == 0xAD:
-                await self._send_finalizer(session, packet, timeout=timeout)
-                continue
-            density_changed = density_changed or density_updated
-            await self.before_split_command(
-                session,
-                packet,
-                split_context,
-                timeout=timeout,
-                density_updated=density_changed,
-            )
-            if opcode == 0xA9:
-                await self._send_a9_and_validate(session, packet, timeout=timeout)
-            else:
-                sent = await session.send_control_packet(packet, timeout=timeout)
-                if not sent:
-                    raise RuntimeError("V5X control packet send unavailable")
-            if density_updated:
-                density_payload = prefixed_packet_payload(packet, ProtocolFamily.V5X)
-                if density_payload is not None:
-                    self._state.last_density_payload = density_payload
-
-        if split.bulk_payload:
-            sent = await session.send_bulk_payload(split.bulk_payload, timeout=timeout)
-            if not sent:
-                raise RuntimeError("V5X bulk payload send unavailable")
-
-        for packet in split.trailing_commands:
-            if packet == V5X_FINALIZE_PACKET:
-                await self._send_finalizer(session, packet, timeout=timeout)
-                continue
-            sent = await session.send_control_packet(packet, timeout=timeout)
-            if not sent:
-                raise RuntimeError("V5X trailing control packet send unavailable")
-
-    async def _send_a9_and_validate(
-        self, session, packet: bytes, *, timeout: float
-    ) -> None:
-        ack_token = self.arm_command_ack(session, packet)
-        self._state.last_a9_status = None
+    async def _start_print(self, session, packet: bytes, *, timeout: float) -> None:
+        """Start a label, and ask again for a minute while the printer is busy."""
+        remaining = self._A9_ACCEPTANCE_WINDOW_S
+        deadline = time.monotonic() + remaining
+        self._state.starting = True
         try:
-            deadline = time.monotonic() + self._A9_ACCEPTANCE_WINDOW_S
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError(
-                        "Timed out waiting for V5X start print acceptance"
-                    )
-
+            while remaining > 0:
                 self._state.last_a9_status = None
                 reply = await session.send_control_packet_wait_notification(
                     packet,
@@ -422,29 +238,16 @@ class V5XRuntimeController(RuntimeController):
                     timeout=min(timeout, remaining),
                     required=True,
                 )
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(
-                        "Timed out waiting for V5X start print acceptance"
-                    )
-                status = self._extract_status_byte(session, reply or b"")
-                self._state.last_a9_status = status
-                if status == 0x01:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise TimeoutError(
-                            "Timed out waiting for V5X start print acceptance"
-                        )
-                    await asyncio.sleep(min(self._A9_BUSY_RETRY_DELAY_S, remaining))
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError(
-                            "Timed out waiting for V5X start print acceptance"
-                        )
-                    continue
-
-                self._validate_command_ack(0xA9)
-                return
+                self._state.last_a9_status = self._extract_status_byte(reply or b"")
+                if self._state.last_a9_status != 0x01:
+                    self._check_start_reply()
+                    return
+                remaining = deadline - time.monotonic()
+                await asyncio.sleep(max(0, min(self._A9_BUSY_RETRY_DELAY_S, remaining)))
+                remaining = deadline - time.monotonic()
         finally:
-            self.clear_command_ack(session, ack_token)
+            self._state.starting = False
+        raise TimeoutError("Timed out waiting for V5X start print acceptance")
 
     @staticmethod
     def _is_valid_a9_notification(payload: bytes) -> bool:
@@ -460,84 +263,22 @@ class V5XRuntimeController(RuntimeController):
             and len(raw) >= 1
         )
 
-    async def _send_finalizer(self, session, packet: bytes, *, timeout: float) -> None:
-        self._state.idle_since_finalizer = False
-        sent = await session.send_control_packet(packet, timeout=timeout)
-        if not sent:
-            raise RuntimeError("V5X finalizer send unavailable")
-
-    def build_split_context(self, session, split) -> _V5XJobContext:
-        is_gray = False
-        for packet in split.commands:
-            if prefixed_packet_opcode(packet, ProtocolFamily.V5X) != 0xA9:
-                continue
-            payload = prefixed_packet_payload(packet, ProtocolFamily.V5X)
-            if payload is None:
-                continue
-            if len(payload) >= 4:
-                is_gray = payload[3] in (0x02, 0x03)
-            break
-        coverage_ratio = 0.0
-        if split.bulk_payload and not is_gray:
-            total_bits = len(split.bulk_payload) * 8
-            if total_bits > 0:
-                black_bits = sum(chunk.bit_count() for chunk in split.bulk_payload)
-                coverage_ratio = black_bits / total_bits
-        return _V5XJobContext(coverage_ratio=coverage_ratio, is_gray=is_gray)
-
-    def prepare_split_command(
-        self, session, packet: bytes, split_context: _V5XJobContext
-    ) -> tuple[bytes | None, bool]:
-        opcode = prefixed_packet_opcode(packet, ProtocolFamily.V5X)
-        if opcode != 0xA2:
-            return packet, False
-        payload = prefixed_packet_payload(packet, ProtocolFamily.V5X)
-        if payload is None:
-            return packet, False
-        adjusted_payload = self._adjust_density_payload(payload, split_context)
-        if adjusted_payload != payload:
-            packet = make_packet(0xA2, adjusted_payload, ProtocolFamily.V5X)
-            payload = adjusted_payload
-        if self._state.last_density_payload == payload:
-            session.report_debug(
-                f"skipping unchanged V5X density packet: {payload.hex()}"
-            )
-            return None, False
-        return packet, True
-
-    async def before_split_command(
-        self,
-        session,
-        packet: bytes,
-        split_context: _V5XJobContext,
-        *,
-        timeout: float,
-        density_updated: bool,
-    ) -> None:
-        opcode = prefixed_packet_opcode(packet, ProtocolFamily.V5X)
-        if opcode == 0xA9:
-            delay_ms = self._compute_start_delay_ms(
-                split_context, density_updated=density_updated
-            )
-            if delay_ms > 0:
-                await asyncio.sleep(delay_ms / 1000.0)
-
-    def arm_command_ack(
-        self, session, packet: bytes
-    ) -> tuple[int, asyncio.Event] | None:
-        opcode = prefixed_packet_opcode(packet, ProtocolFamily.V5X)
-        if opcode != 0xA9:
-            return None
-        event = asyncio.Event()
-        self._state.command_ack_events[opcode] = event
-        return opcode, event
-
-    def clear_command_ack(self, session, ack_token) -> None:
-        if ack_token is None:
-            return
-        opcode, event = ack_token
-        if self._state.command_ack_events.get(opcode) is event:
-            self._state.command_ack_events.pop(opcode, None)
+    @staticmethod
+    def _job_context(steps: tuple[ProtocolStep, ...]) -> _V5XJobContext:
+        start = next(
+            step.data
+            for step in steps
+            if prefixed_packet_opcode(step.data, ProtocolFamily.V5X) == 0xA9
+        )
+        if start[9] in (0x02, 0x03):
+            return _V5XJobContext(is_gray=True)
+        raster = b"".join(
+            step.data
+            for step in steps
+            if step.write_channel is ProtocolWriteChannel.BULK
+        )
+        black = int.from_bytes(raster).bit_count()
+        return _V5XJobContext(coverage_ratio=black / max(1, len(raster) * 8))
 
     async def wait_for_completion(self, session, *, timeout: float) -> None:
         # V5X devices stream A1 state while the mechanism is moving. Waiting is
@@ -592,9 +333,6 @@ class V5XRuntimeController(RuntimeController):
             self._mark_status_poll_ack(session)
         elif opcode == 0xA6:
             self._schedule_get_serial(session)
-        elif opcode == 0xA9:
-            if self._is_valid_a9_notification(payload):
-                self._release_command_ack(session, 0xA9)
         elif opcode == 0xAB:
             self._update_ab_status(session, payload)
         elif opcode == 0xB0:
@@ -620,12 +358,6 @@ class V5XRuntimeController(RuntimeController):
         finally:
             if self._state.connect_info_event is event:
                 self._state.connect_info_event = None
-
-    def _release_command_ack(self, session, opcode: int) -> None:
-        event = self._state.command_ack_events.get(opcode)
-        if event is not None and not event.is_set():
-            event.set()
-            session.report_debug(f"command ack: 0x{opcode:02x}")
 
     def _release_connect_info(self, session) -> None:
         if (
@@ -663,7 +395,7 @@ class V5XRuntimeController(RuntimeController):
             return
         if not session.can_send_control_packet():
             return
-        if 0xA9 in self._state.command_ack_events:
+        if self._state.starting:
             return
         try:
             loop = asyncio.get_running_loop()
@@ -688,9 +420,7 @@ class V5XRuntimeController(RuntimeController):
             # The job in progress reports this fault.
             return False
 
-    def _validate_command_ack(self, opcode: int) -> None:
-        if opcode != 0xA9:
-            return
+    def _check_start_reply(self) -> None:
         status = self._state.last_a9_status
         if status is None:
             raise RuntimeError("V5X start print response did not include a status byte")
@@ -797,7 +527,8 @@ class V5XRuntimeController(RuntimeController):
             "ffffffffffff",
         }
 
-    def _extract_status_byte(self, session, payload: bytes) -> int | None:
+    @staticmethod
+    def _extract_status_byte(payload: bytes) -> int | None:
         raw = prefixed_packet_payload(payload, ProtocolFamily.V5X)
         packet_length = prefixed_packet_length(payload, 0, ProtocolFamily.V5X)
         if raw and packet_length == len(payload):

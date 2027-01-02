@@ -38,14 +38,6 @@ def supported_paper_modes(_variant: str | None) -> tuple[PaperMode, ...]:
     return (PaperMode.PLAIN,)
 
 
-def advance_paper_cmd(_dpi: int, _family, _variant: str | None = None) -> bytes:
-    return _FEED_AFTER_PRINT
-
-
-def retract_paper_cmd(_dpi: int, _family, _variant: str | None = None) -> bytes:
-    return b""
-
-
 def _density_command(density: int | None) -> bytes:
     value = _DEFAULT_DENSITY if density is None else density
     return _DENSITY_PREFIX + bytes([max(0, min(255, int(value)))])
@@ -62,8 +54,6 @@ BEHAVIOR = ProtocolBehavior(
     supported_protocol_variants=("ctp500",),
     supported_paper_modes=(PaperMode.PLAIN,),
     supported_paper_modes_resolver=supported_paper_modes,
-    advance_paper_builder=advance_paper_cmd,
-    retract_paper_builder=retract_paper_cmd,
     job_builder=build_job,
     print_controls=("density",),
 )

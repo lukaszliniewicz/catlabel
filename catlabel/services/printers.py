@@ -59,11 +59,6 @@ def get_supported_models() -> dict[str, Any]:
     return {"models": cast(list[dict[str, Any]], vendor_registry.get_all_models())}
 
 
-def get_printer_model_info(name: str) -> dict[str, Any]:
-    vendor_registry: Any = VendorRegistry
-    return cast(dict[str, Any], vendor_registry.identify_device(name))
-
-
 def hardware_catalog_hash(*, vendor_registry: Any = VendorRegistry) -> str:
     """Hash the exact public model catalog using its canonical JSON form."""
     payload = json.dumps(

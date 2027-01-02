@@ -7,13 +7,7 @@ from ..plan import ProtocolPlan
 from ..types import ImageEncoding, ImagePipelineConfig, PaperMode
 from .base import PrintJobRequest, ProtocolBehavior
 from .eleph_hprt_esc import (
-    advance_paper_cmd as advance_paper_cmd,
-)
-from .eleph_hprt_esc import (
     build_job as _build_eleph_hprt_job,
-)
-from .eleph_hprt_esc import (
-    retract_paper_cmd as retract_paper_cmd,
 )
 
 
@@ -35,8 +29,6 @@ BEHAVIOR = ProtocolBehavior(
     },
     supported_protocol_variants=("zl1",),
     supported_paper_modes=(PaperMode.TAG, PaperMode.PLAIN, PaperMode.BLACK_TAG),
-    advance_paper_builder=advance_paper_cmd,
-    retract_paper_builder=retract_paper_cmd,
     job_builder=build_job,
     print_controls=("density",),
 )

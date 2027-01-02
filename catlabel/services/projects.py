@@ -70,7 +70,7 @@ def _require_category(category_id: int | None, session: Session) -> None:
         raise ProjectServiceError(400, "Category does not exist.")
 
 
-def _project_detail(project: Project) -> dict[str, Any]:
+def project_detail(project: Project) -> dict[str, Any]:
     return {
         "id": project.id,
         "name": project.name,
@@ -177,13 +177,12 @@ def create_project(
     project: ProjectCreate,
     *,
     db_engine: Engine,
-    _write_lock: Any | None = None,
 ) -> Project:
     name = _validated_name(project.name)
     if project.canvas_state is None:
         raise ProjectServiceError(400, "canvas_state must be an object.")
     canvas_state = _validated_canvas_state(project.canvas_state)
-    with _write_lock_for_call(_write_lock), Session(db_engine) as session:
+    with _project_write_lock, Session(db_engine) as session:
         _require_category(project.category_id, session)
         db_project = Project(
             name=name,
@@ -201,7 +200,7 @@ def create_project(
 def list_projects(*, db_engine: Engine) -> list[dict[str, Any]]:
     with Session(db_engine) as session:
         return [
-            _project_detail(project) for project in session.exec(select(Project)).all()
+            project_detail(project) for project in session.exec(select(Project)).all()
         ]
 
 
@@ -255,7 +254,7 @@ def get_project(project_id: int, *, db_engine: Engine) -> Project:
 
 
 def get_project_document(project_id: int, *, db_engine: Engine) -> dict[str, Any]:
-    return _project_detail(get_project(project_id, db_engine=db_engine))
+    return project_detail(get_project(project_id, db_engine=db_engine))
 
 
 def _revision_error(status_code: int, current_revision: int) -> ProjectServiceError:
@@ -284,9 +283,8 @@ def update_project(
     project_update: ProjectUpdate,
     *,
     db_engine: Engine,
-    _write_lock: Any | None = None,
 ) -> Project:
-    with _write_lock_for_call(_write_lock), Session(db_engine) as session:
+    with _project_write_lock, Session(db_engine) as session:
         db_project = session.get(Project, project_id)
         if db_project is None:
             raise ProjectServiceError(404, "Project not found")
@@ -333,10 +331,8 @@ def update_project(
         return db_project
 
 
-def delete_project(
-    project_id: int, *, db_engine: Engine, _write_lock: Any | None = None
-) -> dict[str, str]:
-    with _write_lock_for_call(_write_lock), Session(db_engine) as session:
+def delete_project(project_id: int, *, db_engine: Engine) -> dict[str, str]:
+    with _project_write_lock, Session(db_engine) as session:
         db_project = session.get(Project, project_id)
         if db_project is None:
             raise ProjectServiceError(404, "Project not found")
@@ -377,10 +373,9 @@ def create_category(
     category: CategoryCreate,
     *,
     db_engine: Engine,
-    _write_lock: Any | None = None,
 ) -> Category:
     name = _validated_name(category.name)
-    with _write_lock_for_call(_write_lock), Session(db_engine) as session:
+    with _project_write_lock, Session(db_engine) as session:
         _require_category(category.parent_id, session)
         db_category = Category(name=name, parent_id=category.parent_id)
         session.add(db_category)
@@ -394,10 +389,8 @@ def update_category(
     category_update: CategoryUpdate,
     *,
     db_engine: Engine,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    _write_lock: Any | None = None,
 ) -> Category:
-    with _write_lock_for_call(_write_lock), Session(db_engine) as session:
+    with _project_write_lock, Session(db_engine) as session:
         db_category = session.get(Category, category_id)
         if db_category is None:
             raise ProjectServiceError(404, "Category not found")
@@ -416,7 +409,7 @@ def update_category(
                     raise ProjectServiceError(
                         400, "Circular category reference detected."
                     )
-                if len(visited) >= max_tree_nodes:
+                if len(visited) >= MAX_TREE_NODES:
                     raise ProjectServiceError(400, "Category tree exceeds node limit.")
                 visited.add(current_check_id)
                 check_category = session.get(Category, current_check_id)
@@ -431,9 +424,7 @@ def update_category(
         return db_category
 
 
-def _delete_category_recursive(
-    category_id: int, session: Session, *, max_tree_nodes: int = MAX_TREE_NODES
-) -> None:
+def _delete_category_recursive(category_id: int, session: Session) -> None:
     """Collect and validate the complete subtree before scheduling deletions."""
     root = session.get(Category, category_id)
     if root is None:
@@ -446,7 +437,7 @@ def _delete_category_recursive(
         assert category.id is not None
         if category.id in visited:
             raise ProjectServiceError(400, "Circular category reference detected.")
-        if len(visited) >= max_tree_nodes:
+        if len(visited) >= MAX_TREE_NODES:
             raise ProjectServiceError(400, "Category tree exceeds node limit.")
         visited.add(category.id)
         categories.append(category)
@@ -469,11 +460,9 @@ def delete_category(
     category_id: int,
     *,
     db_engine: Engine,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    _write_lock: Any | None = None,
 ) -> dict[str, str]:
-    with _write_lock_for_call(_write_lock), Session(db_engine) as session:
-        _delete_category_recursive(category_id, session, max_tree_nodes=max_tree_nodes)
+    with _project_write_lock, Session(db_engine) as session:
+        _delete_category_recursive(category_id, session)
         session.commit()
         return {"status": "deleted"}
 
@@ -528,8 +517,6 @@ def _export_tree(
     session: Session,
     *,
     exporter: _Exporter | None = None,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    max_tree_depth: int = MAX_TREE_DEPTH,
 ) -> dict[str, Any]:
     exporter = exporter or _Exporter(None, MAX_EXPORT_BYTES)
     visited: set[int] = set()
@@ -538,7 +525,7 @@ def _export_tree(
     def export_node(current_id: int | None, depth: int) -> dict[str, Any]:
         nonlocal node_count
         node_count += 1
-        if depth > max_tree_depth or node_count > max_tree_nodes:
+        if depth > MAX_TREE_DEPTH or node_count > MAX_TREE_NODES:
             raise ProjectServiceError(400, "Category tree exceeds export limits.")
         name = "Root"
         if current_id is not None:
@@ -559,7 +546,7 @@ def _export_tree(
             select(Project).where(Project.category_id == current_id)
         ).all():
             node_count += 1
-            if depth + 1 > max_tree_depth or node_count > max_tree_nodes:
+            if depth + 1 > MAX_TREE_DEPTH or node_count > MAX_TREE_NODES:
                 raise ProjectServiceError(400, "Category tree exceeds export limits.")
             children.append(exporter.project(project))
         return {"type": "category", "name": name, "children": children}
@@ -582,8 +569,6 @@ def export_filesystem(
     project_id: int | None = None,
     db_engine: Engine,
     artifacts: ArtifactStore | None = None,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    max_tree_depth: int = MAX_TREE_DEPTH,
 ) -> dict[str, Any]:
     """Export one project, a folder or everything, with its pictures inside."""
     exporter = _Exporter(artifacts, MAX_EXPORT_BYTES)
@@ -598,18 +583,11 @@ def export_filesystem(
                 category_id,
                 session,
                 exporter=exporter,
-                max_tree_nodes=max_tree_nodes,
-                max_tree_depth=max_tree_depth,
             )
     return {"catlabel_export_version": "1.0", "data": data}
 
 
-def _validate_import_tree(
-    data: object,
-    *,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    max_tree_depth: int = MAX_TREE_DEPTH,
-) -> dict[str, Any]:
+def _validate_import_tree(data: object) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ProjectServiceError(400, "Export data must be a tree object.")
     root = cast(dict[str, Any], data).copy()
@@ -618,7 +596,7 @@ def _validate_import_tree(
     while pending:
         node, depth = pending.pop()
         node_count += 1
-        if depth > max_tree_depth or node_count > max_tree_nodes:
+        if depth > MAX_TREE_DEPTH or node_count > MAX_TREE_NODES:
             raise ProjectServiceError(400, "Import tree exceeds limits.")
         if not isinstance(node, dict):
             raise ProjectServiceError(400, "Import nodes must be objects.")
@@ -629,7 +607,7 @@ def _validate_import_tree(
             if not isinstance(children, list):
                 raise ProjectServiceError(400, "Category children must be a list.")
             typed_children = cast(list[object], children)
-            if len(typed_children) > max_tree_nodes - node_count:
+            if len(typed_children) > MAX_TREE_NODES - node_count:
                 raise ProjectServiceError(400, "Import tree exceeds limits.")
             copied_children: list[object] = []
             for child in typed_children:
@@ -683,13 +661,9 @@ def import_tree(
     target_category_id: int | None,
     *,
     db_engine: Engine,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    max_tree_depth: int = MAX_TREE_DEPTH,
 ) -> dict[str, str]:
     validated_data = _validate_import_tree(
         data,
-        max_tree_nodes=max_tree_nodes,
-        max_tree_depth=max_tree_depth,
     )
     try:
         with _project_write_lock, Session(db_engine) as session, session.begin():
@@ -707,8 +681,6 @@ def import_filesystem(
     target_category_id: int | None,
     *,
     db_engine: Engine,
-    max_tree_nodes: int = MAX_TREE_NODES,
-    max_tree_depth: int = MAX_TREE_DEPTH,
 ) -> dict[str, str]:
     if not isinstance(payload, dict):
         raise ProjectServiceError(400, "Invalid export file format.")
@@ -719,10 +691,4 @@ def import_filesystem(
         typed_payload.get("data"),
         target_category_id,
         db_engine=db_engine,
-        max_tree_nodes=max_tree_nodes,
-        max_tree_depth=max_tree_depth,
     )
-
-
-def _write_lock_for_call(write_lock: Any | None) -> Any:
-    return _project_write_lock if write_lock is None else write_lock

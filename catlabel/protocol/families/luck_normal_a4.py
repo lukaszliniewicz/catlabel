@@ -150,7 +150,5 @@ BEHAVIOR = ProtocolBehavior(
     supported_protocol_variants=RECIPE.supported_variants(),
     supported_paper_modes=RECIPE.supported_paper_modes(),
     supported_paper_modes_resolver=RECIPE.supported_paper_modes,
-    advance_paper_builder=RECIPE.build_advance_paper,
-    retract_paper_builder=RECIPE.build_retract_paper,
     job_builder=RECIPE.build_job,
 )

@@ -77,17 +77,6 @@ class SettingsRouteTests(unittest.TestCase):
             self.assertEqual(response.status_code, status)
         self.assertEqual(self.client.get("/api/presets").json(), supplied)
 
-    def test_an_address_needs_all_its_lines(self) -> None:
-        address = {"alias": "Home", "name": "Ada", "street": "1 Lane"}
-        self.assertEqual(
-            self.client.post("/api/addresses", json=address).status_code, 422
-        )
-        address |= {"zip": "1", "city": "York", "country": "UK"}
-        saved = self.client.post("/api/addresses", json=address).json()
-        self.assertEqual(self.client.get("/api/addresses").json(), [saved])
-        self.client.delete(f"/api/addresses/{saved['id']}")
-        self.assertEqual(self.client.get("/api/addresses").json(), [])
-
 
 if __name__ == "__main__":
     unittest.main()

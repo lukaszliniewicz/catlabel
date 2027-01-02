@@ -1,7 +1,8 @@
 from ...protocol.families import get_protocol_behavior
 from ...protocol.families.v5g import V5G_DENSITY_MAX, V5G_DENSITY_MIN
+from ...protocol.family import ProtocolFamily
+from ...protocol.types import PaperMode
 from ..manifest import VendorManifest
-from ..utils import extract_raw_hardware_info
 from .client import GenericClient
 from .models import PrinterModel, PrinterModelRegistry
 
@@ -22,6 +23,56 @@ def _papers(model: PrinterModel) -> list[dict]:
         }
         for paper in model.paper_presets
     ]
+
+
+def _paper_modes(model: PrinterModel) -> list[str]:
+    behavior = get_protocol_behavior(model.protocol_family)
+    if model.supported_paper_modes:
+        return list(model.supported_paper_modes)
+    resolve = behavior.supported_paper_modes_resolver
+    if resolve is not None:
+        return [mode.value for mode in resolve(model.protocol_variant)]
+    return [mode.value for mode in behavior.supported_paper_modes]
+
+
+def _hardware_info(model: PrinterModel) -> dict:
+    name = model.head_name.strip().strip("-_") or model.model_no
+    is_printmaster = (
+        model.protocol_family is ProtocolFamily.PHOMEMO_ESC
+        and model.protocol_variant in {"printmaster_m110", "printmaster_m120"}
+    )
+    minimum = model.min_energy or 1
+    default = max(minimum, model.moderation_energy or 5000)
+    heat = (minimum, default, model.max_energy or default)
+    if model.max_energy == 0:
+        heat = (0, 0, 0)
+    return {
+        "name": f"{name} (PrintMaster, experimental)" if is_printmaster else name,
+        "support_state": "experimental" if is_printmaster else "supported",
+        "support_note": model.testing_note,
+        "vendor": model.vendor,
+        "width_px": model.width,
+        "width_mm": round(model.width / model.dev_dpi * 25.4, 1),
+        "dpi": model.dev_dpi,
+        "model": model.model_no,
+        "model_no": model.model_no,
+        "model_id": model.model_no,
+        "default_speed": model.img_print_speed,
+        "min_energy": heat[0],
+        "default_energy": heat[1],
+        "max_energy": heat[2],
+        "max_speed": model.max_speed,
+        "min_density": model.min_density,
+        "default_density": model.default_density,
+        "max_density": model.max_density,
+        "media_type": model.media_type,
+        "protocol_family": model.protocol_family.value,
+        "protocol_variant": model.protocol_variant,
+        "supported_paper_modes": [
+            {"value": mode, "label": PaperMode(mode).label}
+            for mode in _paper_modes(model)
+        ],
+    }
 
 
 class GenericManifest(VendorManifest):
@@ -232,7 +283,7 @@ class GenericManifest(VendorManifest):
         return PrinterModelRegistry.load().knows_name(name)
 
     def _describe(self, model: PrinterModel) -> dict:
-        raw = extract_raw_hardware_info(model)
+        raw = _hardware_info(model)
         raw["vendor_display"] = self.display_name
         raw["apps"] = PrinterModelRegistry.load().apps(model)
         raw["capabilities"] = self._build_capabilities(raw)

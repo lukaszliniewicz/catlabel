@@ -10,13 +10,13 @@ from catlabel.protocol import (
     PaperMode,
     ProtocolFamily,
 )
-from catlabel.protocol._builders import _build_job
 from catlabel.protocol.families.v5g import (
     decode_density_payload,
     encode_density_payload,
 )
 from catlabel.protocol.packet import prefixed_packet_length
 from catlabel.raster import PixelFormat, RasterBuffer
+from tests.protocol_jobs import build_job
 
 
 def _packets(payload: bytes, family: ProtocolFamily) -> list[bytes]:
@@ -44,7 +44,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             formats=(PixelFormat.BW1,),
             encoding=ImageEncoding.V5G_DOT,
         )
-        payload = _build_job(
+        payload = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
             is_text=False,
@@ -89,7 +89,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             formats=(PixelFormat.BW1,),
             encoding=ImageEncoding.LEGACY_RAW,
         )
-        payload = _build_job(
+        payload = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
             is_text=False,
@@ -135,7 +135,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             "paper_mode": PaperMode.A4_SHEET,
             "a4_sheet_max_height": 100,
         }
-        signed_payload = _build_job(pixels=[0] * (8 * 101), **common)
+        signed_payload = build_job(pixels=[0] * (8 * 101), **common)
         signed_tail = next(
             packet
             for packet in _packets(signed_payload, ProtocolFamily.LEGACY)
@@ -144,7 +144,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         self.assertEqual(signed_tail[2], 0xA0)
         self.assertEqual(signed_tail[6:9], b"\x01\x00\x11")
 
-        fullsheet_payload = _build_job(
+        fullsheet_payload = build_job(
             pixels=[0] * 8,
             a4xii=True,
             **{key: value for key, value in common.items() if key != "lsb_first"},
@@ -167,7 +167,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         )
         tails = []
         for lsb_first in (True, False):
-            payload = _build_job(
+            payload = build_job(
                 pixels=[0] * 8,
                 width=8,
                 is_text=False,
@@ -200,7 +200,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             formats=(PixelFormat.BW1,),
             encoding=ImageEncoding.LEGACY_RAW,
         )
-        fullsheet = _build_job(
+        fullsheet = build_job(
             pixels=[0] * (8 * 24),
             width=8,
             is_text=False,
@@ -220,7 +220,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         )
         self.assertIn(b"\x1bd\x13", fullsheet)
 
-        large_feed = _build_job(
+        large_feed = build_job(
             pixels=[0] * 8,
             width=8,
             is_text=False,
@@ -239,7 +239,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         )
         self.assertIn(b"\x1bd\xff\x1bd\x24", large_feed)
 
-        normal_feed = _build_job(
+        normal_feed = build_job(
             pixels=[0] * 8,
             width=8,
             is_text=False,
@@ -258,7 +258,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         self.assertIn(b"\x1bd\x03", normal_feed)
         self.assertNotIn(b"\x1bd\xff", normal_feed)
 
-        two_bands = _build_job(
+        two_bands = build_job(
             pixels=[0] * (8 * 25),
             width=8,
             is_text=False,
@@ -286,7 +286,7 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         width, height = 16, 30
         pixels = [int((x + y) % 3 == 0) for y in range(height) for x in range(width)]
         with patch.object(RasterBuffer, "validate", counted):
-            payload = _build_job(
+            payload = build_job(
                 pixels=pixels,
                 width=width,
                 is_text=False,
@@ -337,8 +337,8 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             "page_count": 2,
             "page_flow": PageFlow.CONTINUOUS,
         }
-        first_page = _build_job(page_index=1, **common)
-        last_page = _build_job(page_index=2, **common)
+        first_page = build_job(page_index=1, **common)
+        last_page = build_job(page_index=2, **common)
         self.assertTrue(first_page.startswith(b"\x1b@"))
         self.assertNotIn(b"\x1bd\x03", first_page)
         self.assertFalse(last_page.startswith(b"\x1b@"))
@@ -366,8 +366,8 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             "page_count": 2,
             "page_flow": PageFlow.CONTINUOUS,
         }
-        first_page = _build_job(page_index=1, **common)
-        last_page = _build_job(page_index=2, **common)
+        first_page = build_job(page_index=1, **common)
+        last_page = build_job(page_index=2, **common)
         self.assertFalse(
             any(
                 packet[2] in (0xA0, 0xA1)
@@ -382,8 +382,8 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         )
 
         professional = {**common, "protocol_variant": "professional"}
-        first_professional_page = _build_job(page_index=1, **professional)
-        last_professional_page = _build_job(page_index=2, **professional)
+        first_professional_page = build_job(page_index=1, **professional)
+        last_professional_page = build_job(page_index=2, **professional)
         self.assertTrue(
             any(
                 packet[2] == 0xA6

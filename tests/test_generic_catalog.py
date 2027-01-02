@@ -9,7 +9,6 @@ from catlabel.raster import PixelFormat
 from catlabel.vendors.generic.manifest import GenericManifest
 from catlabel.vendors.generic.models import DetectionRule, PrinterModelRegistry
 from catlabel.vendors.registry import VendorRegistry
-from catlabel.vendors.utils import extract_raw_hardware_info
 
 
 class GenericCatalogTests(unittest.TestCase):
@@ -192,9 +191,7 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertEqual(model.default_density, 130)
         self.assertEqual(model.max_density, 150)
 
-        capabilities = GenericManifest()._build_capabilities(
-            extract_raw_hardware_info(model)
-        )
+        capabilities = GenericManifest()._describe(model)["capabilities"]
         density = capabilities["density"]
         self.assertEqual(density["min"], 1)
         self.assertEqual(density["max"], 200)
@@ -216,9 +213,7 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertIsNotNone(model)
         if model is None:
             self.fail("mx02 profile should exist")
-        capabilities = GenericManifest()._build_capabilities(
-            extract_raw_hardware_info(model)
-        )
+        capabilities = GenericManifest()._describe(model)["capabilities"]
 
         self.assertIsNone(capabilities["density"]["default"])
         self.assertEqual(capabilities["density"]["max"], 200)

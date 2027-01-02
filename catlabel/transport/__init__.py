@@ -1,3 +1,1 @@
-from .serial import SerialTransport
-
-__all__ = ["SerialTransport"]
+"""Connections to printers."""

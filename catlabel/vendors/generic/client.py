@@ -298,7 +298,6 @@ class GenericClient(BasePrinterClient):
         if model is None:
             raise HTTPException(500, detail="Unable to resolve printer model.")
         self.model = model
-        self._runtime_context = PreparedRuntimeContext()
         self._runtime_connection: _GenericBackendConnection | None = None
 
     def _selected_paper(self):
@@ -540,7 +539,6 @@ class GenericClient(BasePrinterClient):
                 runtime_controller=runtime_controller,
                 capabilities=runtime_controller.runtime_capabilities(),
             )
-        self._runtime_context = runtime_context
         runtime_caps = runtime_context.capabilities
         controls = runtime_caps.print_controls if runtime_caps is not None else None
         if controls is not None:
@@ -597,9 +595,7 @@ class GenericClient(BasePrinterClient):
                 return False
             page_index, image = page
             try:
-                raster = image_to_raster(
-                    image, pipeline_config.default_format, dither=dither
-                )
+                raster = image_to_raster(image, dither=dither)
                 jobs.append(
                     build_raster_job(
                         model=self.model,

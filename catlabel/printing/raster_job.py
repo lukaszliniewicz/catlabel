@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..protocol._builders import _build_job_model_from_raster_set
+from ..protocol.builder import build_plan
+from ..protocol.families import PrintJobRequest
 from ..protocol.family import ProtocolFamily
 from ..protocol.job import ProtocolJob
 from ..protocol.runtime import RuntimePrintCapabilities
@@ -41,7 +42,7 @@ def build_raster_job(
         left_padding_pixels=left_padding_pixels,
     )
 
-    payload, steps = _build_job_model_from_raster_set(
+    request = PrintJobRequest(
         raster_set=raster_set,
         is_text=is_text,
         speed=speed,
@@ -49,7 +50,9 @@ def build_raster_job(
         density=density,
         blackening=blackening,
         lsb_first=not model.a4xii,
-        protocol_family=protocol_family or model.protocol_family,
+        protocol_family=ProtocolFamily.from_value(
+            protocol_family or model.protocol_family
+        ),
         protocol_variant=(
             model.protocol_variant if protocol_variant is None else protocol_variant
         ),
@@ -68,4 +71,5 @@ def build_raster_job(
         runtime_capabilities=runtime_capabilities,
         page_flow=page_flow,
     )
-    return ProtocolJob(payload=payload, steps=steps, wait_for_completion=True)
+    plan = build_plan(request)
+    return ProtocolJob(payload=plan.payload, steps=plan.steps, wait_for_completion=True)

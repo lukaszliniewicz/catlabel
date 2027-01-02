@@ -4,10 +4,11 @@ import unittest
 from types import SimpleNamespace
 
 from catlabel.printing import build_raster_job
-from catlabel.protocol import PageFlow, PrinterProtocol, ProtocolFamily
+from catlabel.protocol import PageFlow, ProtocolFamily
 from catlabel.protocol.families import PrintJobRequest, get_protocol_behavior
 from catlabel.protocol.types import ImageEncoding, PaperMode
 from catlabel.raster import PixelFormat, RasterBuffer, RasterSet
+from tests.protocol_jobs import build_job
 
 
 class ReleasedElephAndToPrintTests(unittest.TestCase):
@@ -177,53 +178,24 @@ class ReleasedElephAndToPrintTests(unittest.TestCase):
         self.assertNotIn(position, continuous_hprt.payload)
         self.assertIn(position, final_hprt.payload)
 
-    def test_public_printer_protocol_threads_continuous_page_flow(self) -> None:
-        behavior = get_protocol_behavior(ProtocolFamily.TOPRINT_TSPL)
-
-        class Profile:
-            dev_dpi = 203
-            can_print_label = False
-            post_print_feed_count = 0
-            one_length = 0
-            a4xii = False
-            default_protocol_family = ProtocolFamily.TOPRINT_TSPL
-
-            @staticmethod
-            def select_speed(*, is_text: bool) -> int:
-                _ = is_text
-                return 4
-
-            @staticmethod
-            def select_energy(*, is_text: bool, blackening: int) -> int:
-                _ = is_text, blackening
-                return 5
-
-            @staticmethod
-            def select_density(*, is_text: bool, blackening: int) -> int:
-                _ = is_text, blackening
-                return 9
-
-        device = SimpleNamespace(
-            profile=Profile(),
-            protocol_family=ProtocolFamily.TOPRINT_TSPL,
-            protocol_variant="p1",
-            image_pipeline=behavior.default_image_pipeline,
-        )
-        raster = RasterBuffer(
+    def test_a_continuous_strip_leaves_no_gap_between_labels(self) -> None:
+        job = build_job(
             self.pixels,
             width=8,
-            pixel_format=PixelFormat.BW1,
-        )
-        job = PrinterProtocol(device).build_job(
-            RasterSet.from_single(raster),
-            is_text=False,
+            speed=4,
+            lsb_first=False,
+            protocol_family=ProtocolFamily.TOPRINT_TSPL,
+            protocol_variant="p1",
+            image_pipeline=get_protocol_behavior(
+                ProtocolFamily.TOPRINT_TSPL
+            ).default_image_pipeline,
             paper_mode=PaperMode.PLAIN,
             page_index=1,
             page_count=2,
             page_flow=PageFlow.CONTINUOUS,
         )
-        self.assertIn(b"SIZE 1 mm,0.12 mm\r\n", job.payload)
-        self.assertNotIn(b"SIZE 1 mm,5.12 mm\r\n", job.payload)
+        self.assertIn(b"SIZE 1 mm,0.12 mm\r\n", job)
+        self.assertNotIn(b"SIZE 1 mm,5.12 mm\r\n", job)
 
     def test_page_flow_marks_physical_page_boundaries(self) -> None:
         raster_set = RasterSet.from_single(

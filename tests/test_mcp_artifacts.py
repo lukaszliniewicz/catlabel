@@ -139,7 +139,7 @@ class ArtifactStoreTests(unittest.TestCase):
             )
         self.assertEqual(raised.exception.code, "artifact_quota_exceeded")
 
-        self.store.unpin("plan:held")
+        self.store.pin("plan:held", [])
         self.assertEqual(self.store.reap(), 1)
         small_store = ArtifactStore(self.engine, self.artifact_root, quota_bytes=6)
         self.addCleanup(small_store.close)

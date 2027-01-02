@@ -73,10 +73,6 @@ class ProtocolFamily(ProtocolStrEnum):
     def packet_prefix(self) -> bytes | None:
         return self.spec.packet_prefix
 
-    @property
-    def uses_prefixed_packets(self) -> bool:
-        return self.packet_prefix is not None
-
     def require_packet_prefix(self) -> bytes:
         prefix = self.packet_prefix
         if prefix is None:

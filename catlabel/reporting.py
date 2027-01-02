@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -117,32 +116,6 @@ class ReportSink:
         raise NotImplementedError
 
 
-class StderrSink(ReportSink):
-    def __init__(
-        self,
-        *,
-        stream=None,
-        levels: Iterable[str] | None = None,
-        prefix_levels: Iterable[str] | None = None,
-    ) -> None:
-        self._stream = stream or sys.stderr
-        self._levels: set[str] = set(levels or {"warning", "error"})
-        if prefix_levels is None:
-            prefix_levels = {"warning", "error"}
-        self._prefix_levels: set[str] = set(prefix_levels)
-
-    def emit(self, message: ReportMessage) -> None:
-        if message.level not in self._levels:
-            return
-        text = message.detail or message.short
-        if not text:
-            return
-        prefix = ""
-        if message.level in self._prefix_levels:
-            prefix = "Warning: " if message.level == "warning" else "Error: "
-        print(f"{prefix}{text}", file=self._stream)
-
-
 class LoggingSink(ReportSink):
     """Write a printer session's messages to the application log."""
 
@@ -171,24 +144,6 @@ class WarningListSink(ReportSink):
         text = ": ".join(part for part in (message.short, message.detail) if part)
         if text not in self.warnings:
             self.warnings.append(text)
-
-
-class QueueStatusSink(ReportSink):
-    def __init__(self, queue, *, show_warnings: bool = True) -> None:
-        self._queue = queue
-        self._show_warnings = show_warnings
-
-    def emit(self, message: ReportMessage) -> None:
-        if message.level == "status":
-            if message.short:
-                self._queue.put(("status", message.short))
-            return
-        if message.level == "error":
-            if message.short:
-                self._queue.put(("error", message.short))
-            return
-        if message.level == "warning" and self._show_warnings and message.short:
-            self._queue.put(("status", f"Warning: {message.short}"))
 
 
 _DEFAULT_MESSAGE_CATALOG = MessageCatalog()

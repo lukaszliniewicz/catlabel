@@ -341,29 +341,10 @@ class _BleakTransportSession:
             data = self._runtime_controller.prepare_standard_payload(self, data)
             self._runtime_controller.track_outgoing_query_status(self, data)
         try:
-            response = self._resolve_response_mode(
-                self.bindings.write_char,
-                self.bindings.write_selection_strategy,
-                self.bindings.write_response_preference,
-            )
-            self.report_debug(
-                f"write mode response={response} strategy={self.bindings.write_selection_strategy} "
-                f"char={self.bindings.write_char_uuid}"
-            )
-            mtu_payload = self._effective_mtu_payload(
-                self.bindings.write_char,
-                mtu_size,
-                response=response,
-                reserve=self._transport_profile.write_without_response_payload_reserve,
-                verified_payload=self._verified_payload,
-            )
-            await self._write_chunks(
+            await self._write_standard(
                 client,
-                self.bindings.write_char,
                 data,
-                response=response,
-                chunk_size=min(mtu_payload, self._transport_profile.standard_chunk_cap),
-                delay_seconds=self._transport_profile.standard_write_delay_ms / 1000.0,
+                mtu_size=mtu_size,
                 timeout=timeout,
                 wait_for_flow=self._transport_profile.flow_controlled_standard_write,
             )
@@ -544,46 +525,37 @@ class _BleakTransportSession:
             if waiter in self._notification_waiters:
                 self._notification_waiters.remove(waiter)
 
-    @staticmethod
-    def _find_characteristic_by_uuid(
-        services: Iterable[object],
-        char_uuid: str,
+    async def _write_standard(
+        self,
+        client: Any,
+        data: bytes,
         *,
-        preferred_service_uuid: str = "",
-    ) -> Any | None:
-        target = _BleWriteEndpointResolver._normalize_uuid(char_uuid)
-        preferred_service = _BleWriteEndpointResolver._normalize_uuid(
-            preferred_service_uuid
+        mtu_size: int,
+        timeout: float,
+        wait_for_flow: bool = False,
+    ) -> None:
+        response = self._resolve_response_mode(
+            self.bindings.write_char,
+            self.bindings.write_selection_strategy,
+            self.bindings.write_response_preference,
         )
-        if preferred_service:
-            for service in services:
-                service_uuid = _BleWriteEndpointResolver._normalize_uuid(
-                    getattr(service, "uuid", "")
-                )
-                if service_uuid != preferred_service:
-                    continue
-                for characteristic in getattr(service, "characteristics", []):
-                    if (
-                        _BleWriteEndpointResolver._normalize_uuid(
-                            getattr(characteristic, "uuid", "")
-                        )
-                        == target
-                    ):
-                        return characteristic
-        for service in services:
-            for characteristic in getattr(service, "characteristics", []):
-                if (
-                    _BleWriteEndpointResolver._normalize_uuid(
-                        getattr(characteristic, "uuid", "")
-                    )
-                    == target
-                ):
-                    return characteristic
-        return None
-
-    @classmethod
-    def find_notify_characteristic(cls, services: Iterable[object]) -> Any | None:
-        return _BleWriteEndpointResolver.find_notify_characteristic(services)
+        payload = self._effective_mtu_payload(
+            self.bindings.write_char,
+            mtu_size,
+            response=response,
+            reserve=self._transport_profile.write_without_response_payload_reserve,
+            verified_payload=self._verified_payload,
+        )
+        await self._write_chunks(
+            client,
+            self.bindings.write_char,
+            data,
+            response=response,
+            chunk_size=min(payload, self._transport_profile.standard_chunk_cap),
+            delay_seconds=self._transport_profile.standard_write_delay_ms / 1000.0,
+            timeout=timeout,
+            wait_for_flow=wait_for_flow,
+        )
 
     def _resolve_response_mode(
         self,
@@ -663,28 +635,8 @@ class _BleakTransportSession:
     async def send_control_packet(self, packet: bytes, *, timeout: float = 1.0) -> bool:
         if not self.can_send_control_packet():
             return False
-        response = self._resolve_response_mode(
-            self.bindings.write_char,
-            self.bindings.write_selection_strategy,
-            self.bindings.write_response_preference,
-        )
-        await self._write_chunks(
-            self._client,
-            self.bindings.write_char,
-            packet,
-            response=response,
-            chunk_size=min(
-                self._effective_mtu_payload(
-                    self.bindings.write_char,
-                    self._mtu_size,
-                    response=response,
-                    reserve=self._transport_profile.write_without_response_payload_reserve,
-                    verified_payload=self._verified_payload,
-                ),
-                self._transport_profile.standard_chunk_cap,
-            ),
-            delay_seconds=self._transport_profile.standard_write_delay_ms / 1000.0,
-            timeout=timeout,
+        await self._write_standard(
+            self._client, packet, mtu_size=self._mtu_size, timeout=timeout
         )
         return True
 
@@ -701,27 +653,10 @@ class _BleakTransportSession:
     async def send_standard_payload(self, data: bytes, *, timeout: float = 1.0) -> bool:
         if not self.can_send_standard_payload():
             return False
-        response = self._resolve_response_mode(
-            self.bindings.write_char,
-            self.bindings.write_selection_strategy,
-            self.bindings.write_response_preference,
-        )
-        await self._write_chunks(
+        await self._write_standard(
             self._client,
-            self.bindings.write_char,
             data,
-            response=response,
-            chunk_size=min(
-                self._effective_mtu_payload(
-                    self.bindings.write_char,
-                    self._mtu_size,
-                    response=response,
-                    reserve=self._transport_profile.write_without_response_payload_reserve,
-                    verified_payload=self._verified_payload,
-                ),
-                self._transport_profile.standard_chunk_cap,
-            ),
-            delay_seconds=self._transport_profile.standard_write_delay_ms / 1000.0,
+            mtu_size=self._mtu_size,
             timeout=timeout,
             wait_for_flow=self._transport_profile.flow_controlled_standard_write,
         )

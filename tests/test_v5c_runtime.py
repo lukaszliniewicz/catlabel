@@ -518,15 +518,6 @@ class V5CRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     )
                 self.assertEqual(connection.writes, [])
 
-    async def test_a_job_without_its_phases_is_rejected_before_write(self) -> None:
-        connection = _V5CConnection()
-        payload = _job(wait=False).payload
-        with self.assertRaisesRegex(ValueError, "must keep"):
-            await self._send(
-                connection, ProtocolJob(payload=payload, wait_for_completion=False)
-            )
-        self.assertEqual(connection.writes, [])
-
     async def test_standard_write_failure_is_not_retried(self) -> None:
         connection = _V5CConnection(fail_write_index=2)
 

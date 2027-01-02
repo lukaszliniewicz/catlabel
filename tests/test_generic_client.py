@@ -519,7 +519,6 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                     image.getpixel((0, 0))
             self.assertEqual(kwargs["timeout"], 1.0)
             self.assertIs(kwargs["reporter"], client.reporter)
-            self.assertIs(kwargs["runtime_context"], client._runtime_context)
             sent_jobs.append(job)
 
         sleep = AsyncMock()
@@ -857,16 +856,8 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(backend.writes), 2)
         self.assertTrue(all(runtime is None for _, runtime in backend.writes))
-        self.assertIsInstance(
-            client._runtime_context.runtime_controller, V5GRuntimeController
-        )
-        self.assertGreaterEqual(len(backend.attached), 1)
-        self.assertTrue(
-            all(
-                controller is client._runtime_context.runtime_controller
-                for controller in backend.attached
-            )
-        )
+        self.assertEqual(len(set(map(id, backend.attached))), 1)
+        self.assertIsInstance(backend.attached[0], V5GRuntimeController)
 
     async def test_v5g_raw_density_uses_high_energy_and_quality_together(self) -> None:
         device = DeviceInfo("MX11", "00:11:22:33:44:55")

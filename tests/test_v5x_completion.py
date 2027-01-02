@@ -4,7 +4,6 @@ import unittest
 
 from catlabel.printing.runtime.v5x import V5XRuntimeController
 from catlabel.protocol import ProtocolFamily
-from catlabel.protocol.families.v5x import V5X_FINALIZE_PACKET
 from catlabel.protocol.packet import make_packet
 from tests.runtime_session_fake import RuntimeSessionFake
 
@@ -70,24 +69,6 @@ class _FakeSendSession(RuntimeSessionFake):
 
 
 class V5XCompletionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_runtime_owns_command_and_bulk_stream_routing(self) -> None:
-        controller = V5XRuntimeController()
-        session = _FakeSendSession()
-        command = make_packet(0xA2, b"\x5d", ProtocolFamily.V5X)
-        start = bytes.fromhex("2221A9000400000130000000")
-        bulk = b"\x00"
-
-        handled = await controller.send_payload(
-            session,
-            command + start + bulk + V5X_FINALIZE_PACKET,
-            timeout=0.01,
-        )
-
-        self.assertTrue(handled)
-        self.assertEqual(session.control, [command, V5X_FINALIZE_PACKET])
-        self.assertEqual(session.atomic, [start])
-        self.assertEqual(session.bulk, [bulk])
-
     async def test_idle_status_finishes_without_active_polling(self) -> None:
         controller = V5XRuntimeController()
         controller._COMPLETION_GRACE_S = 0

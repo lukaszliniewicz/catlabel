@@ -10,12 +10,10 @@ from catlabel.protocol import (
     PageFlow,
     ProtocolFamily,
 )
-from catlabel.protocol._builders import _build_job
-from catlabel.protocol.commands import advance_paper_cmd, retract_paper_cmd
-from catlabel.protocol.families import get_protocol_behavior
 from catlabel.protocol.families.eleph_hprt_esc import _image_cmd
 from catlabel.protocol.types import PaperMode
 from catlabel.raster import PixelFormat, RasterBuffer
+from tests.protocol_jobs import build_job
 
 _TOPRINT = ProtocolFamily.TOPRINT_TSPL
 _P1 = ImageEncoding.TOPRINT_TSPL_BITMAP
@@ -32,7 +30,7 @@ def _build_p1(
     page_count: int = 1,
     density: int | None = 0,
 ) -> bytes:
-    return _build_job(
+    return build_job(
         pixels=pixels,
         width=width,
         is_text=False,
@@ -201,19 +199,6 @@ class ToPrintP1CurrentRecipeTests(unittest.TestCase):
         )
         self.assertIn(b"DENSITY 0\r\n", payload)
         self.assertNotIn(b"DENSITY 9\r\n", payload)
-
-    def test_manual_motion_is_not_advertised_or_built_for_p1(self) -> None:
-        behavior = get_protocol_behavior(_TOPRINT)
-        self.assertIsNone(behavior.advance_paper_builder)
-        self.assertIsNone(behavior.retract_paper_builder)
-        with self.assertRaisesRegex(
-            ValueError, "does not use prefixed command packets"
-        ):
-            advance_paper_cmd(203, _TOPRINT, "p1")
-        with self.assertRaisesRegex(
-            ValueError, "does not use prefixed command packets"
-        ):
-            retract_paper_cmd(203, _TOPRINT, "p1")
 
 
 class _LengthOnlyPixels:

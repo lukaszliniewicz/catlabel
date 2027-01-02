@@ -37,14 +37,6 @@ def build_job(request: PrintJobRequest) -> ProtocolPlan:
     return ProtocolPlan.stream(bytes(payload))
 
 
-def advance_paper_cmd(_dpi: int, _family, _variant: str | None = None) -> bytes:
-    return _command("FORMFEED")
-
-
-def retract_paper_cmd(_dpi: int, _family, _variant: str | None = None) -> bytes:
-    return _command("BACKFEED", "40")
-
-
 def _width_bytes(raster: RasterBuffer) -> int:
     if raster.width % 8 != 0:
         raise ValueError("Eleph TSPL bitmap jobs require width divisible by 8")
@@ -76,8 +68,6 @@ BEHAVIOR = ProtocolBehavior(
     },
     supported_protocol_variants=("p1",),
     supported_paper_modes=(PaperMode.TAG,),
-    advance_paper_builder=advance_paper_cmd,
-    retract_paper_builder=retract_paper_cmd,
     job_builder=build_job,
     print_controls=(),
 )

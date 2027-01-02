@@ -77,18 +77,6 @@ class ImagePipelineConfig:
     def supports(self, pixel_format: PixelFormat) -> bool:
         return pixel_format in self.formats
 
-    def with_default_format(self, pixel_format: PixelFormat) -> ImagePipelineConfig:
-        if pixel_format not in self.formats:
-            raise ValueError(
-                f"Image pipeline does not support raster format {pixel_format.value}"
-            )
-        if pixel_format == self.formats[0]:
-            return self
-        reordered = (pixel_format,) + tuple(
-            value for value in self.formats if value != pixel_format
-        )
-        return ImagePipelineConfig(formats=reordered, encoding=self.encoding)
-
 
 def _normalize_pixel_format(value: object) -> PixelFormat:
     return value if isinstance(value, PixelFormat) else PixelFormat(str(value))

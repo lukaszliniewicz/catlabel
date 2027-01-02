@@ -282,14 +282,6 @@ class ArtifactStore:
             self._pin_in_session(owner, artifact_ids, session, expires_at=expires_at)
             session.commit()
 
-    def unpin(self, owner: str) -> None:
-        """Release every artifact owned by one stable owner identifier."""
-        self._ensure_open()
-        with self._lock, Session(self._engine, expire_on_commit=False) as session:
-            _set_busy_timeout(session)
-            self._unpin_in_session(owner, session)
-            session.commit()
-
     def reap(self) -> int:
         """Delete expired, unpinned records and then their files."""
         self._ensure_open()

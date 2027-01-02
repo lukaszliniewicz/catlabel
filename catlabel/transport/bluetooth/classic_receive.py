@@ -197,14 +197,6 @@ class ClassicReceiveHub:
                 self._match_waiter_locked(waiter)
         return waiter
 
-    def register(
-        self,
-        start_offset: int,
-        match: Callable[[bytes], bool] | None,
-    ) -> _ReplyWaiter:
-        """Compatibility alias for the released ``register`` interface."""
-        return self.register_waiter(start_offset, match)
-
     def register_passive_waiter(
         self,
         match: Callable[[bytes], bool],
@@ -221,13 +213,6 @@ class ClassicReceiveHub:
             else:
                 self._match_waiter_locked(waiter)
             return waiter
-
-    def register_passive(
-        self,
-        match: Callable[[bytes], bool],
-    ) -> _ReplyWaiter:
-        """Compatibility alias for the released ``register_passive`` interface."""
-        return self.register_passive_waiter(match)
 
     def cancel_waiter(self, waiter: _ReplyWaiter) -> None:
         with self._condition:

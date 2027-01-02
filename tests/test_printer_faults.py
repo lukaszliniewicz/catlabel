@@ -32,7 +32,7 @@ from catlabel.protocol.families.v5x import (
 )
 from catlabel.protocol.packet import make_packet
 from catlabel.protocol.status import PrinterStatusCode
-from catlabel.protocol.steps import ProtocolReplyMatcher
+from catlabel.protocol.steps import ProtocolReplyMatcher, ProtocolWriteChannel
 from catlabel.transport.bluetooth import DeviceInfo, SppBackend
 from catlabel.transport.bluetooth.adapters.bleak_adapter_endpoint_resolver import (
     _BleWriteEndpointResolver,
@@ -49,12 +49,19 @@ V5G = ProtocolFamily.V5G
 PAUSE = next(iter(V5X_NOTIFY_PAUSE_PACKETS))
 RESUME = next(iter(V5X_NOTIFY_RESUME_PACKETS))
 RASTER = bytes(4800)
+CONTROL = ProtocolWriteChannel.CONTROL
 V5X_JOB = ProtocolJob(
-    payload=(
-        make_packet(0xA2, b"\x5d", V5X)
-        + bytes.fromhex("2221A9000400640030000000")
-        + RASTER
-        + V5X_FINALIZE_PACKET
+    steps=(
+        ProtocolStep.send(
+            "density", make_packet(0xA2, b"\x5d", V5X), write_channel=CONTROL
+        ),
+        ProtocolStep.send(
+            "start",
+            bytes.fromhex("2221A9000400640030000000"),
+            write_channel=CONTROL,
+        ),
+        ProtocolStep.send("raster", RASTER, write_channel=ProtocolWriteChannel.BULK),
+        ProtocolStep.send("finalize", V5X_FINALIZE_PACKET, write_channel=CONTROL),
     ),
     wait_for_completion=True,
 )

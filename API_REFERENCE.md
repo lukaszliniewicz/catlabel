@@ -224,17 +224,6 @@ Continuous paper does not imply unlimited rendering. Each dimension is capped at
 20,000 pixels, total render pixels at 50 million, and each job at 500 labels.
 Firmware, physical paper and processing deadlines can impose smaller limits.
 
-## Templates
-
-`GET /api/templates` returns template metadata. The same catalog appears in
-`GET /api/agent/context`. Use the editor or MCP saved-design operations to apply
-a template to a design.
-
-`POST /api/templates/generate` is a compatibility endpoint. It accepts
-`template_id`, integer `width`/`height` and optional string-valued `params`, but
-currently returns `{"items": []}` for a known template ID; unknown IDs return
-HTTP 400. It does not produce a complete layout.
-
 ## Manual prompt and JSON tools
 
 These routes support the built-in manual prompt/JSON workflow. They offer the tools

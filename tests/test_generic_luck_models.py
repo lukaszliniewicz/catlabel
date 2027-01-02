@@ -5,7 +5,6 @@ import unittest
 from catlabel.protocol import ProtocolFamily
 from catlabel.vendors.generic.manifest import GenericManifest
 from catlabel.vendors.generic.models import PrinterModelRegistry
-from catlabel.vendors.utils import extract_raw_hardware_info
 
 
 class GenericLuckModelTests(unittest.TestCase):
@@ -54,7 +53,7 @@ class GenericLuckModelTests(unittest.TestCase):
         self.assertIsNotNone(match)
         if match is None:
             self.fail("QIRUI_Q2_1234 should be detected")
-        raw = extract_raw_hardware_info(match.model)
+        raw = GenericManifest()._describe(match.model)
 
         self.assertEqual(raw["protocol_family"], "luck_normal")
         self.assertEqual(raw["protocol_variant"], "qirui_q2")

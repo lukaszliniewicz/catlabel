@@ -6,7 +6,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from catlabel.protocol.encoding import pack_line
-from catlabel.raster import PixelFormat, RasterBuffer
+from catlabel.raster import RasterBuffer
 from catlabel.vendors.phomemo.client import PhomemoClient
 
 
@@ -46,11 +46,7 @@ class PhomemoRasterTests(unittest.TestCase):
                     (expected_data, expected_width_bytes, len(rows)),
                 )
                 self.assertEqual(len(result[0]), expected_width_bytes * len(rows))
-                render.assert_called_once()
-                rendered_image, pixel_format = render.call_args.args
-                self.assertIs(rendered_image, image)
-                self.assertIs(pixel_format, PixelFormat.BW1)
-                self.assertFalse(render.call_args.kwargs["dither"])
+                render.assert_called_once_with(image, dither=False)
 
                 remainder = width % 8
                 if remainder:

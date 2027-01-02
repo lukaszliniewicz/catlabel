@@ -99,22 +99,6 @@ class _BleakSocket:
         """Store the timeout used by async BLE operations."""
         self._timeout = timeout
 
-    @property
-    def _flow_can_write(self) -> bool:
-        return self._transport.flow_can_write
-
-    @_flow_can_write.setter
-    def _flow_can_write(self, value: bool) -> None:
-        self._transport.flow_can_write = value
-
-    @property
-    def _notify_started(self) -> bool:
-        return self._transport.notify_started
-
-    @_notify_started.setter
-    def _notify_started(self, value: bool) -> None:
-        self._transport.notify_started = value
-
     def _run(self, operation: Coroutine[Any, Any, _T]) -> _T:
         """Run one operation on the private loop, for as long as the link lasts."""
         if self._loop is None:
@@ -740,10 +724,6 @@ class _BleakSocket:
         self._transport.handle_notification(
             bytes(data), source_uuid=str(source_uuid), source=sender
         )
-
-    @classmethod
-    def _find_notify_characteristic(cls, services):
-        return _BleakTransportSession.find_notify_characteristic(services)
 
 
 class _BleakBleAdapter(_BleBluetoothAdapter):
