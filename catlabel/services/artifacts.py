@@ -154,7 +154,8 @@ class ArtifactStore:
             for data in items
         ]
         added = sum(record.size_bytes for record in records)
-        if not self._has_room(added):
+        # Nothing is dropped for files that would not fit even then.
+        if not self._has_room(added) and self._has_room(added - self._unused_bytes()):
             self._drop_unused()
         with Session(self._engine) as session:
             _set_busy_timeout(session)
@@ -194,6 +195,30 @@ class ArtifactStore:
                 "pictures and previews are full. Delete designs with pictures that "
                 "nobody needs, or try again in ten minutes, when older previews go.",
             )
+
+    def _unused_bytes(self) -> int:
+        """Say how much _drop_unused would free."""
+        now = time.time()
+        needed = select(ArtifactPin.artifact_id).where(
+            col(ArtifactPin.artifact_id) == ArtifactRecord.id,
+            or_(
+                col(ArtifactPin.expires_at).is_(None), col(ArtifactPin.expires_at) > now
+            ),
+            or_(
+                ~col(ArtifactPin.owner).startswith(PREVIEW_OWNER),
+                col(ArtifactRecord.created_at) >= now - _NEW_SECONDS,
+            ),
+        )
+        unused = select(func.sum(ArtifactRecord.size_bytes)).where(
+            or_(
+                col(ArtifactRecord.created_at) < now - _NEW_SECONDS,
+                col(ArtifactRecord.expires_at) <= now,
+            ),
+            ~needed.exists(),
+        )
+        with Session(self._engine) as session:
+            _set_busy_timeout(session)
+            return session.exec(unused).one() or 0
 
     def _drop_unused(self) -> None:
         """Delete all that is not new and that no design or print needs."""

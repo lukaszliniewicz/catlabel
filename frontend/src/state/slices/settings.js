@@ -72,6 +72,7 @@ export const createSettingsSlice = (set, get) => ({
   deletePreset: async (id) => {
     try {
       await apiFetch(`/api/presets/${id}`, { method: 'DELETE' });
+      set(state => ({ labelPresets: state.labelPresets.filter(preset => preset.id !== id) }));
       await get().fetchPresets();
       return true;
     } catch (e) {
@@ -165,8 +166,8 @@ export const createSettingsSlice = (set, get) => ({
         validate: (data) => isObjectPayload(data) && typeof data.name === 'string',
         validationMessage: 'The uploaded font could not be confirmed.'
       });
-      await get().fetchFonts();
-      return font.name;
+      // Without the new list, the font is stored but cannot be shown yet.
+      return await get().fetchFonts() ? font.name : undefined;
     } catch (e) {
       console.error("Failed to upload font", e);
       set({ apiError: errorMessage(e, 'Failed to upload the font file.') });

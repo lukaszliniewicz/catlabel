@@ -379,7 +379,11 @@ def apply_operations(
                         if op == "remove_element":
                             elements.pop(index)
                         else:
-                            patch = operation["patch"]
+                            patch = dict(operation["patch"])
+                            if "barcodeType" in patch:  # Its name up to 0.3.2.
+                                patch.setdefault(
+                                    "barcode_type", patch.pop("barcodeType")
+                                )
                             if "id" in patch and patch["id"] != element["id"]:
                                 raise ValueError("Element identity cannot change.")
                             check_element(

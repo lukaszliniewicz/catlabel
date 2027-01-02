@@ -180,6 +180,22 @@ class ArtifactStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ArtifactError, "try again in ten minutes"):
             store.put_bytes(b"0" * 11, mime_type="image/png", kind="asset")
 
+    def test_nothing_is_dropped_for_a_file_that_would_not_fit_anyway(self) -> None:
+        store = ArtifactStore(self.engine, self.artifact_root, quota_bytes=60)
+        long_ago = time.time() - 3600
+        with patch("catlabel.services.artifacts.time.time", return_value=long_ago):
+            shown, unused = (
+                store.put_bytes(b"0" * size, mime_type="image/png", kind="asset")["id"]
+                for size in (45, 10)
+            )
+        store.pin("design:7", [shown])
+        with self.assertRaisesRegex(ArtifactError, "are full"):
+            store.put_bytes(b"0" * 20, mime_type="image/png", kind="asset")
+        self.assertTrue(store.get(unused))
+        store.put_bytes(b"0" * 15, mime_type="image/png", kind="asset")
+        with self.assertRaisesRegex(ArtifactError, "not found"):
+            store.get(unused)
+
     def test_pages_stored_together_are_recorded_together_or_not_at_all(self) -> None:
         store = ArtifactStore(self.engine, self.artifact_root, quota_bytes=6)
         pages = store.put_many([b"one", b"two"], mime_type="image/png", kind="page")

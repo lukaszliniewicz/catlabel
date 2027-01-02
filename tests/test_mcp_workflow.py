@@ -32,6 +32,7 @@ from catlabel.services.documents import (
     normalize_document,
 )
 from catlabel.services.harness import HarnessServices
+from catlabel.services.harness_views import describe_plan
 from catlabel.transport.bluetooth.types import DeviceInfo, DeviceTransport
 
 SDK_AVAILABLE = importlib.util.find_spec("mcp") is not None
@@ -170,6 +171,32 @@ class DocumentEditTests(unittest.TestCase):
         ]
         types = [item["barcode_type"] for item in normalize_document(document)["items"]]
         self.assertEqual(types, ["ean13", "code128"])
+        for patch_, expected in (
+            ({"barcodeType": "code39"}, "code39"),
+            ({"barcodeType": "code39", "barcode_type": "ean13"}, "ean13"),
+        ):
+            edit = {"op": "update_element", "id": "b", "patch": patch_}
+            edited = apply_operations(document, [edit])
+            self.assertEqual(edited["items"][1]["barcode_type"], expected)
+
+    def test_a_plan_shows_the_settings_that_the_driver_uses(self):
+        def shown(vendor, **profile):
+            manifest = {
+                "preview_id": "p",
+                "printer_address": "a",
+                "hardware": {"vendor": vendor, "model_id": "m"},
+                "profile": profile,
+                "settings": {"speed": 0, "energy": 9, "feed_lines": 200},
+                **dict.fromkeys(
+                    ("label_count", "copies", "is_rotated", "split_mode", "warnings")
+                ),
+            }
+            plan = {"id": "1", "plan_hash": "h", "expires_at": 0, "manifest": manifest}
+            return describe_plan(plan)["printer_settings"]
+
+        self.assertEqual(shown("generic", energy=3), {"energy": 3, "feed_lines": 200})
+        self.assertEqual(shown("generic", feed_lines=0), {"feed_lines": 0})
+        self.assertEqual(shown("niimbot", energy=3), {"energy": 3})
 
 
 @unittest.skipUnless(SDK_AVAILABLE, "MCP optional dependency is not installed")

@@ -106,7 +106,14 @@ def describe_preview(preview: JsonObject, image_index: int) -> JsonObject:
 def describe_plan(plan: JsonObject) -> JsonObject:
     manifest = cast(JsonObject, plan["manifest"])
     profile = cast(JsonObject, manifest["profile"])
-    settings = ("speed", "energy", "feed_lines", "paper_mode", "paper_preset")
+    names = ("speed", "energy", "feed_lines", "paper_mode", "paper_preset")
+    settings = _given({name: profile.get(name) for name in names})
+    if manifest["hardware"]["vendor"] == "generic":
+        # These drivers take the general settings where the printer has none of its own.
+        general = cast(JsonObject, manifest["settings"])
+        if not settings.get("speed") and general["speed"] > 0:
+            settings["speed"] = general["speed"]
+        settings.setdefault("feed_lines", general["feed_lines"])
     return {
         "plan_id": plan["id"],
         "plan_hash": plan["plan_hash"],
@@ -118,7 +125,7 @@ def describe_plan(plan: JsonObject) -> JsonObject:
         "copies": manifest["copies"],
         "is_rotated": manifest["is_rotated"],
         "split_mode": manifest["split_mode"],
-        "printer_settings": _given({key: profile.get(key) for key in settings}),
+        "printer_settings": settings,
         "warnings": manifest["warnings"],
     }
 

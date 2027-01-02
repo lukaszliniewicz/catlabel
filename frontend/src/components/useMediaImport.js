@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { apiJson, isObjectPayload } from '../utils/apiClient';
+import { getPageIndices } from '../utils/canvasPages';
 import limits from '../../../catlabel/data/resource_limits.json';
 
 const replacedMessage = 'Another design was opened during the import, so nothing was added. Choose the file again when ready.';
@@ -86,11 +87,11 @@ export default function useMediaImport() {
     try {
       const sizeLimit = kind === 'pdf' ? limits.max_upload_bytes : limits.max_image_bytes;
       if (file.size > sizeLimit) throw new Error(`The file exceeds the ${sizeLimit / 1024 / 1024} MiB import limit.`);
-      let sources;
+      let sources, dpi = null;
       if (kind === 'pdf') {
         const body = new FormData(); body.append('file', file);
         // At the resolution of the design, a page has its real size on the label.
-        const dpi = Math.min(600, Math.max(72, captured.currentDpi));
+        dpi = Math.min(600, Math.max(72, captured.currentDpi));
         const response = await apiJson(`/api/pdf/convert?dpi=${dpi}`, { method: 'POST', body, signal: active.controller.signal }, {
           timeoutMs: 120_000, validate: validPdfImages, validationMessage: 'The PDF conversion response was invalid. Nothing was added.'
         });
@@ -108,10 +109,15 @@ export default function useMediaImport() {
         pictures.push({ src: source, name: many ? `${file.name}, page ${index + 1}` : file.name, ...dimensions });
       }
       if (active.controller.signal.aborted) throw active.controller.signal.reason;
-      if (!isSameDesign(useStore.getState(), captured)) throw new Error(replacedMessage);
-      task.current = null;
+      const design = useStore.getState();
+      if (!isSameDesign(design, captured)) throw new Error(replacedMessage);
+      // Another printer may have changed the resolution since. The pages keep their real size.
+      const scale = dpi ? design.currentDpi / dpi : 1;
+      for (const picture of pictures) { picture.width *= scale; picture.height *= scale; }
+      // Deleting a label gives the ones after it other numbers, so take the one in view then.
+      const isRenumbered = getPageIndices(design).length < getPageIndices(captured).length;
       // Nothing is added before every page could be read, so that one Undo removes them all.
-      const isReduced = useStore.getState().addPictures(pictures, captured.currentPage);
+      const isReduced = design.addPictures(pictures, isRenumbered ? design.currentPage : captured.currentPage);
       useStore.getState().showElementSettings();
       const added = many ? `${pictures.length} pages added, each on a label of its own` : `${file.name} added`;
       setStatus({ busy: false, message: `${added}${isReduced ? ', and reduced to fit' : ''}.`, error: '' });

@@ -272,6 +272,10 @@ export const createDocumentSlice = (set, get) => ({
       throw new Error(`A design can have up to ${limits.max_print_jobs} labels. Import fewer pages at a time.`);
     }
     const first = pages.includes(pageIndex) ? pageIndex : state.currentPage;
+    // New labels follow the last one. Where the numbers end, they fill the gaps before it.
+    const unused = Array.from({ length: limits.max_print_jobs }, (_, index) => index).filter((index) => !pages.includes(index));
+    const following = unused.filter((index) => index > pages.at(-1));
+    const added = following.length >= pictures.length - 1 ? following : unused;
     const { canvasWidth, canvasHeight } = state;
     let isReduced = false;
     const items = pictures.map(({ width, height, ...picture }, index) => {
@@ -280,7 +284,7 @@ export const createDocumentSlice = (set, get) => ({
       const scale = fit < 0.99 ? fit : 1;
       isReduced ||= scale < 1;
       const item = { id: newId(), type: 'image', ...picture, width: width * scale, height: height * scale,
-        pageIndex: index ? pages.at(-1) + index : first };
+        pageIndex: index ? added[index - 1] : first };
       return { ...item, ...centreItem(item, canvasWidth, canvasHeight) };
     });
     set({

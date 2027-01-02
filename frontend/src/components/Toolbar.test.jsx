@@ -104,6 +104,36 @@ test('a picture goes to the label in view if its own was deleted meanwhile', asy
   expect(useStore.getState().items).toMatchObject([{ pageIndex: 1 }]);
 });
 
+test('a picture stays with its label when one before it was deleted', async () => {
+  useStore.setState({ currentPage: 1, pageLayouts: [0, 1, 2].map(pageIndex => ({ pageIndex })) });
+  await mount(); await choose('image'); await act(() => readers[0].complete());
+  await act(() => useStore.getState().deletePage(0)); await load(0);
+  expect(useStore.getState().items).toMatchObject([{ pageIndex: 0 }]);
+});
+
+test('PDF pages keep their real size if the resolution changes during the import', async () => {
+  vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png] });
+  useStore.setState({ currentDpi: 200, canvasWidth: 900, canvasHeight: 900 });
+  await mount(); await choose('pdf');
+  await act(() => useStore.setState({ currentDpi: 300 })); await load(0);
+  expect(useStore.getState().items).toMatchObject([{ width: 300, height: 150 }]);
+});
+
+test('an import that is too large for the design says so and allows another one', async () => {
+  useStore.setState({ currentPage: 0, pageLayouts: Array.from({ length: 499 }, (_, pageIndex) => ({ pageIndex })) });
+  vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png, png, png] });
+  await mount(); await choose('pdf'); await load(0); await load(1); await load(2);
+  expect(container.querySelector('[role="alert"]').textContent).toContain('up to 500 labels');
+  expect(container.querySelector('[aria-label="Upload image"]').disabled).toBe(false);
+  expect(useStore.getState().items).toEqual([]);
+});
+
+test('new labels never get a number that cannot be saved', () => {
+  useStore.setState({ currentPage: 0, pageLayouts: [0, 499].map(pageIndex => ({ pageIndex })) });
+  useStore.getState().addPictures([1, 2, 3].map(() => ({ src: png, width: 10, height: 10 })), 499);
+  expect(useStore.getState().items.map(item => item.pageIndex)).toEqual([499, 1, 2]);
+});
+
 test('a page that is one dot larger than the label is not scaled', () => {
   useStore.setState({ canvasWidth: 812, canvasHeight: 1218 });
   expect(useStore.getState().addPictures([{ src: png, width: 813, height: 1219 }], 2)).toBe(false);

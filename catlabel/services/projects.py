@@ -478,6 +478,11 @@ def delete_category(
         return {"status": "deleted"}
 
 
+def _node_bytes(name: str) -> int:
+    """Return the most that a node takes up in an export besides its contents."""
+    return len(json.dumps(name)) + len('{"type":"category","name":,"children":[]},')
+
+
 class _Exporter:
     """Turns saved designs into nodes of one file that can be imported again."""
 
@@ -485,7 +490,8 @@ class _Exporter:
         self._artifacts = artifacts
         self._bytes_left = max_bytes
 
-    def _take(self, size: int) -> None:
+    def take(self, size: int) -> None:
+        """Count what goes into the file. Names and what surrounds them count too."""
         self._bytes_left -= size
         if self._bytes_left < 0:
             raise ProjectServiceError(
@@ -499,11 +505,11 @@ class _Exporter:
         if self._artifacts is None:
             raise ProjectServiceError(503, "Stored pictures are not ready yet.")
         size = self._artifacts.get(artifact_id)["size_bytes"]
-        self._take((size + 2) // 3 * 4)
+        self.take((size + 2) // 3 * 4)
         return self._artifacts.read_bytes(artifact_id)
 
     def project(self, project: Project) -> dict[str, Any]:
-        self._take(len(project.canvas_state_json))
+        self.take(len(project.canvas_state_json) + _node_bytes(project.name))
         canvas_state = json.loads(project.canvas_state_json)
         try:
             embed_pictures(canvas_state.get("items"), self._read)
@@ -543,6 +549,7 @@ def _export_tree(
             if category is None:
                 raise ProjectServiceError(404, "Category not found")
             name = category.name
+        exporter.take(_node_bytes(name))
         children: list[dict[str, Any]] = []
         for category in session.exec(
             select(Category).where(Category.parent_id == current_id)

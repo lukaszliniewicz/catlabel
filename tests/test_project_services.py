@@ -589,16 +589,20 @@ class ProjectServiceTests(unittest.TestCase):
         state = self.asset_state(picture)
         state["items"] *= 3
         projects.create_project(
-            projects.ProjectCreate(name="Logo", canvas_state=state),
+            projects.ProjectCreate(name="Logo 標籤", canvas_state=state),
             db_engine=self.engine,
         )
 
-        def export() -> None:
-            projects.export_filesystem(db_engine=self.engine, artifacts=store)
+        def export() -> int:
+            tree = projects.export_filesystem(db_engine=self.engine, artifacts=store)
+            file = json.dumps(tree["data"], ensure_ascii=False, separators=(",", ":"))
+            return len(file.encode())
 
-        size = len(json.dumps(state)) + 3 * len(base64.b64encode(b"picture"))
+        # Long names count as well.
+        names = sum(projects._node_bytes(name) for name in ("Root", "Logo 標籤"))
+        size = len(json.dumps(state)) + 3 * len(base64.b64encode(b"picture")) + names
         with patch.object(projects, "MAX_EXPORT_BYTES", size):
-            export()
+            self.assertLessEqual(export(), size)
         with (
             patch.object(projects, "MAX_EXPORT_BYTES", size - 1),
             self.assertRaisesRegex(
@@ -609,7 +613,9 @@ class ProjectServiceTests(unittest.TestCase):
         self.assertEqual(refused.exception.status_code, 413)
 
         next((Path(self.tempdir.name) / "artifacts").glob("*.blob")).unlink()
-        with self.assertRaisesRegex(projects.ProjectServiceError, "“Logo” is missing"):
+        with self.assertRaisesRegex(
+            projects.ProjectServiceError, "“Logo 標籤” is missing"
+        ):
             export()
 
     def test_a_picture_that_was_removed_and_saved_can_be_put_back(self) -> None:
