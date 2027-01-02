@@ -99,7 +99,7 @@ export const createBatchSlice = (set, get) => ({
 
     set({
       isPreparingForPrint: true,
-      printPreparationProgress: { completed: 0, total: printJobCount },
+      printPreparationProgress: { completed: 0, total: printJobCount / (state.printCopies || 1) },
       lastPrintReceipt: null,
       pendingPrintJob: {
         id: ++nextPrintJobId,
@@ -146,7 +146,7 @@ export const createBatchSlice = (set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mac_address: pendingPrintJob.macAddress,
-          ...(prepared ? {} : { images }),
+          ...(prepared ? { copies: pendingPrintJob.copies, pages_per_record: pendingPrintJob.pageIndices.length } : { images }),
           split_mode: pendingPrintJob.splitMode,
           is_rotated: pendingPrintJob.canvasState.isRotated || false,
           dither: pendingPrintJob.dither

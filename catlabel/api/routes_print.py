@@ -1,8 +1,9 @@
+import io
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 from pydantic import BaseModel, Field
 
@@ -15,8 +16,10 @@ from ..core.resource_limits import (
     batch_record_count,
     validate_render_budget,
 )
+from ..core.threads import run_in_thread
 from ..rendering.image_payload import decode_image_payloads
 from ..rendering.owned_decode import decode_owned
+from ..rendering.renderer import image_to_bw_pixels
 from ..rendering.template import (
     RenderBusyError,
     RendererStoppedError,
@@ -77,6 +80,11 @@ class ImagePrintRequest(BaseModel):
     images: list[str] = Field(max_length=MAX_PRINT_JOBS)
     split_mode: bool = False
     is_rotated: bool = False
+    dither: bool = True
+
+
+class PrintPreviewRequest(BaseModel):
+    image: str
     dither: bool = True
 
 
@@ -210,6 +218,25 @@ async def print_batch(request: BatchPrintRequest):
     return await execute_owned_print_jobs(
         request.mac_address, prepare, split_mode, dither=request.dither
     )
+
+
+@router.post("/api/print/preview")
+async def preview_print(request: PrintPreviewRequest) -> Response:
+    """Show a label in black and white, as the print head draws it."""
+
+    def draw() -> bytes:
+        with decode_image_payloads([request.image])[0] as label:
+            pixels = image_to_bw_pixels(label, dither=request.dither)
+            size = label.size
+        drawn = Image.frombytes("L", size, pixels).point(lambda dot: 0 if dot else 255)
+        output = io.BytesIO()
+        drawn.convert("1").save(output, format="PNG")
+        return output.getvalue()
+
+    try:
+        return Response(await run_in_thread(draw), media_type="image/png")
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/api/print/images")

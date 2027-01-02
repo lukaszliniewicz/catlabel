@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layer, Line, Rect, Stage } from 'react-konva';
-import { toPng } from 'html-to-image';
 import CanvasItemNode from './CanvasItemNode';
 import HtmlLabel from './HtmlLabel';
 import { getPageItems, getPageLayout } from '../utils/canvasPages';
-import { createRenderReadiness, nextPaint } from '../rendering/readiness';
+import { drawLabel, pictureOf } from '../rendering/capture';
+import { createRenderReadiness } from '../rendering/readiness';
 import { RenderReadinessContext } from '../rendering/useResourceReady';
 
 const renderCanvasBorder = (canvasState) => {
@@ -44,7 +44,7 @@ export default function HeadlessPage({ state, record, pageIndex, onReady, onErro
   const layoutHtml = getPageLayout(state, pageIndex).htmlContent || '';
   const pageItems = useMemo(() => getPageItems(state?.items || [], pageIndex), [state?.items, pageIndex]);
 
-  const [htmlReady, setHtmlReady] = useState(false);
+  const [htmlReady, setHtmlReady] = useState(!layoutHtml);
 
   const reportError = useCallback((error) => {
     if (completedRef.current) return;
@@ -58,31 +58,19 @@ export default function HeadlessPage({ state, record, pageIndex, onReady, onErro
     setHtmlReady(true);
   }, []);
 
-  const captureBoth = useCallback(async (signal) => {
-    if (!containerRef.current || completedRef.current) return;
+  const capture = useCallback(async (signal) => {
+    if (completedRef.current) return;
     try {
-      if (document.fonts?.ready) await document.fonts.ready;
       await readiness.wait(signal);
-      await nextPaint();
+      const html = containerRef.current ? [await pictureOf(containerRef.current, width, height, signal)] : [];
       if (signal.aborted || completedRef.current) return;
-      const stage = stageRef.current;
-      // Export buffers use document pixels, independent of browser zoom/DPR.
-      stage?.getLayers().forEach((layer) => layer.getCanvas().setPixelRatio(1));
-      stage?.draw();
-      const dataUrl = await toPng(containerRef.current, {
-        pixelRatio: 1,
-        style: { position: 'static' },
-        backgroundColor: 'white',
-        useCORS: true,
-        cacheBust: true
-      });
-      if (signal.aborted || completedRef.current) return;
+      const dataUrl = drawLabel(width, height, [...html, stageRef.current.toCanvas({ pixelRatio: 1 })]);
       completedRef.current = true;
       onReady(dataUrl);
     } catch (error) {
       if (!signal.aborted) reportError(error);
     }
-  }, [onReady, reportError, readiness]);
+  }, [onReady, reportError, readiness, width, height]);
 
   useEffect(() => {
     completedRef.current = false;
@@ -95,14 +83,14 @@ export default function HeadlessPage({ state, record, pageIndex, onReady, onErro
 
   useEffect(() => {
     const controller = new AbortController();
-    if (htmlReady) void captureBoth(controller.signal);
+    if (htmlReady) void capture(controller.signal);
     return () => controller.abort();
-  }, [htmlReady, captureBoth]);
+  }, [htmlReady, capture]);
 
   return (
     <RenderReadinessContext.Provider value={readiness}>
-    <div ref={containerRef} style={{ width, height, position: 'absolute', backgroundColor: 'white' }}>
-      <div style={{ position: 'absolute', inset: 0, zIndex: 1 }}>
+    <div style={{ width, height, position: 'absolute', backgroundColor: 'white' }}>
+      {layoutHtml && <div ref={containerRef} style={{ width, height }}>
         <HtmlLabel
           html={layoutHtml}
           record={record}
@@ -111,11 +99,10 @@ export default function HeadlessPage({ state, record, pageIndex, onReady, onErro
           onRenderComplete={handleHtmlReady}
           onRenderError={reportError}
         />
-      </div>
-      <div style={{ position: 'absolute', inset: 0, zIndex: 2 }}>
+      </div>}
+      <div style={{ position: 'absolute', inset: 0 }}>
         <Stage ref={stageRef} width={width} height={height}>
           <Layer listening={false}>
-            <Rect x={0} y={0} width={width} height={height} fill="transparent" listening={false} />
             {renderCanvasBorder(state)}
             {pageItems.map((item) => (
               <CanvasItemNode

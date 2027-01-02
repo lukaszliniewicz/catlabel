@@ -1,100 +1,40 @@
-import { useEffect, useState } from 'react';
-import { useResourceReady } from '../rendering/useResourceReady';
-import { CodeRenderCache } from './codeCache';
-
-let barcodeModulePromise;
-let qrCodeModulePromise;
-const getBarcodeModule = () => {
-  barcodeModulePromise ||= import('bwip-js').then((module) => module.default || module).catch(error => { barcodeModulePromise = null; throw error; });
-  return barcodeModulePromise;
-};
-const getQrCodeModule = () => {
-  qrCodeModulePromise ||= import('qrcode').then((module) => module.default || module).catch(error => { qrCodeModulePromise = null; throw error; });
-  return qrCodeModulePromise;
-};
-
-const codeCache = new CodeRenderCache();
-const renderCode = (type, value, format, scale) => codeCache.getOrCreate(JSON.stringify([type, value, format, scale]), async () => {
-  if (type === 'barcode') {
-    const bwipjs = await getBarcodeModule();
-    const canvas = document.createElement('canvas');
-    bwipjs.toCanvas(canvas, { bcid: format, text: value, scale, includetext: false, backgroundcolor: 'FFFFFF' });
-    return canvas.toDataURL('image/png');
-  }
-  const QRCode = await getQrCodeModule();
-  return QRCode.toDataURL(value, { margin: 1, scale, color: { dark: '#000000', light: '#FFFFFF' } });
-});
+import { isRemoteImage, REMOTE_IMAGE } from '../rendering/readiness';
+import { renderCode } from '../rendering/codes';
 
 const IMAGE_LOAD_TIMEOUT_MS = 8_000;
 
-const loadInjectedImage = (src) => new Promise((resolve) => {
-  const image = document.createElement('img');
-  let settled = false;
-  const finish = (value) => {
-    if (settled) return;
-    settled = true;
-    window.clearTimeout(timeoutId);
-    resolve(value);
-  };
-  const timeoutId = window.setTimeout(() => finish(null), IMAGE_LOAD_TIMEOUT_MS);
-  image.onload = () => finish(image);
-  image.onerror = () => finish(null);
-  image.src = src;
-});
+const sizeOf = (element, type) => {
+  const width = element.clientWidth || 1;
+  // Without a box of its own, a code gets a usual shape.
+  return [width, element.clientHeight || Math.round(type === 'qrcode' ? width : width / 3)];
+};
 
-export const processHtmlDynamicElements = async (container, width, height, isCancelled) => {
-  // One broken code must not keep the rest of the label from being laid out.
+/** Draw the codes of a label at the size they have now, and return what went wrong with the first one that fails. */
+const drawCodes = async (container, isCancelled) => {
   let problem = null;
-
-  // 1. Process codes (QR/Barcode)
-  const codeEls = Array.from(container.querySelectorAll('.catlabel-code'));
-
-  for (const el of codeEls) {
-    if (isCancelled && isCancelled()) return;
-
+  for (const el of container.querySelectorAll('.catlabel-code')) {
     const type = el.getAttribute('data-type');
-    const format = el.getAttribute('data-format') || 'code128';
     const value = el.getAttribute('data-value') || '';
-
-    if (!value) {
-      el.innerHTML = '';
-      continue;
-    }
-
+    if (!value) el.replaceChildren();
+    if (!value || (type !== 'barcode' && type !== 'qrcode')) continue;
+    const [width, height] = sizeOf(el, type);
+    const drawn = el.querySelector('img');
+    if (drawn?.width === width && drawn.height === height) continue;
     try {
-      let dataUrl = null;
-
-      if (type === 'barcode') {
-        dataUrl = await renderCode(type, value, format, 8);
-      } else if (type === 'qrcode') {
-        dataUrl = await renderCode(type, value, '', 16);
-      }
-
-      if (dataUrl) {
-        const image = await loadInjectedImage(dataUrl);
-        if (isCancelled && isCancelled()) return;
-
-        if (!image) throw new Error('A generated label code could not be loaded.');
-        if (image) {
-          image.style.maxWidth = '100%';
-          image.style.maxHeight = '100%';
-          image.style.width = '100%';
-          image.style.height = '100%';
-          image.style.objectFit = 'contain';
-          el.replaceChildren(image);
-        }
-      }
+      const image = Object.assign(new Image(width, height), { alt: '' });
+      image.style.flex = 'none';
+      image.src = await renderCode(type, value, el.getAttribute('data-format') || 'code128', width, height);
+      if (isCancelled?.()) return problem;
+      el.replaceChildren(image);
     } catch (error) {
       problem ??= new Error(`A label code could not be generated: ${error.message || error}`, { cause: error });
       el.textContent = '?';
     }
   }
+  return problem;
+};
 
-  if (isCancelled && isCancelled()) return;
-
-  // 2. Wait for all injected images to load
-  const imgEls = Array.from(container.querySelectorAll('img'));
-  await Promise.all(imgEls.map((img) => {
+const loadImages = (container) => Promise.all(Array.from(container.querySelectorAll('img'), (img) => {
     if (img.complete) {
       if (!img.naturalWidth) return Promise.reject(new Error('An HTML label image could not be loaded.'));
       return Promise.resolve();
@@ -112,9 +52,15 @@ export const processHtmlDynamicElements = async (container, width, height, isCan
       img.addEventListener('load', onLoad, { once: true });
       img.addEventListener('error', onError, { once: true });
     });
-  }));
+}));
 
-  if (isCancelled && isCancelled()) return;
+export const processHtmlDynamicElements = async (container, isCancelled) => {
+  const remote = Array.from(container.querySelectorAll('img')).find(({ src }) => isRemoteImage(src));
+  if (remote) throw new Error(REMOTE_IMAGE);
+  // One broken code must not keep the rest of the label from being laid out.
+  let problem = await drawCodes(container, isCancelled);
+  await loadImages(container);
+  if (isCancelled?.()) return;
 
   // Lock the marked boxes first, so that the layout does not move while text grows.
   const boxes = Array.from(container.querySelectorAll('.bound-box'), box => ({ box, width: box.offsetWidth, height: box.offsetHeight }));
@@ -130,6 +76,9 @@ export const processHtmlDynamicElements = async (container, width, height, isCan
   }
   for (const [box, texts] of groups) scaleTexts(box, texts);
 
+  // The text may have moved the codes or changed their size.
+  problem ??= await drawCodes(container, isCancelled);
+  await loadImages(container);
   if (problem) throw problem;
 };
 
@@ -169,62 +118,4 @@ const scaleTexts = (box, texts) => {
     if (fits(middle)) low = middle; else high = middle;
   }
   setSize(Math.floor(low * 10) / 10);
-};
-
-export const useCodeGenerator = (type, data, barcodeType) => {
-  const [result, setResult] = useState(null);
-  const hasData = data != null && String(data).length > 0;
-  const [emptyError] = useState(() => new Error('A label code has no value.'));
-  const key = JSON.stringify([type, data, barcodeType]);
-  const current = result?.key === key ? result : null;
-  useResourceReady(hasData && Boolean(current), hasData ? current?.error : emptyError);
-
-  useEffect(() => {
-    const setSrc = (src, error = null) => setResult({ key, src, error });
-    let cancelled = false;
-
-    const generate = async () => {
-      if (!hasData || (type !== 'barcode' && type !== 'qrcode')) {
-        if (!cancelled) setSrc(null);
-        return;
-      }
-
-      if (type === 'barcode') {
-        try {
-          let bcid = 'code128';
-          if (barcodeType === 'code39') bcid = 'code39';
-          if (barcodeType === 'ean13') bcid = 'ean13';
-
-          const dataUrl = await renderCode(type, String(data), bcid, 12);
-          if (!cancelled) {
-            setSrc(dataUrl);
-          }
-        } catch (error) {
-          console.error('Failed to generate barcode', error);
-          if (!cancelled) setSrc(null, error);
-        }
-
-        return;
-      }
-
-      try {
-        const dataUrl = await renderCode(type, String(data), '', 24);
-
-        if (!cancelled) {
-          setSrc(dataUrl);
-        }
-      } catch (error) {
-        console.error('Failed to generate QR code', error);
-        if (!cancelled) setSrc(null, error);
-      }
-    };
-
-    generate();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [barcodeType, data, type, key, hasData]);
-
-  return current?.src || null;
 };

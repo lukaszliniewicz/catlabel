@@ -9,6 +9,7 @@ import { centreItem } from '../../domain/geometry';
 import { inputClass, labelClass } from '../styles';
 import FileUploadButton from '../FileUploadButton';
 import LazyFeature from '../LazyFeature';
+import CodeCheck from './CodeCheck';
 const IconPicker = React.lazy(() => import('../IconPicker'));
 
 const ToggleBtn = ({ icon: Icon, active, onClick, label }) => (
@@ -292,6 +293,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   <div>
                     <label className={labelClass} htmlFor={`${tabId}-qr-data`}>QR data (supports {'{{ var }}'})</label>
                     <textarea id={`${tabId}-qr-data`} name="data" value={selectedItem.data} onChange={handleChange} className={inputClass} rows={3} />
+                    <CodeCheck item={selectedItem} />
                   </div>
                   <div className="flex gap-4">
                     {/* Scrubbing one axis updates both to maintain the square aspect ratio */}
@@ -305,6 +307,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   <div>
                     <label className={labelClass} htmlFor={`${tabId}-barcode-data`}>Barcode data</label>
                     <input id={`${tabId}-barcode-data`} type="text" name="data" value={selectedItem.data} onChange={handleChange} className={inputClass} />
+                    <CodeCheck item={selectedItem} />
                   </div>
                   <div>
                     <label className={labelClass} htmlFor={`${tabId}-barcode-type`}>Type</label>

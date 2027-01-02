@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fontFamily } from '../domain/fonts';
 import { applyVarsToHtml } from '../domain/variables';
 import { processHtmlDynamicElements } from '../utils/rendering';
+import { nextPaint } from '../rendering/readiness';
 import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 import { useStore } from '../store';
 
@@ -43,7 +44,7 @@ export default function HtmlLabel({
       if (cancelled) return;
 
       try {
-        await processHtmlDynamicElements(container, width, height, () => cancelled);
+        await processHtmlDynamicElements(container, () => cancelled);
       } catch (error) {
         if (cancelled) return;
         if (onRenderError) { onRenderError(error); return; }
@@ -56,13 +57,8 @@ export default function HtmlLabel({
       setIsReady(true);
 
       if (onRenderComplete) {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (!cancelled) {
-              onRenderComplete();
-            }
-          });
-        });
+        await nextPaint();
+        if (!cancelled) onRenderComplete();
       }
     };
 
@@ -88,7 +84,7 @@ export default function HtmlLabel({
     >
       <div
         ref={containerRef}
-        style={{ width: '100%', height: '100%' }}
+        style={{ width: '100%', height: '100%', containerType: 'size' }}
       />
       {problem && <p role="alert" style={{ position: 'absolute', insetInline: 0, top: 0, padding: '2px 6px', font: '12px/1.4 sans-serif', color: '#991b1b', background: '#fef2f2' }}>{problem}</p>}
     </div>

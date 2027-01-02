@@ -32,7 +32,12 @@ Text with `fit_to_width` is measured in `rendering/textFit.js`. In the editor
 `state/autoFit.js` does this inside every store update that changes elements, rows,
 settings or fonts, so actions need not think of it. Previews, captures and prints go
 through `usePreparedDocument`, which loads the fonts, then measures, and only then lets
-`HeadlessPage` draw.
+`HeadlessPage` draw. Canvas elements are exported directly; only HTML has to be turned
+into a picture first. Every label is drawn once, and the server makes the copies.
+
+`rendering/codes.js` draws barcodes and QR codes in whole dots at the size of their box,
+and `codeProblem` says when the bars become too thin. Shades turn into black and white on
+the server, in `rendering/renderer.py`, which also draws the preview of it.
 
 `domain/zoom.ts` works out the zoom. It follows the window (`zoomScale` is null) until
 somebody chooses one, and again when another design is opened.

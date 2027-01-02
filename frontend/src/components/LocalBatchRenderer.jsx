@@ -31,29 +31,15 @@ function LocalBatchJob({ pendingPrintJob, onComplete }) {
     const variablesCollection = pendingPrintJob.batchRecords?.length
       ? pendingPrintJob.batchRecords
       : [{}];
-    const copies = Math.max(1, Number(pendingPrintJob.copies) || 1);
     const pageIndices = (pendingPrintJob.pageIndices?.length
       ? pendingPrintJob.pageIndices
       : [0]).map((pageIndex) => Math.max(0, Number(pageIndex) || 0));
 
-    const nextJobs = [];
-    variablesCollection.forEach((record, recordIndex) => {
-      for (let copyIndex = 0; copyIndex < copies; copyIndex += 1) {
-        pageIndices.forEach((pageIndex) => {
-          nextJobs.push({
-            id: `local-${recordIndex}-${copyIndex}-${pageIndex}`,
-            recordIndex,
-            record,
-            pageIndex
-          });
-        });
-      }
-    });
-
-    return nextJobs;
+    // The server makes the copies.
+    return variablesCollection.flatMap((record, recordIndex) => pageIndices.map((pageIndex) => ({
+      id: `local-${recordIndex}-${pageIndex}`, recordIndex, record, pageIndex
+    })));
   }, [pendingPrintJob]);
-
-
 
   useEffect(() => {
     if (pendingPrintJob && jobs.length === 0) {

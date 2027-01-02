@@ -171,6 +171,9 @@ not currently implemented.
   the day of printing; the date tool writes it for you.
 - **HTML/CSS designs:** compose sanitized layouts alongside canvas elements.
   Auto-fitting text and dynamic code elements make dense labels easier to build.
+- **Sharp output:** barcodes and QR codes are drawn in whole printer dots, and the
+  editor says when their bars become too thin to scan. A black and white preview shows
+  photos as the printer draws them, with and without dithering.
 - **Printer profiles:** save the darkness, feed, speed and paper mode for each
   printer. Only the controls that a printer really uses are shown.
 - **Long or oversized layouts:** rotate a continuous-roll design for a banner,

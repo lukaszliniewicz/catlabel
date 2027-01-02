@@ -41,7 +41,11 @@ export function createRenderReadiness() {
   };
 }
 
+export const REMOTE_IMAGE = 'Pictures from websites cannot be printed. Save the picture and add it with "Upload image".';
+export const isRemoteImage = (src) => /^(https?:)?\/\//i.test(src) && new URL(src, window.location.href).origin !== window.location.origin;
+
 export function loadRenderImage(src, signal) {
+  if (isRemoteImage(src)) return Promise.reject(new Error(REMOTE_IMAGE));
   if (src.startsWith('catlabel://artifacts/')) return loadManagedImage(src, signal);
   return new Promise((resolve, reject) => {
     const image = new window.Image();
@@ -79,7 +83,18 @@ async function loadManagedImage(src, signal) {
   }
 }
 
-export const nextPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+/** Wait until the browser has painted. It paints nothing in a tab that is not in view, so do not wait there. */
+export const nextPaint = () => new Promise((resolve) => {
+  let frame;
+  const finish = () => {
+    cancelAnimationFrame(frame);
+    document.removeEventListener('visibilitychange', finish);
+    resolve();
+  };
+  if (document.hidden) { resolve(); return; }
+  document.addEventListener('visibilitychange', finish);
+  frame = requestAnimationFrame(finish);
+});
 
 /** Load the fonts that a design uses, so that text is measured and drawn with them. */
 export async function prepareRenderFonts(items, defaultFont) {

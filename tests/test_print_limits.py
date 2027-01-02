@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import itertools
 import unittest
 from contextlib import suppress
 from io import BytesIO
@@ -321,6 +322,34 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
                     task.cancel()
                     with suppress(BaseException):
                         await task
+
+
+class PrintPreviewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_preview_holds_only_the_dots_that_print(self) -> None:
+        with Image.linear_gradient("L") as shades, BytesIO() as output:
+            shades.save(output, format="PNG")
+            sent = base64.b64encode(output.getvalue()).decode()
+        for dither, steps in ((True, 100), (False, 1)):
+            with self.subTest(dither=dither):
+                request = routes_print.PrintPreviewRequest(image=sent, dither=dither)
+                response = await routes_print.preview_print(request)
+                with Image.open(BytesIO(bytes(response.body))) as shown:
+                    self.assertEqual((shown.mode, shown.size), ("1", (256, 256)))
+                    self.assertEqual(
+                        (shown.getpixel((9, 0)), shown.getpixel((9, 255))), (0, 255)
+                    )
+                    column = [shown.getpixel((9, row)) for row in range(256)]
+                changes = sum(a != b for a, b in itertools.pairwise(column))
+                self.assertGreaterEqual(changes, steps)
+                self.assertTrue(dither or changes == 1)
+
+    async def test_something_else_than_a_picture_is_refused(self) -> None:
+        for image in ("tea", "dGVh"):
+            with self.subTest(image=image), self.assertRaises(HTTPException) as raised:
+                await routes_print.preview_print(
+                    routes_print.PrintPreviewRequest(image=image)
+                )
+            self.assertEqual(raised.exception.status_code, 422)
 
 
 class ImagePayloadTests(unittest.TestCase):

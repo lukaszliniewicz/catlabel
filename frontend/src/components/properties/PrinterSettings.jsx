@@ -3,8 +3,11 @@ import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from '../styles';
 import { NumberField } from '../NumericInput';
+import LazyFeature from '../LazyFeature';
 import PrinterModelDialog from '../PrinterModelDialog';
 import { darknessName, shownDarkness } from '../../domain/printer';
+
+const PrintPreviewModal = React.lazy(() => import('../PrintPreviewModal'));
 
 export default function PrinterSettings() {
   const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, printerProfileSave, updatePrinterProfile, savePrinterProfile, dither, setDither } = useStore(useShallow(state => ({
@@ -20,6 +23,7 @@ export default function PrinterSettings() {
   })));
   const tabId = useId();
   const [isChoosingModel, setIsChoosingModel] = useState(false);
+  const [isPreviewing, setIsPreviewing] = useState(false);
   const pInfo = selectedPrinterInfo || {};
   const caps = pInfo.capabilities || {};
   const supportedPaperModes = Array.isArray(pInfo.supported_paper_modes) ? pInfo.supported_paper_modes : [];
@@ -82,11 +86,13 @@ export default function PrinterSettings() {
           : 'Select a printer to configure device-specific overrides.'}
       </div>
 
-      <div>
-        <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-400 cursor-pointer border px-3 py-2 border-neutral-200 dark:border-neutral-800 rounded-sm hover:bg-neutral-50 dark:hover:bg-neutral-900 w-full mb-4">
+      <div className="mb-2">
+        <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-400 cursor-pointer border px-3 py-2 border-neutral-200 dark:border-neutral-800 rounded-sm hover:bg-neutral-50 dark:hover:bg-neutral-900 w-full">
           <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />
           Dithering (best for photos)
         </label>
+        <button type="button" onClick={() => setIsPreviewing(true)} className="min-h-11 text-sm font-medium underline underline-offset-2">Preview in black and white</button>
+        {isPreviewing && <LazyFeature label="preview" onClose={() => setIsPreviewing(false)}><PrintPreviewModal onClose={() => setIsPreviewing(false)} /></LazyFeature>}
       </div>
 
       {caps.density?.available && (

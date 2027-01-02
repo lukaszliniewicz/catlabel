@@ -14,15 +14,15 @@ from PIL import Image
 from ..core.resource_limits import ResourceLimitError, validate_render_budget
 from .browser_stream import MAX_ENCODED_OUTPUT_CHARS, collect_streamed_images
 from .image_payload import decode_image_payloads
-from .owned_decode import decode_owned
+from .owned_decode import add_copies, decode_owned
 
 logger = logging.getLogger(__name__)
 
 MAX_ADMITTED_RENDER_JOBS = 4
 MAX_ACTIVE_RENDER_JOBS = 2
-MAX_RENDER_DEADLINE_SECONDS = 120.0
-RENDER_BASE_TIMEOUT_SECONDS = 30.0
-RENDER_PER_JOB_TIMEOUT_SECONDS = 0.25
+# A large batch may take minutes, but a label that is stuck should fail soon.
+RENDER_IDLE_SECONDS = 30.0
+MAX_RENDER_SECONDS = 600.0
 
 
 class RenderBusyError(RuntimeError):
@@ -41,7 +41,7 @@ class _RenderAborted(Exception):
 class _RenderJob:
     expected_jobs: int
     deadline: float
-    timeout_seconds: float
+    latest_deadline: float
     url: str
     abort_event: asyncio.Event
     task: asyncio.Task[list[Image.Image]] | None = None
@@ -192,10 +192,11 @@ class BrowserRenderer:
         copies: int = 1,
     ) -> list[Image.Image]:
         loop = self._bind_loop()
+        records = len(variables_collection or [{}])
+        validate_render_budget(canvas_state or {}, records=records, copies=copies)
+        # Copies look the same, so draw each label once and repeat it afterwards.
         expected_jobs, _ = validate_render_budget(
-            canvas_state or {},
-            records=len(variables_collection or [{}]),
-            copies=copies,
+            canvas_state or {}, records=records, copies=1
         )
         if self._stopped:
             raise RendererStoppedError("The browser renderer is shutting down.")
@@ -203,15 +204,10 @@ class BrowserRenderer:
         if self._admitted >= MAX_ADMITTED_RENDER_JOBS:
             raise RenderBusyError("The browser renderer is busy. Retry shortly.")
 
-        timeout_seconds = min(
-            MAX_RENDER_DEADLINE_SECONDS,
-            RENDER_BASE_TIMEOUT_SECONDS
-            + RENDER_PER_JOB_TIMEOUT_SECONDS * expected_jobs,
-        )
         job = _RenderJob(
             expected_jobs=expected_jobs,
-            deadline=loop.time() + timeout_seconds,
-            timeout_seconds=timeout_seconds,
+            deadline=loop.time() + RENDER_IDLE_SECONDS,
+            latest_deadline=loop.time() + MAX_RENDER_SECONDS,
             url=url,
             abort_event=asyncio.Event(),
         )
@@ -223,7 +219,6 @@ class BrowserRenderer:
                     job,
                     canvas_state or {},
                     variables_collection or [{}],
-                    copies,
                 )
             )
         except BaseException:
@@ -232,8 +227,15 @@ class BrowserRenderer:
             raise
 
         try:
-            remaining = max(0.0, job.deadline - loop.time())
-            return await asyncio.wait_for(asyncio.shield(job.task), timeout=remaining)
+            # Every sign of progress moves the deadline.
+            while not job.task.done() and loop.time() < job.deadline:
+                await asyncio.wait((job.task,), timeout=job.deadline - loop.time())
+            if not job.task.done():
+                raise TimeoutError
+            images = job.task.result()
+            return await decode_owned(
+                lambda: add_copies(images, expected_jobs // records, copies)
+            )
         except _RenderAborted as exc:
             raise RendererStoppedError(
                 "The browser renderer is shutting down."
@@ -247,7 +249,7 @@ class BrowserRenderer:
                 raise
             raise TimeoutError(
                 f"Preparing {expected_jobs} label{'s' if expected_jobs != 1 else ''} "
-                f"took longer than {timeout_seconds:.0f} seconds."
+                "stopped making progress."
             ) from exc
         except asyncio.CancelledError:
             try:
@@ -463,7 +465,6 @@ class BrowserRenderer:
         job: _RenderJob,
         canvas_state: dict[str, Any],
         variables_collection: list[dict[str, str]],
-        copies: int,
     ) -> list[Image.Image]:
         primary_error: tuple[BaseException, Any] | None = None
         image_payloads: object = None
@@ -474,6 +475,8 @@ class BrowserRenderer:
         def check_active() -> None:
             if job.aborted or self._stopped:
                 raise _RenderAborted
+            now = asyncio.get_running_loop().time()
+            job.deadline = min(now + RENDER_IDLE_SECONDS, job.latest_deadline)
 
         try:
             await self._wait_for_slot(job)
@@ -493,7 +496,7 @@ class BrowserRenderer:
             page = await context.new_page()
             check_active()
 
-            page.set_default_timeout(max(1, int(job.timeout_seconds * 1000)))
+            page.set_default_timeout(max(1, int(RENDER_IDLE_SECONDS * 1000)))
             response = await page.goto(job.url, wait_until="domcontentloaded")
             check_active()
             if response is None or response.status != 200:
@@ -537,7 +540,6 @@ class BrowserRenderer:
             payload = {
                 "canvas_state": canvas_state,
                 "variables_collection": variables_collection,
-                "copies": copies,
             }
             if stream_output:
                 payload["stream_output"] = True

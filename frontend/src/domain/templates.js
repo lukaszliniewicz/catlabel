@@ -193,14 +193,14 @@ export const TEMPLATE_METADATA = [
             </div>
             <div style="flex: 1; display: flex; flex-direction: column; padding: 4%; gap: 2%;">
               <div style="flex: 0.35; display: flex; flex-direction: row; gap: 4%;">
-                <div style="flex: 0.15; font-weight: 900; font-size: 10px; display: flex; align-items: flex-start;">FROM:</div>
+                <div style="flex: 0.15; font-weight: 900; font-size: max(10px, 4cqmin); display: flex; align-items: flex-start;">FROM:</div>
                 <div class="bound-box" style="flex: 0.85; align-items: flex-start; justify-content: flex-start;">
                   <div class="auto-text" style="font-weight: 600; text-align: left;">${p.sender || ''}</div>
                 </div>
               </div>
               <div style="height: 2px; background: black; width: 100%; flex-shrink: 0;"></div>
               <div style="flex: 0.65; display: flex; flex-direction: column; gap: 2%;">
-                <div style="background: black; color: white; padding: 2px 6px; font-weight: 900; align-self: flex-start; font-size: 12px; border-radius: 2px;">SHIP TO:</div>
+                <div style="background: black; color: white; padding: 2px 6px; font-weight: 900; align-self: flex-start; font-size: max(12px, 6cqmin); line-height: 1.2; border-radius: 2px;">SHIP TO:</div>
                 <div class="bound-box" style="flex: 1; align-items: flex-start; justify-content: flex-start;">
                   <div class="auto-text" style="font-weight: 900; text-align: left; line-height: 1.1 !important;">${p.recipient || ''}</div>
                 </div>
@@ -222,7 +222,7 @@ export const TEMPLATE_METADATA = [
             </div>
             <div style="height: 2px; background: black; width: 100%; flex-shrink: 0;"></div>
             <div style="flex: 0.7; display: flex; flex-direction: column; gap: 2%;">
-              <div style="font-weight: 900; font-size: 14px; display: flex; align-items: flex-start;">TO:</div>
+              <div style="font-weight: 900; font-size: max(14px, 7cqmin); line-height: 1; display: flex; align-items: flex-start;">TO:</div>
               <div class="bound-box" style="flex: 1; align-items: flex-start; justify-content: flex-start;">
                 <div class="auto-text" style="font-weight: 900; text-align: left; line-height: 1.1 !important;">${p.recipient || ''}</div>
               </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Group, Layer, Line, Path, Rect, Stage, Transformer } from 'react-konva';
+import { Group, Layer, Line, Rect, Stage, Transformer } from 'react-konva';
 import { useStore } from '../store';
 import CanvasItemNode from './CanvasItemNode';
 import FloatingToolbar from './FloatingToolbar';
@@ -96,7 +96,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
       </div>
 
       <div data-label-page
-        className={`relative transition-[box-shadow,opacity] duration-300 bg-white shadow-md ${isActive ? 'ring-1 ring-blue-400' : 'opacity-60 hover:opacity-100 cursor-pointer'}`}
+        className={`relative transition-opacity duration-300 ${isActive ? '' : 'cursor-pointer opacity-60 hover:opacity-100'}`}
         style={{
           width: stageWidth,
           height: stageHeight,
@@ -116,8 +116,10 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
             height: stageHeight
           }}
         >
-          {/* BASE HTML LAYER */}
+          {/* The paper, with the HTML layer on it. Only what lies on it is printed. */}
           <div
+            data-label-paper
+            className={`bg-white shadow-md ring-1 ${isActive ? 'ring-blue-500' : 'ring-neutral-400'}`}
             style={{
               position: 'absolute',
               top: WORKSPACE_PAD * zoomScale,
@@ -164,29 +166,6 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
               />
 
               <Group x={WORKSPACE_PAD} y={WORKSPACE_PAD}>
-                <Rect
-                  x={0}
-                  y={0}
-                  width={canvasWidth}
-                  height={canvasHeight}
-                  stroke="#e5e5e5"
-                  strokeWidth={1}
-                  dash={[4, 4]}
-                  listening={false}
-                />
-
-                <Path
-                  stroke="#a3a3a3"
-                  strokeWidth={1}
-                  listening={false}
-                  data={`
-                    M -${WORKSPACE_PAD} 0 L -5 0 M 0 -${WORKSPACE_PAD} L 0 -5
-                    M ${canvasWidth + 5} 0 L ${canvasWidth + WORKSPACE_PAD} 0 M ${canvasWidth} -${WORKSPACE_PAD} L ${canvasWidth} -5
-                    M -${WORKSPACE_PAD} ${canvasHeight} L -5 ${canvasHeight} M 0 ${canvasHeight + 5} L 0 ${canvasHeight + WORKSPACE_PAD}
-                    M ${canvasWidth + 5} ${canvasHeight} L ${canvasWidth + WORKSPACE_PAD} ${canvasHeight} M ${canvasWidth} ${canvasHeight + 5} L ${canvasWidth} ${canvasHeight + WORKSPACE_PAD}
-                  `}
-                />
-
                 {canvasBorder === 'box' && <Rect x={0} y={0} width={canvasWidth} height={canvasHeight} stroke="black" strokeWidth={cvThick} listening={false} />}
                 {canvasBorder === 'top' && <Line points={[0, 0, canvasWidth, 0]} stroke="black" strokeWidth={cvThick} listening={false} />}
                 {canvasBorder === 'bottom' && <Line points={[0, canvasHeight, canvasWidth, canvasHeight]} stroke="black" strokeWidth={cvThick} listening={false} />}
@@ -249,18 +228,6 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                     listening={false}
                   />
                 ))}
-
-                <Rect
-                  x={0}
-                  y={0}
-                  width={canvasWidth}
-                  height={canvasHeight}
-                  stroke="#ef4444"
-                  strokeWidth={1.5 / zoomScale}
-                  dash={[4, 4]}
-                  opacity={0.6}
-                  listening={false}
-                />
 
                 {isInteractive && snapLines.map((line, index) => (
                   <Line key={index} points={line.points} stroke={line.stroke} strokeWidth={1 / zoomScale} dash={[4 / zoomScale, 4 / zoomScale]} listening={false} />

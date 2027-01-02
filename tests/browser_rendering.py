@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import itertools
 import json
 import unittest
 import urllib.request
@@ -21,17 +22,20 @@ class RenderingTests(EditorTestCase):
     """Draw designs as agents and API prints do, without the editor."""
 
     def _render(
-        self, *items: dict[str, Any], html: str = "", rows: Any = None, **document: Any
+        self,
+        *items: dict[str, Any],
+        html: str = "",
+        rows: Any = None,
+        height: int = HEIGHT,
     ) -> list[Image.Image]:
         state = {
             "width": WIDTH,
-            "height": HEIGHT,
+            "height": height,
             "items": [
                 {"id": str(index), "x": 0, "y": 0, **item}
                 for index, item in enumerate(items)
             ],
             "pageLayouts": [{"pageIndex": 0, "htmlContent": html}],
-            **document,
         }
         payload = {"canvas_state": state, "variables_collection": rows or [{}]}
         self.page.add_init_script(
@@ -131,6 +135,48 @@ class RenderingTests(EditorTestCase):
         expected = self._render(html=CODE.format("1/2&quot; bolt &lt;M8&gt;"))[0]
         rendered = self._render(html=CODE.format("{{ name }}"), rows=[{"name": value}])
         self._assert_same(rendered[0], expected)
+
+    def _assert_whole_dots(self, image: Image.Image, least: int) -> None:
+        self.assertEqual(sum(image.histogram()[1:255]), 0, "no grey edges")
+        for line in (image, image.transpose(Image.Transpose.TRANSPOSE)):
+            row = line.crop((0, line.height // 2, line.width, line.height // 2 + 1))
+            runs = [len(list(dots)) for _, dots in itertools.groupby(row.tobytes())]
+            self.assertTrue(all(run % least == 0 for run in runs[1:-1]), runs)
+
+    def test_codes_are_drawn_in_whole_dots(self) -> None:
+        place = {"x": 10.5, "y": 7.5, "height": 100}
+        bars = {"type": "barcode", "data": "SKU-0012", "width": 300.4}
+        squares = {"type": "qrcode", "data": "https://example.com", "width": 100}
+        for name, item, least in (("bars", bars, 2), ("squares", squares, 3)):
+            for turn, position in ((0, place), (90, place | {"x": 150.5})):
+                with self.subTest(name, turn=turn):
+                    turned = item | position | {"rotation": turn}
+                    image = self._render(turned, height=WIDTH)[0]
+                    self._assert_whole_dots(image, least)
+        column = "<div style='display:flex;height:100%;padding:3.3px'>{}</div>"
+        html = column.format(f"<div class='bound-box'>{CODE.format('tea')}</div>")
+        self._assert_whole_dots(self._render(html=html)[0], 4)
+
+    def test_labels_are_drawn_in_a_tab_that_is_not_in_view(self) -> None:
+        text = f"<div class='auto-text'>HELLO</div>{CODE.format('tea')}"
+        expected = self._render(TEXT, html=text)[0]
+        self.page.add_init_script(
+            "Object.defineProperty(document, 'hidden', { get: () => true });"
+            "window.requestAnimationFrame = () => 0;"
+        )
+        self._assert_same(self._render(TEXT, html=text)[0], expected)
+
+    def test_a_picture_from_a_website_is_explained(self) -> None:
+        source = "https://example.com/a.png"
+        for name, items, html in (
+            ("element", [{"type": "image", "src": source, "width": 90}], ""),
+            ("HTML", [], f"<img src='{source}'>"),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(AssertionError, "from websites"),
+            ):
+                self._render(*items, html=html)
 
     def test_fonts_of_any_name_and_the_chosen_default_are_used(self) -> None:
         name = "Łódź+Sans (1).ttf"

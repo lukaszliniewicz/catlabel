@@ -4,39 +4,40 @@ import { localBox, resizeItem } from '../domain/geometry';
 import { fontFamily } from '../domain/fonts';
 import { applyVars, applyVarsToHtml } from '../domain/variables';
 import { fitText } from '../rendering/textFit';
-import { useCodeGenerator } from '../utils/rendering';
 import { useStore } from '../store';
-import { useCanvasImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
+import { useCanvasImage, useCodeImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
 
 
-const RasterizedHtml = ({ html, width, height, font }) => {
-  const image = useHtmlRasterizer(html, width, height, font);
+const Missing = ({ width, height, error }) => <Group listening={false}>
+  <Rect width={width} height={height} fill="#e5e7eb" />
+  <Text width={width} height={height} padding={4} text={error.message} fontSize={14} fontFamily="sans-serif" fill="#991b1b" align="center" verticalAlign="middle" ellipsis />
+</Group>;
 
-  if (!image) {
-    return null;
-  }
-
-  return <KonvaImage image={image} width={width} height={height} />;
+const Picture = ({ image, error, width, height, ...props }) => {
+  if (image) return <KonvaImage image={image} width={width} height={height} {...props} />;
+  return error ? <Missing width={width} height={height} error={error} /> : <Rect width={width} height={height} fill="transparent" />;
 };
 
-const URLImage = ({ src, width, height }) => {
-  const image = useCanvasImage(src);
+const RasterizedHtml = ({ html, width, height, font }) => (
+  <Picture {...useHtmlRasterizer(html, width, height, font)} width={width} height={height} />
+);
 
-  if (!image) {
-    return <Rect width={width} height={height} fill="transparent" />;
-  }
+const URLImage = ({ src, width, height }) => <Picture {...useCanvasImage(src)} width={width} height={height} />;
 
-  return <KonvaImage image={image} width={width} height={height} />;
+/** Move a picture that is not at an angle to the nearest dot, or all its edges would turn grey. */
+const drawOnWholeDots = (context, shape) => {
+  const [a, b, c, d, x, y] = shape.getAbsoluteTransform().m;
+  const isUpright = [a, b, c, d].every(value => Math.abs(value - Math.round(value)) < 1e-6) && Math.abs(a * d - b * c) < 1.5;
+  const [right, down] = isUpright ? [Math.round(x) - x, Math.round(y) - y] : [0, 0];
+  context.drawImage(shape.image(), a * right + b * down, c * right + d * down, shape.width(), shape.height());
 };
+
+const CODE_FORMATS = new Set(['code128', 'code39', 'ean13']);
 
 const CodeImage = ({ type, data, barcodeType, width, height }) => {
-  const src = useCodeGenerator(type, data, barcodeType);
-
-  if (!src) {
-    return <Rect width={width} height={height} fill="#e5e7eb" />;
-  }
-
-  return <URLImage src={src} width={width} height={height} />;
+  const [columns, rows] = [width, height].map(side => Math.max(1, Math.round(side)));
+  const format = CODE_FORMATS.has(barcodeType) ? barcodeType : 'code128';
+  return <Picture {...useCodeImage(type, data, format, columns, rows)} width={columns} height={rows} sceneFunc={drawOnWholeDots} />;
 };
 
 const renderItemBorder = (item, visualW, approxHeight) => {

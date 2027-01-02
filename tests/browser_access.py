@@ -69,7 +69,7 @@ class NetworkAccessTests(EditorTestCase):
             try:
                 images = await render_via_browser_async(label, [{}], 1)
                 self.assertEqual(len(images), 1)
-                with self.assertRaisesRegex(RuntimeError, "image could not be loaded"):
+                with self.assertRaisesRegex(RuntimeError, "Pictures from websites"):
                     await render_via_browser_async(linked, [{}], 1)
             finally:
                 await close_browser_renderer()

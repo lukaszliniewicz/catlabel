@@ -206,6 +206,47 @@ class EditorTests(EditorTestCase):
         layout.fill("<p>HELLO</p>")
         expect(problem).to_be_hidden()
 
+    def test_a_code_says_when_it_will_not_print_well(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Barcode", exact=True).click()
+        content = page.get_by_label("Barcode data")
+        note = page.get_by_role("status").filter(
+            has_text=re.compile("may not scan|digits")
+        )
+        content.fill("TEA")
+        expect(note).to_be_hidden()
+        content.fill("A very long text that needs far too many narrow bars")
+        expect(note).to_contain_text("The bars are very thin")
+        page.get_by_label("Type").select_option("ean13")
+        expect(note).to_have_text("EAN-13 must be 12 or 13 digits")
+        content.fill("5901234123457")
+        expect(note).to_be_hidden()
+
+    def test_the_preview_shows_the_dots_with_and_without_dithering(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("tab", name="Canvas and printer").click()
+        page.get_by_role("button", name="Preview in black and white").click()
+        dialog = page.get_by_role("dialog", name="Preview in black and white")
+        picture = dialog.get_by_role("img", name="The label as the printer draws it")
+        expect(picture).to_be_visible()
+        before = picture.get_attribute("src")
+        dialog.get_by_label("Dithering").uncheck()
+        expect(picture).not_to_have_attribute("src", str(before))
+        colours = picture.evaluate(
+            """async image => {
+                await image.decode();
+                const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+                const context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+                return [...new Set(data.filter((_, index) => index % 4 === 0))].sort();
+            }"""
+        )
+        self.assertEqual(colours, [0, 255])
+        dialog.get_by_role("button", name="Close").click()
+        expect(page.get_by_label("Dithering")).not_to_be_checked()
+
     def test_a_switch_of_a_template_can_be_turned_back_on(self) -> None:
         page = self.page
         page.get_by_role("button", name="Wizards").click()

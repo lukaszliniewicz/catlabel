@@ -85,10 +85,9 @@ function HeadlessJob({ payload, initialError }) {
     const canvasState = payload.canvas_state || {};
     const pages = getPageIndices(canvasState, { includeCurrent: false });
     const variablesCollection = payload.variables_collection?.length ? payload.variables_collection : [{}];
-    const copies = Math.max(1, Number(payload.copies) || 1);
     const jobCount = getPrintJobCount({
       records: variablesCollection.length,
-      copies,
+      copies: 1,
       pages: pages.length
     });
 
@@ -114,16 +113,7 @@ function HeadlessJob({ payload, initialError }) {
 
     const jobs = [];
     variablesCollection.forEach((record, recordIndex) => {
-      for (let copyIndex = 0; copyIndex < copies; copyIndex += 1) {
-        pages.forEach((pageIndex) => {
-          jobs.push({
-            id: `job-${recordIndex}-${copyIndex}-${pageIndex}`,
-            recordIndex,
-            pageIndex,
-            record
-          });
-        });
-      }
+      pages.forEach((pageIndex) => jobs.push({ id: `job-${recordIndex}-${pageIndex}`, recordIndex, pageIndex, record }));
     });
 
     return { jobs, error: null };

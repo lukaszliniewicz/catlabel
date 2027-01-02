@@ -151,8 +151,8 @@ export default function Toolbar() {
       type: 'barcode',
       data: '123456789',
       barcode_type: 'code128',
-      width: 200,
-      height: 50
+      width: 300,
+      height: 80
     });
   };
 

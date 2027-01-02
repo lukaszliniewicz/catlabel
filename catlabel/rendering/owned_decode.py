@@ -20,6 +20,18 @@ def _close_images(images: list[Image.Image] | None) -> None:
             image.close()
 
 
+def add_copies(
+    images: list[Image.Image], pages_per_record: int, copies: int
+) -> list[Image.Image]:
+    """Repeat the labels of each record together, as one set after another."""
+    return [
+        page if copy == 0 else page.copy()
+        for start in range(0, len(images), pages_per_record)
+        for copy in range(copies)
+        for page in images[start : start + pages_per_record]
+    ]
+
+
 class _ImageOwner:
     """Move decoded images between a worker thread and its awaiting caller."""
 

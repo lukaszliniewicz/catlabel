@@ -197,6 +197,13 @@ the [resource limits](docs/resource-limits.md).
 it is not a field of this REST request. Generate the sequence in your client and
 send `variables_list`, or use the saved-design workflow through MCP.
 
+### `POST /api/print/preview`
+
+Required: `image` (a PNG, as for `/api/print/images`). Optional: `dither` (default
+`true`). It returns the label as a black and white PNG, one pixel for each dot, and
+prints nothing. Dithering turns shades into patterns of dots; the edges of text, lines
+and codes stay sharp.
+
 ### `POST /api/print/images`
 
 Required: `mac_address` and `images`, an array of complete base64 PNG images or

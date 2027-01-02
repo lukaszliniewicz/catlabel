@@ -6,8 +6,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --font-serif: 'Playfair Display', Georgia, serif;
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: Georgia, 'Noto Serif', serif;
+  --font-sans: system-ui, sans-serif;
 }
 
 /* Preserve the editor's v3 preflight defaults during the framework migration. */
