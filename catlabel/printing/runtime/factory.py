@@ -5,10 +5,12 @@ from typing import Any
 from ...protocol.family import ProtocolFamily
 from .base import RuntimeController
 from .funny_lx import FunnyLxRuntimeController
+from .instaprint_core import InstaPrintRuntimeController
 from .luck_a41 import LuckA41RuntimeController
 from .luck_normal import LuckNormalRuntimeController
 from .printmaster_esc import PrintMasterRuntimeController
 from .tiny import TinyRuntimeController
+from .toprint import ToPrintRuntimeController
 from .v5c import V5CRuntimeController
 from .v5g import V5GRuntimeController
 from .v5x import V5XRuntimeController
@@ -43,6 +45,10 @@ def runtime_controller_for_device(
             density_profile=(density_profile or getattr(device, "profile", None)),
             density_levels=getattr(device, "runtime_density", None),
         )
+    if family in {ProtocolFamily.TOPRINT_TSPL, ProtocolFamily.TOPRINT_HPRT_ESC}:
+        return ToPrintRuntimeController()
+    if family is ProtocolFamily.INSTAPRINT_CORE:
+        return InstaPrintRuntimeController()
     if family is ProtocolFamily.V5X:
         return V5XRuntimeController()
     if family is ProtocolFamily.V5C:

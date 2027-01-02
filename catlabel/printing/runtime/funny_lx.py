@@ -229,7 +229,7 @@ class FunnyLxRuntimeController(RuntimeController):
                 image_index += 1
             if accepted_step is None:
                 return True
-            reply = await _wait_ready_or_retry(
+            reply = await self._wait_ready_or_retry(
                 session,
                 accepted_step,
                 timeout=timeout,
@@ -246,6 +246,28 @@ class FunnyLxRuntimeController(RuntimeController):
                 len(image_steps),
                 image_index,
             )
+
+    async def _wait_ready_or_retry(
+        self,
+        session: RuntimeSessionApi,
+        step: ProtocolStep,
+        *,
+        timeout: float,
+    ) -> bytes | None:
+        ready = reply_complete_for(step)
+        if ready is None:
+            return None
+
+        def match(reply: bytes) -> bool:
+            # The connection also offers requests that were already served.
+            return _retry_index(reply) in self._retry_requests or ready(reply)
+
+        return await session.wait_for_notification(
+            step.label,
+            match,
+            timeout=step.timeout_sec if step.timeout_sec is not None else timeout,
+            required=False,
+        )
 
     def handle_notification(self, session: RuntimeSessionApi, payload: bytes) -> None:
         requested = _retry_index(payload)
@@ -354,24 +376,3 @@ def _apply_retry(
     resume = max(0, min(requested - 1, max(0, count - 1)))
     session.report_debug(f"Funny LX retry request packet={requested} resume={resume}")
     return retries + 1, resume
-
-
-async def _wait_ready_or_retry(
-    session: RuntimeSessionApi,
-    step: ProtocolStep,
-    *,
-    timeout: float,
-) -> bytes | None:
-    ready = reply_complete_for(step)
-    if ready is None:
-        return None
-
-    def match(reply: bytes) -> bool:
-        return _retry_index(reply) is not None or ready(reply)
-
-    return await session.wait_for_notification(
-        step.label,
-        match,
-        timeout=step.timeout_sec if step.timeout_sec is not None else timeout,
-        required=False,
-    )

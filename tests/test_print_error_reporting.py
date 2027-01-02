@@ -7,10 +7,12 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
+from PIL import Image
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, create_engine
 
 from catlabel.api import routes_print
+from catlabel.services import printers
 from catlabel.transport.bluetooth.backend import SppBackend
 from catlabel.transport.bluetooth.types import DeviceInfo
 from catlabel.vendors import VendorRegistry
@@ -73,8 +75,6 @@ class BluetoothThreadAffinityTests(unittest.IsolatedAsyncioTestCase):
 
 class PrintErrorReportingTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        self._original_engine = routes_print.engine
-        self._original_scanned_devices_cache = routes_print._scanned_devices_cache
         self.device = SimpleNamespace(
             name="Test Printer",
             address="AA:BB:CC:DD:EE:FF",
@@ -86,14 +86,12 @@ class PrintErrorReportingTests(unittest.IsolatedAsyncioTestCase):
             poolclass=StaticPool,
         )
         SQLModel.metadata.create_all(self.engine)
-        routes_print.engine = self.engine
-        routes_print._scanned_devices_cache = [self.device]
-        self.addCleanup(self._restore_route_state)
-
-    def _restore_route_state(self) -> None:
-        routes_print.engine = self._original_engine
-        routes_print._scanned_devices_cache = self._original_scanned_devices_cache
-        self.engine.dispose()
+        self.addCleanup(self.engine.dispose)
+        engine_patcher = patch.object(routes_print, "engine", self.engine)
+        engine_patcher.start()
+        self.addCleanup(engine_patcher.stop)
+        printers.scanned_devices_cache[:] = [self.device]
+        self.addCleanup(printers.scanned_devices_cache.clear)
 
     async def _execute_with_client(self, client: _FakeClient) -> HTTPException:
         manifest = SimpleNamespace(get_client=lambda *args: client)
@@ -104,9 +102,9 @@ class PrintErrorReportingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(routes_print.logger, "error"),
             self.assertRaises(HTTPException) as raised,
         ):
-            await routes_print.execute_print_jobs(
+            await routes_print.execute_owned_print_jobs(
                 "aa-bb-cc-dd-ee-ff",
-                [object()],
+                AsyncMock(return_value=[Image.new("L", (1, 1))]),
             )
         return raised.exception
 

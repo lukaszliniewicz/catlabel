@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import AsyncExitStack
+from itertools import takewhile
 from typing import Any
 
 from .. import reporting
@@ -10,6 +11,7 @@ from ..protocol import (
     ProtocolStepOperation,
     ProtocolWriteChannel,
 )
+from .errors import PrinterNotReadyError, before_printing, mark_delivery
 from .runtime.base import PreparedRuntimeContext, RuntimeController
 from .runtime.factory import runtime_controller_for_device
 from .runtime.session import RuntimeConnectionSession
@@ -31,30 +33,45 @@ async def send_prepared_job(
     """Send one job without discarding its ordered protocol operations."""
 
     session = RuntimeConnectionSession(connection, reporter=reporter)
+    with before_printing():
+        _check_routes(session, job)
+        controller = runtime_context.runtime_controller
+        if controller is None:
+            # Skipping final physical completion must not skip protocol ACKs or flow control.
+            controller = runtime_controller_for_device(device)
+        if controller is not None:
+            await session.attach_runtime_controller(controller, timeout=timeout)
+
+    try:
+        async with AsyncExitStack() as scope:
+            if controller is not None:
+                with before_printing():
+                    await scope.enter_async_context(
+                        controller.job_scope(session, job, timeout=timeout)
+                    )
+            await _send_job(session, connection, job, controller, timeout=timeout)
+    except Exception as exc:
+        # A fault stops the next write, so the transport reports a failed write.
+        fault = PrinterNotReadyError.behind(exc)
+        if fault is None or fault is exc:
+            raise
+        mark_delivery(
+            fault,
+            uncertain=fault.delivery_uncertain
+            and getattr(exc, "delivery_uncertain", True),
+        )
+        raise fault from None
+
+
+def _check_routes(session: RuntimeConnectionSession, job: ProtocolJob) -> None:
+    channels = {step.write_channel for step in job.steps}
     if (
-        any(step.write_channel is ProtocolWriteChannel.CONTROL for step in job.steps)
+        ProtocolWriteChannel.CONTROL in channels
         and not session.can_send_control_packet()
     ):
         raise RuntimeError("This printer job requires a control write route")
-    if (
-        any(step.write_channel is ProtocolWriteChannel.BULK for step in job.steps)
-        and not session.can_send_bulk_payload()
-    ):
+    if ProtocolWriteChannel.BULK in channels and not session.can_send_bulk_payload():
         raise RuntimeError("This printer job requires a bulk write route")
-    controller = runtime_context.runtime_controller
-    if controller is None:
-        # Skipping final physical completion must not skip protocol ACKs or flow control.
-        controller = runtime_controller_for_device(device)
-    if controller is not None:
-        await session.attach_runtime_controller(controller, timeout=timeout)
-
-    scope = (
-        controller.job_scope(session, job, timeout=timeout)
-        if controller is not None
-        else nullcontext()
-    )
-    async with scope:
-        await _send_job(session, connection, job, controller, timeout=timeout)
 
 
 async def _send_job(
@@ -96,23 +113,46 @@ async def _send_protocol_steps(
     *,
     timeout: float,
 ) -> None:
-    if any(step.operation is ProtocolStepOperation.QUERY for step in steps) and not (
-        session.can_query_control_packet()
-        or session.can_send_control_packet_wait_notification()
-    ):
-        raise RuntimeError("This printer job requires request/reply protocol support")
-    if (
-        any(step.operation is ProtocolStepOperation.WAIT for step in steps)
-        and not session.can_wait_for_notification()
-    ):
-        raise RuntimeError("This printer job requires BLE notification support")
-
-    for step in steps:
-        reply = await execute_protocol_step(session, step, timeout=timeout)
-        if step.operation is ProtocolStepOperation.SEND:
-            continue
-        if step.reply_required and not reply_matches_for(step, reply):
+    # A job that opens with questions, as Luck's do, can be refused unprinted.
+    questions = tuple(
+        takewhile(lambda step: step.operation is not ProtocolStepOperation.SEND, steps)
+    )
+    with before_printing():
+        operations = {step.operation for step in steps}
+        if ProtocolStepOperation.QUERY in operations and not (
+            session.can_query_control_packet()
+            or session.can_send_control_packet_wait_notification()
+        ):
             raise RuntimeError(
-                f"Protocol step {step.label!r} received an unexpected reply: "
-                f"{bytes_preview(reply)}"
+                "This printer job requires request/reply protocol support"
             )
+        if (
+            ProtocolStepOperation.WAIT in operations
+            and not session.can_wait_for_notification()
+        ):
+            raise RuntimeError("This printer job requires BLE notification support")
+        for step in questions:
+            await _run_step(session, step, timeout=timeout)
+    for step in steps[len(questions) :]:
+        await _run_step(session, step, timeout=timeout)
+
+
+async def _run_step(
+    session: RuntimeConnectionSession, step: ProtocolStep, *, timeout: float
+) -> None:
+    reply = await execute_protocol_step(session, step, timeout=timeout)
+    if (
+        step.operation is ProtocolStepOperation.SEND
+        or not step.reply_required
+        or reply_matches_for(step, reply)
+    ):
+        return
+    detail = (
+        f"Protocol step {step.label!r} received an unexpected reply: "
+        f"{bytes_preview(reply)}"
+    )
+    decode = step.reply_matcher.reasons if step.reply_matcher else None
+    reasons = decode(reply) if decode and reply else ()
+    if reasons:
+        raise PrinterNotReadyError(detail, *reasons)
+    raise RuntimeError(detail)

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .family import ProtocolStrEnum
+from .status import PrinterStatusCode
 
 
 class ProtocolWriteChannel(ProtocolStrEnum):
@@ -29,6 +30,8 @@ class ProtocolReplyExpectation(ProtocolStrEnum):
 class ProtocolReplyMatcher:
     complete: Callable[[bytes], bool]
     matches: Callable[[bytes | None], bool] | None = None
+    # What a printer that refuses the step says is wrong, if its reply tells.
+    reasons: Callable[[bytes], tuple[PrinterStatusCode, ...]] | None = None
 
 
 @dataclass(frozen=True)

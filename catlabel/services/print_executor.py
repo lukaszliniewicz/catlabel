@@ -21,22 +21,20 @@ from ..printing.admission import (
     DeviceBusyError,
     canonical_device_address,
     printer_admission,
-    same_device_address,
 )
+from ..printing.errors import PrinterNotReadyError
 from ..transport.bluetooth import SppBackend
 from ..vendors import VendorRegistry
 from .printers import (
     ServiceError,
+    find_printer,
     find_printer_profile,
     hardware_catalog_hash,
-    scan_recognized_devices,
-    scanned_devices_cache,
 )
 
 logger = logging.getLogger(__name__)
 
 DeliveryStartHook = Callable[[], Awaitable[None]]
-ClaimedExecutor = Callable[[str, list[Any], bool, bool, str], Awaitable[dict[str, Any]]]
 
 
 def _exception_text(exc: BaseException | None) -> str | None:
@@ -56,6 +54,7 @@ def _print_service_error(
     suggestion: str | None = None,
     delivery_uncertain: bool = False,
     code: str | None = None,
+    retryable: bool | None = None,
 ) -> ServiceError:
     detail: dict[str, Any] = {
         "message": message,
@@ -70,6 +69,8 @@ def _print_service_error(
         detail["suggestion"] = suggestion
     if code:
         detail["code"] = code
+    if retryable is not None:
+        detail["retryable"] = retryable
     return ServiceError(
         status_code,
         detail,
@@ -167,7 +168,6 @@ async def execute_claimed_print_jobs(
 ) -> dict[str, Any]:
     """Execute a job while its caller holds the per-printer admission claim."""
     engine = default_engine if db_engine is None else db_engine
-    target_cache = scanned_devices_cache if devices_cache is None else devices_cache
 
     settings: Any
     printer_profile: Any
@@ -189,51 +189,16 @@ async def execute_claimed_print_jobs(
         settings = _snapshot_object(frozen_settings)
         printer_profile = _snapshot_object(frozen_profile)
 
-    target_device = next(
-        (
-            device
-            for device in target_cache
-            if same_device_address(device.address, mac_address)
-        ),
-        None,
-    )
-    scan_failures: list[Any] = []
-
-    if target_device is None:
-        try:
-            recognized, scan_failures = await scan_recognized_devices(
-                scanner=scanner,
-                cache=target_cache,
-                vendor_registry=vendor_registry,
-            )
-        except Exception as exc:
-            raise _print_service_error(
-                job_id=job_id,
-                stage="scan",
-                message="CatLabel could not scan the computer's Bluetooth adapters.",
-                status_code=503,
-                exc=exc,
-                suggestion="Check that Bluetooth is enabled, then scan for the printer again.",
-            ) from exc
-        target_device = next(
-            (
-                device
-                for device in recognized
-                if same_device_address(device.address, mac_address)
-            ),
-            None,
+    try:
+        target_device = await find_printer(
+            mac_address,
+            scanner=scanner,
+            cache=devices_cache,
+            vendor_registry=vendor_registry,
         )
-
-    if target_device is None:
-        scan_detail = "; ".join(str(failure.error) for failure in scan_failures) or None
-        raise _print_service_error(
-            job_id=job_id,
-            stage="scan",
-            message=f"Printer {mac_address} was not found during a fresh Bluetooth scan.",
-            status_code=404,
-            exc=RuntimeError(scan_detail) if scan_detail else None,
-            suggestion="Make sure the printer is on and in range, then scan and select it again.",
-        )
+    except ServiceError as exc:
+        exc.detail["error_id"] = job_id
+        raise
 
     try:
         hardware_info = vendor_registry.identify_device(
@@ -300,22 +265,6 @@ async def execute_claimed_print_jobs(
             delivery_uncertain=False,
         ) from exc
 
-    if on_delivery_start is not None:
-        try:
-            await on_delivery_start()
-        except ServiceError:
-            raise
-        except Exception as exc:
-            raise _print_service_error(
-                job_id=job_id,
-                stage="delivery_start",
-                message="CatLabel could not record that printer delivery is starting.",
-                status_code=503,
-                exc=exc,
-                suggestion="No printer controls were sent; retry after the print service is available.",
-                delivery_uncertain=False,
-            ) from exc
-
     pending_cancellation: asyncio.CancelledError | None = None
     try:
         try:
@@ -346,16 +295,55 @@ async def execute_claimed_print_jobs(
                 suggestion="Check that the printer is on, in range, and paired when using Classic Bluetooth.",
             )
 
+        if on_delivery_start is not None:
+            try:
+                await on_delivery_start()
+            except ServiceError:
+                raise
+            except Exception as exc:
+                raise _print_service_error(
+                    job_id=job_id,
+                    stage="delivery_start",
+                    message="CatLabel could not record that printer delivery is starting.",
+                    status_code=503,
+                    exc=exc,
+                    suggestion="Nothing was printed. Try again after the print service is available.",
+                    delivery_uncertain=False,
+                ) from exc
+
         try:
             await client.print_images(images, split_mode, dither=dither)
         except Exception as exc:
             uncertain = bool(getattr(exc, "delivery_uncertain", True))
+            if isinstance(exc, PrinterNotReadyError):
+                raise _print_service_error(
+                    job_id=job_id,
+                    stage="print",
+                    message=(
+                        f"{exc.message} Printing stopped, and some labels may already be printed."
+                        if uncertain
+                        else f"{exc.message} Nothing was printed."
+                    ),
+                    status_code=exc.status_code,
+                    exc=exc,
+                    delivery_uncertain=uncertain,
+                    code=exc.reasons[0].value,
+                    retryable=not uncertain,
+                    suggestion=(
+                        f"{exc.remedy} Check which labels were printed before you print the rest."
+                        if uncertain
+                        else f"{exc.remedy} Then print again."
+                    ),
+                ) from exc
+            is_lost = uncertain and isinstance(exc, ConnectionError)
             message = (
-                "The print job stopped. Some labels may already have printed."
+                "The connection to the printer was lost. Some labels may already have printed."
+                if is_lost
+                else "The print job stopped. Some labels may already have printed."
                 if uncertain
-                else "The printer rejected the job before label data was sent."
+                else "Printing stopped before any label was sent."
             )
-            raw_status = getattr(exc, "status_code", 500)
+            raw_status = getattr(exc, "status_code", 503 if is_lost else 500)
             raise _print_service_error(
                 job_id=job_id,
                 stage=str(getattr(exc, "stage", "print")),
@@ -380,12 +368,14 @@ async def execute_claimed_print_jobs(
                 raise pending_cancellation from cleanup_cancellation
             raise
 
+    warnings = getattr(client, "warnings", ())
     return {
         "status": "submitted",
         "submitted": submitted_labels,
         "physical_completion": "unverified",
         "job_id": job_id,
         "message": "Label data sent. Check the printer for the physical output.",
+        **({"warnings": list(warnings)} if warnings else {}),
     }
 
 
@@ -422,55 +412,6 @@ async def _disconnect_owned(client: Any, job_id: str) -> None:
         raise cancellation
 
 
-async def execute_print_jobs(
-    mac_address: str,
-    images: list[Any],
-    split_mode: bool = False,
-    dither: bool = True,
-    *,
-    admission: DeviceAdmission = printer_admission,
-    db_engine: Engine | None = None,
-    devices_cache: list[Any] | None = None,
-    scanner: Any = SppBackend,
-    vendor_registry: Any = VendorRegistry,
-    frozen_settings: dict[str, Any] | None = None,
-    frozen_profile: dict[str, Any] | None = None,
-    expected_hardware: dict[str, Any] | None = None,
-    on_delivery_start: DeliveryStartHook | None = None,
-    claimed_executor: ClaimedExecutor | None = None,
-) -> dict[str, Any]:
-    """Print borrowed images without taking ownership of or closing them."""
-
-    async def execute(job_id: str) -> dict[str, Any]:
-        if (
-            claimed_executor is not None
-            and frozen_settings is None
-            and frozen_profile is None
-            and expected_hardware is None
-            and on_delivery_start is None
-        ):
-            return await claimed_executor(
-                mac_address, images, split_mode, dither, job_id
-            )
-        return await execute_claimed_print_jobs(
-            mac_address,
-            images,
-            split_mode,
-            dither,
-            job_id,
-            db_engine=db_engine,
-            devices_cache=devices_cache,
-            scanner=scanner,
-            vendor_registry=vendor_registry,
-            frozen_settings=frozen_settings,
-            frozen_profile=frozen_profile,
-            expected_hardware=expected_hardware,
-            on_delivery_start=on_delivery_start,
-        )
-
-    return await with_print_admission(mac_address, execute, admission=admission)
-
-
 async def execute_owned_print_jobs(
     mac_address: str,
     prepare: Callable[[], Awaitable[list[Image.Image]]],
@@ -486,21 +427,15 @@ async def execute_owned_print_jobs(
     frozen_profile: dict[str, Any] | None = None,
     expected_hardware: dict[str, Any] | None = None,
     on_delivery_start: DeliveryStartHook | None = None,
-    claimed_executor: ClaimedExecutor | None = None,
 ) -> dict[str, Any]:
+    """Print the labels that prepare returns, and close them afterwards.
+
+    The printer is claimed first, so that a second job fails before any work.
+    """
+
     async def execute(job_id: str) -> dict[str, Any]:
         images = await prepare()
         try:
-            if (
-                claimed_executor is not None
-                and frozen_settings is None
-                and frozen_profile is None
-                and expected_hardware is None
-                and on_delivery_start is None
-            ):
-                return await claimed_executor(
-                    mac_address, images, split_mode, dither, job_id
-                )
             return await execute_claimed_print_jobs(
                 mac_address,
                 images,
@@ -526,12 +461,3 @@ async def execute_owned_print_jobs(
                     )
 
     return await with_print_admission(mac_address, execute, admission=admission)
-
-
-async def execute_print_job(
-    mac_address: str,
-    image: Any,
-    split_mode: bool = False,
-    dither: bool = True,
-) -> dict[str, Any]:
-    return await execute_print_jobs(mac_address, [image], split_mode, dither=dither)

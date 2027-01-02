@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 
 from ... import reporting
@@ -37,6 +38,14 @@ class RuntimeConnectionSession:
         setter = getattr(self._connection, "set_flow_paused", None)
         if callable(setter):
             setter(paused, payload=payload)
+
+    async def hold(self, seconds: float) -> None:
+        """Keep the link open, and raise if it ends early."""
+        hold = getattr(self._connection, "hold", None)
+        if callable(hold):
+            await await_operation(hold(seconds), operation="hold")
+        else:
+            await asyncio.sleep(seconds)
 
     def can_send_control_packet(self) -> bool:
         checker = getattr(self._connection, "can_send_control_packet", None)

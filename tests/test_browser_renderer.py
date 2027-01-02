@@ -789,8 +789,13 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
                     expected_error = (
                         TimeoutError if use_timeout else asyncio.CancelledError
                     )
-                    with self.assertRaises(expected_error):
+                    with self.assertRaises(expected_error) as raised:
                         await asyncio.wait_for(request, 1)
+                    if use_timeout:
+                        self.assertEqual(
+                            str(raised.exception),
+                            "Preparing 1 label took longer than 2 seconds.",
+                        )
                     elapsed = asyncio.get_running_loop().time() - start
                     self.assertLess(elapsed, 0.3)
                     self.assertTrue(renderer._stopped)
@@ -857,7 +862,7 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
             request = asyncio.create_task(renderer.render({}, [{}]))
             page = await asyncio.wait_for(factory.started.get(), 1)
             await renderer.close()
-            with self.assertRaises(template._RenderAborted):
+            with self.assertRaises(template.RendererStoppedError):
                 await request
             self.assertFalse(page.wait_cancelled)
         self.assertEqual(factory.contexts[0].close_calls, 1)
@@ -881,7 +886,7 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(factory.started.get(), 1)
             with self.assertRaisesRegex(RuntimeError, "context cleanup failed"):
                 await renderer.close()
-            with self.assertRaises(template._RenderAborted):
+            with self.assertRaises(template.RendererStoppedError):
                 await request
         self.assertEqual(factory.contexts[0].close_calls, 1)
         self.assertEqual(factory.browsers[0].close_calls, 1)
@@ -902,7 +907,7 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
                 await renderer.close()
             self.assertGreater(len(renderer._lingering_tasks), 0)
             close_gate.set()
-            with self.assertRaises(template._RenderAborted):
+            with self.assertRaises(template.RendererStoppedError):
                 await request
             await asyncio.sleep(0)
             self.assertEqual(len(renderer._lingering_tasks), 0)
@@ -920,7 +925,7 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
                 await renderer.close()
             self.assertEqual(factory.browsers, [])
             launch_gate.set()
-            with self.assertRaises(template._RenderAborted):
+            with self.assertRaises(template.RendererStoppedError):
                 await request
         self.assertEqual(factory.browsers[0].close_calls, 1)
         self.assertEqual(factory.playwrights[0].stop_calls, 1)

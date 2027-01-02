@@ -12,11 +12,13 @@ from unittest.mock import patch
 from PIL import Image
 
 import catlabel.vendors.phomemo.client as phomemo_client_module
+from catlabel.printing.errors import PrinterNotReadyError
 from catlabel.printing.job_spool import ProtocolJobSpool
 from catlabel.printing.runtime.phomemo_released import (
     PhomemoPacingTransport,
     PhomemoReleasedStatus,
 )
+from catlabel.protocol.status import PrinterStatusCode
 from catlabel.protocol.types import PaperMode
 from catlabel.transport.bluetooth import DeviceInfo, SppBackend
 from catlabel.vendors.phomemo.client import PhomemoClient
@@ -81,6 +83,11 @@ class _FakeSppBackend(SppBackend):
         self.notify_callback: Callable[[bytes], None] | None = None
         self.connected = False
         self.writes: list[bytes] = []
+        self.queries: list[bytes] = []
+        self.answers = {
+            b"\x1f\x11\x12": b"\x1a\x05\x98",
+            b"\x1f\x11\x11": b"\x1a\x06\x89",
+        }
         self.events: list[str] = []
         self.notifications: list[bytes] = []
         self.write_hook: Callable[[bytes], None] | None = None
@@ -161,6 +168,11 @@ class _FakeSppBackend(SppBackend):
         interval_ms: int | None = None,
     ) -> None:
         _ = chunk_size, delay_ms, interval_ms
+        if data in (b"\x1f\x11\x12", b"\x1f\x11\x11"):
+            self.queries.append(data)
+            if answer := self.answers.get(data):
+                self.dispatch(answer)
+            return
         self.writes.append(data)
         self.write_started.set()
         if self.write_hook is not None:
@@ -431,7 +443,7 @@ class PhomemoReleasedClientStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(elapsed, 0.12)
         self.assertEqual(b"".join(transport.writes), b"".join(reference_writes))
         self.assertEqual(len(transport.writes), 1)
-        self.assertFalse(any(b"\x1f\x11\x12" in item for item in transport.writes))
+        self.assertEqual(transport.queries, [b"\x1f\x11\x12", b"\x1f\x11\x11"])
         self.assertEqual(
             hashlib.sha256(b"".join(transport.writes)).digest(),
             hashlib.sha256(b"".join(reference_writes)).digest(),
@@ -665,6 +677,91 @@ class PhomemoReleasedClientStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(transport.events[-2:], ["clear", "disconnect"])
         self.assertFalse(transport.connected)
 
+    async def test_a_late_answer_over_ble_is_heard_before_anything_is_sent(
+        self,
+    ) -> None:
+        client = _client("m02")
+        transport = _FakeSppBackend("ble")
+        # The connection hands over what has arrived only when it is asked to wait.
+        transport.answers.clear()
+        transport.notifications += [b"\x1a\x05\x98", b"\x1a\x06\x88"]
+        client.transport = transport
+        image = _image()
+        try:
+            self.assertTrue(await client.connect())
+            with self.assertRaisesRegex(PrinterNotReadyError, "out of paper") as caught:
+                await client.print_images([image], dither=False)
+        finally:
+            image.close()
+
+        self.assertFalse(caught.exception.delivery_uncertain)
+        self.assertEqual(transport.writes, [])
+
+    async def test_an_open_cover_or_empty_roll_is_found_before_anything_is_sent(
+        self,
+    ) -> None:
+        for query, answer, reason in (
+            (b"\x1f\x11\x12", b"\x1a\x05\x99", PrinterStatusCode.COVER_OPEN),
+            (b"\x1f\x11\x11", b"\x1a\x06\x88", PrinterStatusCode.PAPER_OUT),
+        ):
+            with self.subTest(reason=reason):
+                client = _client("m02")
+                transport = _FakeSppBackend("classic")
+                transport.answers[query] = answer
+                client.transport = transport
+                await client.connect()
+                with (
+                    _image() as image,
+                    self.assertRaises(PrinterNotReadyError) as caught,
+                ):
+                    await client.print_images([image], dither=False)
+
+                self.assertEqual(caught.exception.reasons, (reason,))
+                self.assertFalse(caught.exception.delivery_uncertain)
+                self.assertEqual(transport.writes, [])
+
+    async def test_a_cover_is_named_even_if_the_connection_drops(self) -> None:
+        async def leave(*_args: object, **_options: object) -> None:
+            raise ConnectionError("The connection was lost.")
+
+        for answer in (b"\x1a\x05\x99", b"\x1a\x05\x98"):
+            with self.subTest(answer=answer):
+                client = _client("m02")
+                transport = _FakeSppBackend("classic")
+                transport.answers = {b"\x1f\x11\x12": answer}
+                client.transport = transport
+                with patch.object(transport, "wait_for_notification", new=leave):
+                    if answer.endswith(b"\x98"):
+                        with self.assertRaises(ConnectionError):
+                            await client.connect()
+                        continue
+                    await client.connect()
+                with (
+                    _image() as image,
+                    self.assertRaises(PrinterNotReadyError) as caught,
+                ):
+                    await client.print_images([image], dither=False)
+
+                self.assertEqual(
+                    caught.exception.reasons, (PrinterStatusCode.COVER_OPEN,)
+                )
+                self.assertFalse(caught.exception.delivery_uncertain)
+
+    async def test_a_printer_that_ignores_the_queries_still_prints(self) -> None:
+        client = _client("m02")
+        transport = _FakeSppBackend("ble")
+        transport.answers.clear()
+        client.transport = transport
+        with (
+            _image() as image,
+            patch("catlabel.printing.runtime.phomemo_released._STATE_REPLY_SEC", 0.01),
+        ):
+            await client.connect()
+            await client.print_images([image], dither=False)
+
+        self.assertEqual(len(transport.queries), 2)
+        self.assertEqual(len(transport.writes), 1)
+
     async def test_unobservable_transport_warns_and_keeps_estimated_delay(self) -> None:
         client = _client("m02")
         transport = _FakeSppBackend("none")
@@ -672,9 +769,7 @@ class PhomemoReleasedClientStatusTests(unittest.IsolatedAsyncioTestCase):
         image = _image(height=2)
         status: PhomemoReleasedStatus | None = None
         try:
-            with patch.object(
-                phomemo_client_module.reporting, "DUMMY_REPORTER"
-            ) as reporter:
+            with patch.object(client, "reporter") as reporter:
                 await client.connect()
                 status = client._released_status
                 self.assertIsNotNone(status)

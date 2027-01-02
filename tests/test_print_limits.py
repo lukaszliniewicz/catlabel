@@ -21,6 +21,7 @@ from catlabel.rendering.template import (
     RendererStoppedError,
     render_via_browser,
 )
+from catlabel.services import print_executor
 
 
 def _error_detail(failure: HTTPException) -> dict[str, object]:
@@ -47,7 +48,7 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
                 routes_print, "render_via_browser_async", new=AsyncMock()
             ) as render,
             patch.object(
-                routes_print, "_execute_claimed_print_jobs", new=AsyncMock()
+                print_executor, "execute_claimed_print_jobs", new=AsyncMock()
             ) as execute,
             self.assertRaises(HTTPException) as raised,
         ):
@@ -97,8 +98,8 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
                             new=AsyncMock(side_effect=error),
                         ) as render,
                         patch.object(
-                            routes_print,
-                            "_execute_claimed_print_jobs",
+                            print_executor,
+                            "execute_claimed_print_jobs",
                             new=AsyncMock(),
                         ) as execute,
                         self.assertRaises(HTTPException) as raised,
@@ -137,7 +138,7 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(Image.Image, "convert") as convert,
             patch.object(
-                routes_print, "_execute_claimed_print_jobs", new=AsyncMock()
+                print_executor, "execute_claimed_print_jobs", new=AsyncMock()
             ) as execute,
             self.assertRaises(HTTPException) as raised,
         ):
@@ -157,8 +158,8 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
                     routes_print, "decode_image_payloads", return_value=images
                 ),
                 patch.object(
-                    routes_print,
-                    "_execute_claimed_print_jobs",
+                    print_executor,
+                    "execute_claimed_print_jobs",
                     new=AsyncMock(side_effect=error),
                 ),
                 self.assertRaises(type(error)),
@@ -177,7 +178,7 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
             ) as render,
             patch.object(routes_print, "decode_image_payloads") as decode,
             patch.object(
-                routes_print, "_execute_claimed_print_jobs", new=AsyncMock()
+                print_executor, "execute_claimed_print_jobs", new=AsyncMock()
             ) as execute,
         ):
             with (
@@ -231,8 +232,8 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
                 return_value=[prepared_images[2]],
             ),
             patch.object(
-                routes_print,
-                "_execute_claimed_print_jobs",
+                print_executor,
+                "execute_claimed_print_jobs",
                 new=AsyncMock(return_value=receipt),
             ) as execute,
         ):
@@ -287,7 +288,7 @@ class PrintInputLimitsTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(routes_print, "decode_image_payloads", blocked_decode),
             patch.object(
-                routes_print, "_execute_claimed_print_jobs", new=AsyncMock()
+                print_executor, "execute_claimed_print_jobs", new=AsyncMock()
             ) as execute,
         ):
             task = asyncio.create_task(routes_print.print_images_direct(request))

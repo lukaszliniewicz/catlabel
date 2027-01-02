@@ -34,7 +34,6 @@ from ..services.harness import HarnessServices
 from ..services.layout_engine import TEMPLATE_METADATA
 from ..services.prepared_prints import PreparedPrintStore
 from ..services.uploads import convert_uploaded_pdf, store_uploaded_font
-from . import routes_print
 from .disconnect import run_until_disconnect
 from .request_limits import RequestLimitsMiddleware
 from .routes_ai import migrate_legacy_provider
@@ -143,7 +142,6 @@ async def lifespan(app: FastAPI):
             artifacts = ArtifactStore(engine, DATA_DIRECTORY / "artifacts")
             services = HarnessServices(engine, artifacts, principal="local-editor")
             app.state.harness_services = services
-            routes_print.configure_harness(services)
             try:
                 async with AsyncExitStack() as stack:
                     if os.environ.get("CATLABEL_MCP_ENABLED") == "1":
@@ -176,7 +174,6 @@ async def lifespan(app: FastAPI):
                                 )
                     yield
             finally:
-                routes_print.configure_harness(None)
                 app.state.mcp_asgi = None
                 app.state.mcp_registry = None
                 app.state.mcp_config_path = None

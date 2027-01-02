@@ -159,7 +159,7 @@ class _LateConnectClient(_Client):
 
 def _bleak(client: _Client) -> ModuleType:
     module = ModuleType("bleak")
-    module.__dict__["BleakClient"] = lambda _target: client
+    module.__dict__["BleakClient"] = lambda _target, **_options: client
     return module
 
 
@@ -360,20 +360,19 @@ class BleCleanupDeadlineTests(unittest.TestCase):
                 self.assertIsNone(socket._client)
                 self.assertTrue(loop.is_closed())
 
-    def test_runtime_stop_failure_releases_resources_after_disconnect(self) -> None:
+    def test_a_failed_goodbye_does_not_matter_once_disconnected(self) -> None:
         client = _Client()
+        client.stop_errors[NOTIFY] = RuntimeError("Not connected")
         socket = self.attach(client)
         loop = socket._loop
-        error = RuntimeError("stop failed")
 
         class Controller:
             async def stop(self, _session: Any) -> None:
-                raise error
+                raise RuntimeError("stop failed")
 
         socket._transport._runtime_controller = Controller()
-        with self.assertRaises(RuntimeError) as raised:
-            socket.close()
-        self.assertIs(raised.exception, error)
+        socket._transport._started_notify_endpoints = list(_Service.characteristics[1:])
+        socket.close()
         self.assertEqual(client.disconnect_calls, 1)
         self.assertIsNone(socket._client)
         assert loop is not None

@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import unittest
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import suppress
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from PIL import Image
 
+from catlabel.printing.errors import before_printing
 from catlabel.printing.job_spool import ProtocolJobSpool
 from catlabel.printing.runtime.v5g import V5GRuntimeController
 from catlabel.protocol.families.yk_common import iter_yk_frames
@@ -22,7 +25,6 @@ from catlabel.protocol.packet import (
 from catlabel.rendering.paper_layout import PaperImageLayout, iter_prepared_paper_images
 from catlabel.transport.bluetooth import SppBackend
 from catlabel.transport.bluetooth.types import DeviceInfo, DeviceTransport
-from catlabel.vendors.generic import client as generic_client_module
 from catlabel.vendors.generic.client import GenericClient
 from catlabel.vendors.generic.manifest import GenericManifest
 
@@ -183,6 +185,33 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(len(attempt) == 1 for attempt in backend.attempts))
         self.assertEqual(backend.disconnects, 1)
         sleep.assert_not_awaited()
+
+    async def test_only_a_quick_failure_to_connect_is_tried_again(self) -> None:
+        for seconds_each, tries in ((0.5, 3), (11.0, 1)):
+            with self.subTest(seconds_each=seconds_each):
+                client = self._new_generic_client()
+                clock = [0.0]
+
+                async def fail(
+                    _attempts: object,
+                    clock: list[float] = clock,
+                    seconds: float = seconds_each,
+                ) -> None:
+                    clock[0] += seconds
+                    raise TimeoutError("no answer")
+
+                with (
+                    patch.object(client.backend, "connect_attempts", fail),
+                    patch(
+                        "catlabel.vendors.base.time",
+                        SimpleNamespace(monotonic=partial(clock.__getitem__, 0)),
+                    ),
+                    patch("catlabel.vendors.base.asyncio.sleep") as sleep,
+                ):
+                    self.assertFalse(await client.connect())
+                self.assertEqual(clock[0], seconds_each * tries)
+                self.assertEqual(sleep.await_count, tries - 1)
+                self.assertEqual(str(client.last_error), "no answer")
 
     async def test_heat_follows_the_darkness_and_the_printer(self) -> None:
         for name, chosen, expected in (
@@ -488,9 +517,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     image.getpixel((0, 0))
             self.assertEqual(kwargs["timeout"], 1.0)
-            self.assertIs(
-                kwargs["reporter"], generic_client_module.reporting.DUMMY_REPORTER
-            )
+            self.assertIs(kwargs["reporter"], client.reporter)
             self.assertIs(kwargs["runtime_context"], client._runtime_context)
             sent_jobs.append(job)
 
@@ -613,6 +640,77 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         finally:
             for source in sources:
                 source.close()
+
+    async def test_labels_are_encoded_while_the_app_keeps_running(self) -> None:
+        client = self._new_generic_client()
+        encoding, may_finish = threading.Event(), threading.Event()
+
+        def build_job(**_kwargs: object) -> ProtocolJob:
+            encoding.set()
+            # Only the running event loop can end this wait.
+            self.assertTrue(may_finish.wait(5))
+            return ProtocolJob(payload=b"label")
+
+        source = Image.new("RGB", (2, 3), "white")
+        send_job = AsyncMock()
+        with (
+            source,
+            patch("catlabel.vendors.generic.client.build_raster_job", build_job),
+            patch("catlabel.vendors.generic.client.send_prepared_job", send_job),
+        ):
+            for cancel in (False, True):
+                with self.subTest(cancel=cancel):
+                    encoding.clear()
+                    may_finish.clear()
+                    printing = asyncio.create_task(client.print_images([source]))
+                    while not (encoding.is_set() or printing.done()):
+                        await asyncio.sleep(0.001)
+                    if cancel:
+                        printing.cancel()
+                        await asyncio.sleep(0.02)
+                        # The thread still uses the picture, so nothing is closed yet.
+                        self.assertFalse(printing.done())
+                    may_finish.set()
+                    await asyncio.wait([printing])
+                    self.assertEqual(printing.cancelled(), cancel)
+        send_job.assert_awaited_once()
+
+    async def test_only_an_error_before_the_first_label_rules_out_printing(
+        self,
+    ) -> None:
+        client = self._new_generic_client()
+        for failing, uncertain in ((None, False), (0, False), (1, True)):
+            with self.subTest(failing=failing):
+                sent = 0
+
+                async def send_job(
+                    *_args: object, failing: int | None = failing, **_kwargs: object
+                ) -> None:
+                    nonlocal sent
+                    sent += 1
+                    if sent - 1 == failing:
+                        with before_printing():
+                            raise RuntimeError("refused")
+
+                broken = ValueError("cannot encode") if failing is None else None
+                with (
+                    patch(
+                        "catlabel.vendors.generic.client.build_raster_job",
+                        side_effect=broken,
+                        return_value=ProtocolJob(payload=b"label"),
+                    ),
+                    patch(
+                        "catlabel.vendors.generic.client.send_prepared_job", send_job
+                    ),
+                    patch("catlabel.vendors.generic.client.asyncio.sleep", AsyncMock()),
+                    self.assertRaises((RuntimeError, ValueError)) as raised,
+                ):
+                    await client.print_images(
+                        [Image.new("RGB", (2, 3), "white") for _ in range(3)]
+                    )
+                self.assertIs(
+                    getattr(raised.exception, "delivery_uncertain", None), uncertain
+                )
 
     async def test_send_cancellation_closes_spool_and_iterator_not_borrowed_images(
         self,

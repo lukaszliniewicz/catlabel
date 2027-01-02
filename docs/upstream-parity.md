@@ -78,8 +78,9 @@ recipes are direct, non-paginated and estimate completion for every page. They
 arm zero result acknowledgements. Their connected dedicated client preserves
 page timing alongside the bounded spool, checks reported faults across all writes
 and waits each page's estimate. Native Classic callbacks and BLE runtime attachment
-own the decoder. No buffered idle query or artificial one-result-per-page wait is
-introduced. A write-only connection still prints best effort, with no device-fault
+own the decoder. Before the first page the client asks for the cover and the paper,
+and waits up to half a second for each answer. No artificial one-result-per-page
+wait is introduced. A write-only connection still prints best effort, with no device-fault
 coverage. Reported heat fails immediately locally; automatic cooling/recovery is
 deferred. Success replies and elapsed estimates leave physical completion unverified.
 Application print-job handling is documented separately in [print jobs](print-jobs.md).
@@ -101,6 +102,8 @@ height and does not establish physical completion.
 - `73172c621c3b7aea9c71c9c024f9cd549d0b314e`: ordinary V5G exposes only monochrome dot output. Older descriptive profiles are narrowed locally; explicit unsupported grayscale requests fail. V5X/V5C grayscale is retained.
 - `06c52a371c2db88b04ed968019a49930961a0165`, `7c858d3a3f9415825549b0a83c533e4d9cbb45c5`, `8ad78ebb6394235bd39ffef23dabe83885158f6d`: selected Tiny, Funny LX and ToPrint recipe corrections above.
 - `c85406ac80c4aab95e5939ed934e5ff7997d5bc0`, `c5d8ec4d3aa069c488c6545e54984baf25c1f9fe`: bounded BLE setup and retryable cleanup ownership; complete GATT layouts bind characteristic instances. Preserve the existing BlueZ MTU policy and per-chunk runtime permission hook.
+- `761bf034ca0ea226f0913035c9fa2079ea2710e2`: V5X labels travel in BLE writes of up to 480 bytes, and five bytes stay free only where the system reports no write limit. The separate limit for grey labels is not needed, because CatLabel sends black and white only.
+- `361af97b7559fd7c8f77323b66ccd6a9388b6b44`: a reported fault stops a V5X, V5G or ToPrint job before its next write, and the first fault of a job stands even if the printer recovers. V5X may hold its buffer for ten minutes, and a fault wakes the paused writer. Its completion wait counts only status frames that arrive after the finalizer, which upstream does not check. A Luck printer that refuses a job names the reason from its status byte. InstaPrint keeps the link open for the estimated printing time, at 70 ms between BLE writes. ToPrint statuses arrive over Classic only, because neither program subscribes to them over BLE. As upstream does, a lost BLE link ends every wait at once and setting up a BLE link may take 12 seconds. CatLabel ends the operation itself, which also covers a write or a hold in progress, and looks a printer up again if the system has forgotten it since the last scan.
 - `312fef75fa53741fb1561d7ea36d25fc509515c7`: native Classic receive adapted to the existing inbox and command worker, with private SDK owners and retained cleanup failures. The unused serial transport is outside this port.
 
 The v0.9.1 catalog adapter does not activate the full newer catalog. It retains

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import time
 import uuid
@@ -22,6 +23,8 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, Session, SQLModel, col, select
 
 from .artifacts import ArtifactError, ArtifactStore, _set_busy_timeout
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_PLAN_TTL_SECONDS = 900
 _TERMINAL_RETENTION_SECONDS = 90 * 24 * 60 * 60
@@ -543,6 +546,7 @@ class PrintJobCoordinator:
 
     def reap(self) -> dict[str, int]:
         """Apply durable plan, job-receipt and uncertain-pin retention rules."""
+        self._settle_abandoned()
         now = time.time()
         expired_plans = 0
         compacted_uncertain = 0
@@ -659,30 +663,24 @@ class PrintJobCoordinator:
             self._settle_cancelled(job_id)
             raise
         except Exception as exc:
-            state = self._get_state(job_id)
-            if state == "sending" or boundary_crossed:
-                code, message, retryable, details, service_stage = (
-                    self._exception_fields(exc)
-                )
-                if details is not None and "status_code" in details:
-                    details["delivery_uncertain"] = True
+            logger.exception("Print job %s failed", job_id)
+            code, message, retryable, details, stage = self._exception_fields(exc)
+            # Without a clear answer, a label may have been printed.
+            unprinted = (details or {}).get("delivery_uncertain") is False
+            if boundary_crossed and not unprinted:
                 self._mark_uncertain(
                     job_id,
                     code=code,
                     message=message,
-                    stage=service_stage or "executor_after_delivery_started",
-                    retryable=retryable,
+                    stage=stage or "executor_after_delivery_started",
                     details=details,
                 )
-            elif state == "accepted":
-                code, message, retryable, details, service_stage = (
-                    self._exception_fields(exc)
-                )
+            else:
                 self._fail_before_delivery(
                     job_id,
                     code=code,
                     message=message,
-                    stage=service_stage or "executor_before_delivery",
+                    stage=stage or "executor_before_delivery",
                     retryable=retryable,
                     details=details,
                 )
@@ -778,7 +776,7 @@ class PrintJobCoordinator:
                 update(PrintJobRecord)
                 .where(
                     col(PrintJobRecord.id) == job_id,
-                    col(PrintJobRecord.state) == "accepted",
+                    col(PrintJobRecord.state).in_(_JOB_ACTIVE_STATES),
                 )
                 .values(
                     state="failed_before_delivery",
@@ -836,7 +834,6 @@ class PrintJobCoordinator:
         code: str,
         message: str,
         stage: str,
-        retryable: bool = False,
         details: dict[str, Any] | None = None,
     ) -> None:
         now = time.time()
@@ -856,7 +853,7 @@ class PrintJobCoordinator:
                     error_stage=stage,
                     error_code=code,
                     error_message=message[:500],
-                    error_retryable=retryable,
+                    error_retryable=False,
                     error_details_json=self._encode_details(details),
                 )
                 .execution_options(synchronize_session=False)
@@ -878,7 +875,20 @@ class PrintJobCoordinator:
                 code="delivery_interrupted",
                 message="Job was interrupted after delivery started.",
                 stage="shutdown_after_delivery_started",
-                retryable=True,
+            )
+
+    def _settle_abandoned(self) -> None:
+        """Close jobs whose task ended without being able to record how."""
+        with self._lock:
+            with Session(self._engine) as session:
+                _set_busy_timeout(session)
+                active = session.exec(
+                    select(PrintJobRecord.id).where(
+                        col(PrintJobRecord.state).in_(_JOB_ACTIVE_STATES)
+                    )
+                ).all()
+            self._mark_interrupted(
+                [job_id for job_id in active if job_id not in self._tasks]
             )
 
     def _mark_interrupted(self, job_ids: list[str]) -> None:
@@ -927,7 +937,7 @@ class PrintJobCoordinator:
                     error_stage="shutdown_after_delivery_started",
                     error_code="delivery_interrupted",
                     error_message="Job was interrupted after delivery started.",
-                    error_retryable=True,
+                    error_retryable=False,
                 )
                 .execution_options(synchronize_session=False)
             )

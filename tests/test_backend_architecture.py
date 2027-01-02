@@ -53,12 +53,11 @@ class BackendArchitectureTests(unittest.TestCase):
             self.fail("V5X should have a BLE transport profile")
         self.assertEqual(profile.standard_chunk_cap, 20)
         self.assertEqual(profile.standard_write_delay_ms, 50)
-        self.assertEqual(profile.write_without_response_payload_reserve, 5)
         bulk_write = profile.bulk_write
         self.assertIsNotNone(bulk_write)
         if bulk_write is None:
             self.fail("V5X should have a bulk-write profile")
-        self.assertEqual(bulk_write.chunk_cap, 180)
+        self.assertEqual(bulk_write.chunk_cap, 480)
         self.assertEqual(bulk_write.write_delay_ms, 30)
         self.assertTrue(bulk_write.flow_controlled)
 

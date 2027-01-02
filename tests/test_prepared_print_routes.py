@@ -12,7 +12,8 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from catlabel.api import routes_prepared_print, routes_print
+from catlabel.api import routes_prepared_print
+from catlabel.services import print_executor
 from catlabel.services.prepared_prints import PreparedPrintNotFound, PreparedPrintStore
 
 
@@ -199,6 +200,7 @@ class PreparedPrintRouteTests(unittest.TestCase):
             split_mode: bool,
             dither: bool,
             _job_id: str,
+            **_options: object,
         ) -> dict[str, object]:
             claimed.append(
                 (
@@ -217,7 +219,7 @@ class PreparedPrintRouteTests(unittest.TestCase):
             return {"status": "submitted", "submitted": len(images)}
 
         with patch.object(
-            routes_print, "_execute_claimed_print_jobs", new=fake_claimed
+            print_executor, "execute_claimed_print_jobs", new=fake_claimed
         ):
             response = self.client.post(
                 f"/api/print/prepared/{prepared_id}/commit",
@@ -262,7 +264,7 @@ class PreparedPrintRouteTests(unittest.TestCase):
         page_path = self.store._sessions[prepared_id].page_paths[0]
 
         with patch.object(
-            routes_print, "_execute_claimed_print_jobs", new=AsyncMock()
+            print_executor, "execute_claimed_print_jobs", new=AsyncMock()
         ) as claimed:
             response = self.client.post(
                 f"/api/print/prepared/{prepared_id}/commit",

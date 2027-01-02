@@ -1,7 +1,8 @@
 """Reply contracts for Luck normal and A4 control commands.
 
 Reply rules in this module follow the pinned TiMini-Print protocol at
-76b3171bb956603277f7d97863d7e607d3de2e89.
+76b3171bb956603277f7d97863d7e607d3de2e89. The reasons behind a status byte
+follow 361af97b7559fd7c8f77323b66ccd6a9388b6b44.
 
 Copyright 2026 Daniel Banecki
 SPDX-License-Identifier: Apache-2.0
@@ -9,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
 
+from ..status import PrinterStatusCode
 from ..steps import ProtocolReplyExpectation, ProtocolReplyMatcher, ProtocolStep
 
 QUERY_TIMEOUT_SEC = 3.0
@@ -29,11 +31,24 @@ _OK_PREFIX_REPLY = ProtocolReplyMatcher(
     complete=lambda reply: len(reply) >= 2,
     matches=lambda reply: bool(reply and reply.startswith(b"OK")),
 )
-# Busy, cover, paper, battery and the two overheating bits block a new job.
-_STATUS_ERROR_MASK = 0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x40
+# Any of these bits blocks a new job. The others mean charging or nothing.
+_STATUS_REASONS = (
+    (0x02, PrinterStatusCode.COVER_OPEN),
+    (0x04, PrinterStatusCode.PAPER_OUT),
+    (0x08, PrinterStatusCode.LOW_BATTERY),
+    (0x10 | 0x40, PrinterStatusCode.OVERHEATED),
+    (0x01, PrinterStatusCode.BUSY),
+)
+
+
+def _status_reasons(reply: bytes) -> tuple[PrinterStatusCode, ...]:
+    return tuple(reason for bits, reason in _STATUS_REASONS if reply[0] & bits)
+
+
 _STATUS_REPLY = ProtocolReplyMatcher(
     complete=bool,
-    matches=lambda reply: bool(reply) and not reply[0] & _STATUS_ERROR_MASK,
+    matches=lambda reply: bool(reply) and not _status_reasons(reply),
+    reasons=_status_reasons,
 )
 _FINALIZE_REPLY = ProtocolReplyMatcher(complete=_finalized, matches=_finalized)
 

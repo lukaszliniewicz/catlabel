@@ -16,11 +16,13 @@ from ...protocol.families.v5c import (
 from ...protocol.family import ProtocolFamily
 from ...protocol.job import ProtocolJob
 from ...protocol.packet import PrefixedPacket, PrefixedPacketStreamDecoder
+from ...protocol.status import PrinterStatusCode
 from ...protocol.steps import (
     ProtocolStep,
     ProtocolStepOperation,
     ProtocolWriteChannel,
 )
+from ..errors import PrinterNotReadyError
 from .base import RuntimeController, RuntimeSessionApi
 
 _COMPLETION_TIMEOUT_SEC = 60.0
@@ -29,12 +31,12 @@ _RASTER_LABEL = "V5C raster"
 _FINALIZE_LABEL = "V5C finalize"
 _PHASE_LABELS = (_SETUP_LABEL, _RASTER_LABEL, _FINALIZE_LABEL)
 _HEALTHY_STATUSES = frozenset((0x00, 0x80, 0x10, 0x11))
-_FAULT_NAMES = {
-    0x01: "paper_out",
-    0x02: "paper_out",
-    0x03: "paper_out",
-    0x04: "overheated",
-    0x08: "low_battery",
+_FAULT_REASONS = {
+    0x01: PrinterStatusCode.PAPER_OUT,
+    0x02: PrinterStatusCode.PAPER_OUT,
+    0x03: PrinterStatusCode.PAPER_OUT,
+    0x04: PrinterStatusCode.OVERHEATED,
+    0x08: PrinterStatusCode.LOW_BATTERY,
 }
 
 
@@ -185,12 +187,18 @@ class V5CRuntimeController(RuntimeController):
     def _handle_packet(
         self, session: RuntimeSessionApi, packet: PrefixedPacket
     ) -> None:
+        has_fault = self._active_scope is not None and self._active_scope.error
         if packet.raw == V5C_NOTIFY_PAUSE:
-            session.set_flow_paused(True, payload=packet.raw)
+            # After a fault the writer has to go on, because it ends the job.
+            if not has_fault:
+                session.set_flow_paused(True, payload=packet.raw)
         elif packet.raw == V5C_NOTIFY_RESUME:
             session.set_flow_paused(False, payload=packet.raw)
         elif packet.opcode == 0xA1:
             self._update_status(session, packet)
+            if self._active_scope is not None and self._active_scope.error is not None:
+                # A faulty printer does not resume, so wake the writer to stop it.
+                session.set_flow_paused(False, payload=packet.raw)
         elif packet.opcode == 0xAA:
             self._update_max_print_height(packet.payload)
         elif packet.opcode in (0xA8, 0xA9):
@@ -263,10 +271,7 @@ class V5CRuntimeController(RuntimeController):
         scope = self._active_scope
         if scope is None:
             return
-        fault_name = _FAULT_NAMES.get(status)
-        if status not in _HEALTHY_STATUSES and fault_name is None:
-            fault_name = "printer_error"
-        if fault_name is not None:
+        if status not in _HEALTHY_STATUSES:
             if scope.error is None:
                 scope.error = self._fault_error(status)
             scope.finished = True
@@ -290,9 +295,11 @@ class V5CRuntimeController(RuntimeController):
             self._wake_scope(scope)
 
     @staticmethod
-    def _fault_error(status: int) -> RuntimeError:
-        name = _FAULT_NAMES.get(status, "printer_error")
-        return RuntimeError(f"V5C printer reported {name} (status=0x{status:02x})")
+    def _fault_error(status: int) -> PrinterNotReadyError:
+        reason = _FAULT_REASONS.get(status, PrinterStatusCode.PRINTER_ERROR)
+        return PrinterNotReadyError(
+            f"V5C printer reported {reason} (status=0x{status:02x})", reason
+        )
 
     @staticmethod
     def _wake_scope(scope: _V5CJobScope) -> None:

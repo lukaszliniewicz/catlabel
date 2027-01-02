@@ -4,10 +4,12 @@ import unittest
 from collections.abc import Callable
 from types import SimpleNamespace
 
+from catlabel.printing.errors import PrinterNotReadyError
 from catlabel.printing.send import send_prepared_job
 from catlabel.protocol.families.base import PrintJobRequest
 from catlabel.protocol.families.luck_normal_a4 import RECIPE
 from catlabel.protocol.job import ProtocolJob
+from catlabel.protocol.status import PrinterStatusCode
 from catlabel.protocol.steps import ProtocolStep, ProtocolStepOperation
 from catlabel.raster import PixelFormat, RasterBuffer, RasterSet
 
@@ -143,6 +145,36 @@ class LuckTransactionExecutionTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(RuntimeError, "unexpected reply"):
                     await send_prepared_job(self.device, connection, a4_job())
                 self.assertFalse(any(event[0] == "send" for event in connection.events))
+
+    async def test_a_refused_job_says_why_and_that_nothing_was_printed(self) -> None:
+        status = b"\x10\xff\x40"
+        for reply, *reasons in (
+            (0x01, PrinterStatusCode.BUSY),
+            (0x02, PrinterStatusCode.COVER_OPEN),
+            (0x08, PrinterStatusCode.LOW_BATTERY),
+            (0x10, PrinterStatusCode.OVERHEATED),
+            (0x40, PrinterStatusCode.OVERHEATED),
+            (0xA6, PrinterStatusCode.COVER_OPEN, PrinterStatusCode.PAPER_OUT),
+        ):
+            with self.subTest(reply=reply):
+                connection = FakeConnection(overrides={status: bytes([reply])})
+                with self.assertRaises(PrinterNotReadyError) as raised:
+                    await send_prepared_job(self.device, connection, a4_job())
+                self.assertEqual(raised.exception.reasons, tuple(reasons))
+                self.assertFalse(raised.exception.delivery_uncertain)
+
+        # A missing answer is no reason, and no label either.
+        connection = FakeConnection(overrides={status: None})
+        with self.assertRaises(RuntimeError) as unknown:
+            await send_prepared_job(self.device, connection, a4_job())
+        self.assertNotIsInstance(unknown.exception, PrinterNotReadyError)
+        self.assertIs(getattr(unknown.exception, "delivery_uncertain", None), False)
+
+        # Once the picture is out, a refusal no longer says that.
+        connection = FakeConnection(overrides={b"\x10\xff\xf1E": b"NO"})
+        with self.assertRaises(RuntimeError) as late:
+            await send_prepared_job(self.device, connection, a4_job())
+        self.assertFalse(hasattr(late.exception, "delivery_uncertain"))
 
     async def test_optional_paper_setting_reserves_wait_without_aborting(self) -> None:
         for reply in (None, b"NO"):

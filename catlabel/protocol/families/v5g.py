@@ -4,6 +4,7 @@ from ...raster import PixelFormat
 from ..encoding import pack_line
 from ..family import ProtocolFamily
 from ..packet import make_packet
+from ..status import PrinterStatusCode
 from ..types import ImageEncoding, ImagePipelineConfig
 from .base import PrintJobRequest, ProtocolBehavior
 
@@ -22,6 +23,15 @@ V5G_DENSITY_MIN = 1
 V5G_DENSITY_MAX = 200
 V5G_CONNECT_QUERY_PACKET = bytes.fromhex("5178A30001000000FF")
 V5G_TEMPERATURE_QUERY_PACKET = bytes.fromhex("5178D30001000000FF")
+
+
+# Any other A3 status byte lets the printer carry on.
+V5G_FAULT_REASONS = {
+    0x01: PrinterStatusCode.PAPER_OUT,
+    0x09: PrinterStatusCode.PAPER_OUT,
+    0x04: PrinterStatusCode.OVERHEATED,
+    0x08: PrinterStatusCode.LOW_BATTERY,
+}
 
 
 def encode_density_payload(density: int) -> bytes:

@@ -10,9 +10,9 @@ import asyncio
 import logging
 import math
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from contextlib import suppress
-from typing import Any
+from typing import Any, TypeVar
 
 from .... import reporting
 from ....core.async_operations import await_operation
@@ -23,6 +23,9 @@ from ..types import DeviceInfo, DeviceTransport, SocketLike
 from .base import _BleBluetoothAdapter
 from .bleak_adapter_endpoint_resolver import _BleWriteEndpointResolver, _WriteSelection
 from .bleak_adapter_transport import _BleakTransportSession
+
+_T = TypeVar("_T")
+_FIND_TIMEOUT_SEC = 5.0
 
 
 def _missing_bleak_error() -> RuntimeError:
@@ -77,6 +80,8 @@ class _BleakSocket:
         self._cleanup_timeout = 5.0
         self._closing = False
         self._physical_disconnected = False
+        self._link_ended: str | None = None
+        self._running: asyncio.Task[Any] | None = None
         self._lifecycle = _BleakLifecycle()
         self._pairing_hint = pairing_hint is True and not IS_MACOS
         self._ble_profile = ble_profile or get_ble_transport_profile(None)
@@ -110,6 +115,51 @@ class _BleakSocket:
     def _notify_started(self, value: bool) -> None:
         self._transport.notify_started = value
 
+    def _run(self, operation: Coroutine[Any, Any, _T]) -> _T:
+        """Run one operation on the private loop, for as long as the link lasts."""
+        if self._loop is None:
+            operation.close()
+            raise RuntimeError("Event loop not initialized")
+        return self._loop.run_until_complete(self._while_linked(operation))
+
+    async def _while_linked(self, operation: Coroutine[Any, Any, _T]) -> _T:
+        if self._link_ended is not None:
+            operation.close()
+            raise ConnectionError(self._link_ended)
+        self._running = asyncio.current_task()
+        try:
+            return await operation
+        except (Exception, asyncio.CancelledError) as exc:
+            if self._link_ended is None:
+                raise
+            raise ConnectionError(self._link_ended) from exc
+        finally:
+            self._running = None
+
+    def _end_link(self, reason: str) -> None:
+        """Stop the operation in progress. Call this on the private loop."""
+        if self._link_ended is None:
+            self._link_ended = reason
+        if self._running is not None:
+            self._running.cancel()
+
+    def _handle_disconnected(self, client: Any) -> None:
+        if client is self._client and self._connected:
+            self._end_link("The Bluetooth connection to the printer was lost.")
+
+    def interrupt(self) -> None:
+        """End the operation that another thread is running, so the link can close."""
+        loop = self._loop
+        if loop is not None:
+            with suppress(RuntimeError):  # The loop may have closed meanwhile.
+                loop.call_soon_threadsafe(
+                    self._end_link, "The Bluetooth connection was closed."
+                )
+
+    def hold(self, seconds: float) -> None:
+        """Keep the link open, and raise if it ends early."""
+        self._run(self._transport.hold(seconds))
+
     def connect(self, address_channel: tuple[str, int]) -> None:
         """Connect to the BLE device and prepare family-specific endpoints."""
         address, _ = address_channel
@@ -118,6 +168,7 @@ class _BleakSocket:
         self._address = address
         self._closing = False
         self._physical_disconnected = False
+        self._link_ended = None
         previous_loop = None
 
         try:
@@ -127,7 +178,7 @@ class _BleakSocket:
                 previous_loop = None
             self._loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self._loop)
-            self._loop.run_until_complete(
+            self._run(
                 self._lifecycle.run(
                     "setup",
                     lambda: self._connect_async(address),
@@ -158,6 +209,20 @@ class _BleakSocket:
             raise
 
     async def _setup_async(self, address: str) -> None:
+        is_remembered = not IS_MACOS and address.upper() in self._device_cache
+        try:
+            await self._open_client(address)
+        except Exception as exc:
+            if not is_remembered:
+                raise
+            # Linux forgets a printer soon after a scan, so look for it again.
+            self._reporter.debug(short="BLE", detail=f"Looking again: {exc}")
+            self._device_cache.pop(address.upper(), None)
+            self._check_setup_active()
+            await self._open_client(address)
+        await self._prepare_client(address)
+
+    async def _open_client(self, address: str) -> None:
         try:
             from bleak import BleakClient
         except ImportError as exc:
@@ -165,7 +230,9 @@ class _BleakSocket:
 
         target = await self._resolve_client_target(address)
         self._check_setup_active()
-        self._client = BleakClient(target)
+        self._client = BleakClient(
+            target, disconnected_callback=self._handle_disconnected
+        )
 
         try:
             await self._client.connect()
@@ -178,6 +245,7 @@ class _BleakSocket:
                 f"Failed to connect to BLE device {address}: {detail}"
             ) from exc
 
+    async def _prepare_client(self, address: str) -> None:
         if self._pairing_hint:
             await self._pair_if_supported()
             self._check_setup_active()
@@ -313,13 +381,19 @@ class _BleakSocket:
         except ImportError as exc:
             raise _missing_bleak_error() from exc
 
-        devices = await BleakScanner.discover(timeout=5.0)
-        for dev in devices:
-            if dev.address.upper() == address.upper():
-                return dev
-            if dev.name and address.upper() in dev.name.upper():
-                return dev
-        return address
+        wanted = address.upper()
+
+        def is_wanted(device: Any, advertisement: Any) -> bool:
+            name = getattr(advertisement, "local_name", None) or device.name or ""
+            return device.address.upper() == wanted or wanted in name.upper()
+
+        device = await BleakScanner.find_device_by_filter(
+            is_wanted, timeout=_FIND_TIMEOUT_SEC
+        )
+        if device is None:
+            return address
+        self._device_cache[wanted] = device
+        return device
 
     async def _find_write_characteristic(self) -> _WriteSelection | None:
         """Resolve the primary writable characteristic for this connection."""
@@ -337,12 +411,11 @@ class _BleakSocket:
         """Send one payload using the active BLE transport session."""
         if not self._connected or not self._client:
             raise RuntimeError("Not connected to BLE device")
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
-
         try:
-            self._loop.run_until_complete(self._send_async(data))
+            self._run(self._send_async(data))
             return len(data)
+        except ConnectionError:
+            raise
         except Exception as exc:
             bindings = self._transport.bindings
             detail = (
@@ -362,9 +435,7 @@ class _BleakSocket:
     ) -> None:
         if not self._connected or not self._client:
             raise RuntimeError("Not connected to BLE device")
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
-        self._loop.run_until_complete(
+        self._run(
             self._transport.attach_runtime_controller(
                 runtime_controller,
                 mtu_size=self._mtu_size,
@@ -387,12 +458,8 @@ class _BleakSocket:
     ) -> bool:
         if not self.can_send_control_packet():
             return False
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
         return bool(
-            self._loop.run_until_complete(
-                self._transport.send_control_packet(packet, timeout=timeout)
-            )
+            self._run(self._transport.send_control_packet(packet, timeout=timeout))
         )
 
     def can_send_bulk_payload(self) -> bool:
@@ -408,13 +475,7 @@ class _BleakSocket:
     ) -> bool:
         if not self.can_send_bulk_payload():
             return False
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
-        return bool(
-            self._loop.run_until_complete(
-                self._transport.send_bulk_payload(data, timeout=timeout)
-            )
-        )
+        return bool(self._run(self._transport.send_bulk_payload(data, timeout=timeout)))
 
     def can_query_control_packet(self) -> bool:
         return bool(
@@ -432,9 +493,7 @@ class _BleakSocket:
     ) -> bytes | None:
         if not self.can_query_control_packet():
             return None
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
-        return self._loop.run_until_complete(
+        return self._run(
             self._transport.query_control_packet(
                 packet,
                 timeout=timeout,
@@ -461,9 +520,7 @@ class _BleakSocket:
             if required:
                 raise RuntimeError("Not connected to BLE device")
             return None
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
-        return self._loop.run_until_complete(
+        return self._run(
             self._transport.wait_for_notification(
                 label,
                 match,
@@ -492,9 +549,7 @@ class _BleakSocket:
             if required:
                 raise RuntimeError("BLE notification query unavailable")
             return None
-        if not self._loop:
-            raise RuntimeError("Event loop not initialized")
-        return self._loop.run_until_complete(
+        return self._run(
             self._transport.send_control_packet_wait_notification(
                 packet,
                 label=label,
@@ -662,7 +717,11 @@ class _BleakSocket:
         if stop_error is not None:
             if disconnect_error is not None:
                 _chain_cleanup_error(stop_error, disconnect_error)
-            raise stop_error
+                raise stop_error
+            if not isinstance(stop_error, Exception):
+                raise stop_error
+            # A printer that left by itself has nothing to unsubscribe from.
+            self._reporter.debug(short="BLE", detail=f"While closing: {stop_error}")
         if disconnect_error is not None:
             raise disconnect_error
 

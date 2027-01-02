@@ -10,6 +10,8 @@ class BleBulkWriteProfile:
     chunk_cap: int = 20
     write_delay_ms: int = 50
     flow_controlled: bool = False
+    # Kept free only where the system does not say how much a write may carry.
+    fallback_payload_reserve: int = 0
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ _PROFILES = {
     "v5c": BleTransportProfile(
         prefer_generic_notify=True,
         flow_controlled_standard_write=True,
+        flow_resume_timeout_s=600.0,
     ),
     "v5x": BleTransportProfile(
         preferred_service_uuid="0000ae30-0000-1000-8000-00805f9b34fb",
@@ -61,11 +64,13 @@ _PROFILES = {
         notify_char_uuid="0000ae02-0000-1000-8000-00805f9b34fb",
         bulk_write=BleBulkWriteProfile(
             char_uuid="0000ae03-0000-1000-8000-00805f9b34fb",
-            chunk_cap=180,
+            chunk_cap=480,
             write_delay_ms=30,
             flow_controlled=True,
+            fallback_payload_reserve=5,
         ),
-        write_without_response_payload_reserve=5,
+        # A full buffer can hold the printer for minutes on a long label.
+        flow_resume_timeout_s=600.0,
     ),
     "phomemo_esc": BleTransportProfile(
         preferred_service_uuid="0000ff00-0000-1000-8000-00805f9b34fb",
@@ -100,7 +105,8 @@ _PROFILES = {
     ),
     "instaprint_core": BleTransportProfile(
         standard_chunk_cap=180,
-        standard_write_delay_ms=10,
+        # Faster writes garble the label. The printer has no flow control.
+        standard_write_delay_ms=70,
     ),
     "funny_lx": BleTransportProfile(
         preferred_service_uuid="0000ffe6-0000-1000-8000-00805f9b34fb",

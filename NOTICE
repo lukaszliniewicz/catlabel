@@ -11,5 +11,7 @@ are recorded in docs/maintenance-progress.md and the upstream parity ledger.
 
 Selected post-release interfaces and detection corrections are adapted from
 1afe4287428a73a0be8beace8079efcfd0d70d6b,
-7be93f549597fe7e82ef67e3102c6233aa875f28 and
-3bd80bac89f8894e143ee867c63683b6c7f2f02b.
+7be93f549597fe7e82ef67e3102c6233aa875f28,
+3bd80bac89f8894e143ee867c63683b6c7f2f02b,
+761bf034ca0ea226f0913035c9fa2079ea2710e2 and
+361af97b7559fd7c8f77323b66ccd6a9388b6b44.
