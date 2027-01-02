@@ -83,11 +83,14 @@ class Printer:
         self.act: Callable[[], object] | None = None
         self.act_after = 500
         self.start_status = b"\x00"
+        self.said_at_start = b""
 
     async def write_gatt_char(self, char, data, *, response: bool) -> None:
         _ = response
         self.writes.append(bytes(data))
         if data[:3] == b"\x22\x21\xa9":
+            if self.said_at_start:
+                self.say(self.said_at_start)
             self.say(make_packet(0xA9, self.start_status, V5X))
             return
         if char.uuid == "bulk" or data[:2] != b"\x22\x21":
@@ -265,6 +268,17 @@ class V5XFaultTests(FaultTestCase):
 
         error = await self.fails(controller, printer, V5X_JOB)
 
+        self.assertEqual(printer.received, 0)
+        self.assertFalse(error.delivery_uncertain)
+
+    async def test_a_refused_start_names_the_fault_behind_it(self) -> None:
+        controller, printer = await self.connect("v5x")
+        printer.start_status = b"\x02"
+        printer.said_at_start = v5x_status(1, 0x01)
+
+        error = await self.fails(controller, printer, V5X_JOB)
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
         self.assertEqual(printer.received, 0)
         self.assertFalse(error.delivery_uncertain)
 

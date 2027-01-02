@@ -118,6 +118,20 @@ class PhomemoReleasedStatus(RuntimeController):
         send: Callable[[bytes], Awaitable[None]],
     ) -> None:
         """Learn of an open cover or an empty roll before any label is sent."""
+        try:
+            await self._ask_for_state(transport, send)
+        except ConnectionError:
+            try:
+                self.raise_if_not_ready()
+            except PrinterNotReadyError:
+                return  # The job reports what the printer said before it left.
+            raise
+
+    async def _ask_for_state(
+        self,
+        transport: PhomemoPacingTransport,
+        send: Callable[[bytes], Awaitable[None]],
+    ) -> None:
         for command, opcode in _STATE_QUERIES:
             self._answered.discard(opcode)
             await send(command)

@@ -720,6 +720,33 @@ class PhomemoReleasedClientStatusTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(caught.exception.delivery_uncertain)
                 self.assertEqual(transport.writes, [])
 
+    async def test_a_cover_is_named_even_if_the_connection_drops(self) -> None:
+        async def leave(*_args: object, **_options: object) -> None:
+            raise ConnectionError("The connection was lost.")
+
+        for answer in (b"\x1a\x05\x99", b"\x1a\x05\x98"):
+            with self.subTest(answer=answer):
+                client = _client("m02")
+                transport = _FakeSppBackend("classic")
+                transport.answers = {b"\x1f\x11\x12": answer}
+                client.transport = transport
+                with patch.object(transport, "wait_for_notification", new=leave):
+                    if answer.endswith(b"\x98"):
+                        with self.assertRaises(ConnectionError):
+                            await client.connect()
+                        continue
+                    await client.connect()
+                with (
+                    _image() as image,
+                    self.assertRaises(PrinterNotReadyError) as caught,
+                ):
+                    await client.print_images([image], dither=False)
+
+                self.assertEqual(
+                    caught.exception.reasons, (PrinterStatusCode.COVER_OPEN,)
+                )
+                self.assertFalse(caught.exception.delivery_uncertain)
+
     async def test_a_printer_that_ignores_the_queries_still_prints(self) -> None:
         client = _client("m02")
         transport = _FakeSppBackend("ble")

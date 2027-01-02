@@ -695,9 +695,12 @@ class V5XRuntimeController(RuntimeController):
         if status is None:
             raise RuntimeError("V5X start print response did not include a status byte")
         if status != 0x00:
+            fault = self._state.job_fault
             refusal = PrinterNotReadyError(
                 f"V5X start print was rejected (status=0x{status:02x})",
-                PrinterStatusCode.NOT_READY,
+                PrinterStatusCode.NOT_READY
+                if fault is None
+                else _FAULT_REASONS.get(fault, PrinterStatusCode.PRINTER_ERROR),
             )
             mark_delivery(refusal, uncertain=False)  # The label follows this command.
             raise refusal
