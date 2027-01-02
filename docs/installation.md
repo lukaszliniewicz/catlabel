@@ -32,7 +32,9 @@ their own location, and paths containing spaces are supported.
 First setup needs internet access. Pixi downloads are checked against a pinned
 SHA-256, size and version before use. Interrupted setup can be retried; repeat
 verified launches reuse the installed environment. Chromium for the add-ons is
-kept in `data/playwright-browsers`, and every installed version uses the same copy.
+kept in `data/playwright-browsers`, and every installed version uses the same copy. If
+that folder is missing, for example in a new data directory, the next start
+downloads Chromium again.
 
 Starting CatLabel while it is running opens the running one in the browser. To
 stop it, use **Settings → Quit CatLabel** on the computer where it runs, or press

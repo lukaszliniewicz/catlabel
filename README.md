@@ -21,14 +21,14 @@ editor, REST API and MCP.
 
 ## Download
 
-**Current release: [v0.3.2](https://github.com/lukaszliniewicz/catlabel/releases/tag/0.3.2).**
+**Current release: [v0.4.0](https://github.com/lukaszliniewicz/catlabel/releases/tag/0.4.0).**
 
-[![Linux AppImage](https://img.shields.io/badge/Download-Linux_AppImage-2563eb?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/lukaszliniewicz/catlabel/releases/download/0.3.2/CatLabel-0.3.2-x86_64.AppImage)
-[![Windows launcher](https://img.shields.io/badge/Download-Windows_launcher-2563eb?style=for-the-badge)](https://github.com/lukaszliniewicz/catlabel/releases/download/0.3.2/CatLabel-Launcher.exe)
-[![Portable application ZIP](https://img.shields.io/badge/Download-Portable_ZIP-475569?style=for-the-badge)](https://github.com/lukaszliniewicz/catlabel/releases/download/0.3.2/CatLabel-0.3.2.zip)
+[![Linux AppImage](https://img.shields.io/badge/Download-Linux_AppImage-2563eb?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/lukaszliniewicz/catlabel/releases/download/0.4.0/CatLabel-0.4.0-x86_64.AppImage)
+[![Windows launcher](https://img.shields.io/badge/Download-Windows_launcher-2563eb?style=for-the-badge)](https://github.com/lukaszliniewicz/catlabel/releases/download/0.4.0/CatLabel-Launcher.exe)
+[![Portable application ZIP](https://img.shields.io/badge/Download-Portable_ZIP-475569?style=for-the-badge)](https://github.com/lukaszliniewicz/catlabel/releases/download/0.4.0/CatLabel-0.4.0.zip)
 
-[SHA-256 checksums](https://github.com/lukaszliniewicz/catlabel/releases/download/0.3.2/SHA256SUMS) ·
-[Release notes](https://github.com/lukaszliniewicz/catlabel/releases/tag/0.3.2) ·
+[SHA-256 checksums](https://github.com/lukaszliniewicz/catlabel/releases/download/0.4.0/SHA256SUMS) ·
+[Release notes](https://github.com/lukaszliniewicz/catlabel/releases/tag/0.4.0) ·
 [Latest release](https://github.com/lukaszliniewicz/catlabel/releases/latest)
 
 <p align="center">
