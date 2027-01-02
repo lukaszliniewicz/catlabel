@@ -1,13 +1,39 @@
-import { resolveDpi, scaleItemForDpi } from '../../domain/document';
+import { resolveDpi } from '../../domain/document';
+import { scaleItem } from '../../domain/geometry';
 import { rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
-import { changedPrinterSettings, isPrinterProfile, isPrinterSupportedModelsResponse, shownDarkness } from '../../domain/printer';
+import {
+  asModel, changedPrinterSettings, isDiscoveredPrinter, isPrinterProfile, isPrinterScanResponse,
+  isPrinterSupportedModelsResponse, modelKey, shownDarkness
+} from '../../domain/printer';
 import { errorMessage } from '../errors';
 
 const EMPTY_PROFILE = { speed: 0, energy: 0, feed_lines: 50, paper_mode: null };
 
+const OFFLINE_CHOICE = 'catlabel_selected_offline_profile_v1';
+const LAST_PRINTER = 'catlabel_last_printer_v1';
+
 let printerProfileRequestId = 0;
 let runningSave = null;
+let runningModelLoad = null;
+// The server described the devices of a running scan before it knew of these choices.
+let chosenDuringScan = new Map();
+
+/** Keep only the latest choice: an offline profile by its address, a real printer with its facts. */
+const rememberChoice = (address, info) => {
+  const isOffline = info?.transport === 'offline';
+  if (address && isOffline) localStorage.setItem(OFFLINE_CHOICE, address);
+  else localStorage.removeItem(OFFLINE_CHOICE);
+  if (address && info && !isOffline) localStorage.setItem(LAST_PRINTER, JSON.stringify(info));
+  else localStorage.removeItem(LAST_PRINTER);
+};
+
+const readLastPrinter = () => {
+  try {
+    const printer = JSON.parse(localStorage.getItem(LAST_PRINTER));
+    return isDiscoveredPrinter(printer) ? printer : null;
+  } catch { return null; }
+};
 
 export const createPrinterSlice = (set, get) => ({
   selectedPrinter: null,
@@ -40,26 +66,94 @@ export const createPrinterSlice = (set, get) => ({
     }
     return { manualPrinters: newManual };
   }),
-  /** Offline profiles are copies of the model list, so correct what a newer version knows better. */
-  refreshManualPrinters: async () => {
+  printerModels: { status: 'idle', models: [] },
+  /** Resolve to every model that CatLabel can print on, or null if the list cannot be loaded. */
+  loadPrinterModels: () => {
+    if (get().printerModels.status === 'ready') return Promise.resolve(get().printerModels.models);
+    runningModelLoad ??= (async () => {
+      set({ printerModels: { status: 'loading', models: [] } });
+      try {
+        const { models } = await apiJson('/api/printers/supported_models', {}, {
+          validate: isPrinterSupportedModelsResponse, validationMessage: 'The list of printer models is malformed.'
+        });
+        set({ printerModels: { status: 'ready', models } });
+        return models;
+      } catch (error) {
+        set({ printerModels: { status: 'failed', models: [], error: errorMessage(error, 'The list of printer models could not be loaded.') } });
+        return null;
+      } finally {
+        runningModelLoad = null;
+      }
+    })();
+    return runningModelLoad;
+  },
+  printerScan: { status: 'idle', devices: [], unrecognized: [], failures: [] },
+  scanPrinters: async () => {
+    if (get().printerScan.status === 'scanning') return;
+    chosenDuringScan = new Map();
+    set(state => ({ printerScan: { ...state.printerScan, status: 'scanning', failures: [] } }));
     try {
-      const { models } = await apiJson('/api/printers/supported_models', {}, { validate: isPrinterSupportedModelsResponse });
+      const { devices, unrecognized, failures } = await apiJson('/api/printers/scan', {}, {
+        validate: isPrinterScanResponse, validationMessage: 'Printer scan data is malformed.'
+      });
+      const isOld = ({ address }) => !chosenDuringScan.has(address);
+      set({ printerScan: {
+        status: 'done',
+        devices: [...devices.filter(isOld), ...chosenDuringScan.values()],
+        unrecognized: unrecognized.filter(isOld),
+        failures
+      } });
+    } catch (error) {
+      set(state => ({ printerScan: { ...state.printerScan, status: 'failed', failures: [errorMessage(error, 'The Bluetooth scan failed.')] } }));
+    }
+  },
+  /** Store which model a device is, and select it. Reject if that cannot be stored. */
+  choosePrinterModel: async (device, model) => {
+    const isSelected = () => get().selectedPrinter === device.address;
+    // Edits belong to the old model, and the server drops its settings with the change.
+    if (isSelected() && await get().savePrinterProfile() === false && modelKey(get().selectedPrinterInfo) === modelKey(model)) {
+      throw new Error(get().printerProfileSave.error);
+    }
+    await apiJson(`/api/printers/${device.address}/profile`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chosen_model: modelKey(model) })
+    }, { validate: isPrinterProfile });
+    const printer = asModel(device, model);
+    chosenDuringScan.set(printer.address, printer);
+    set(state => ({
+      ...(isSelected() ? { savedPrinterProfile: null } : {}),
+      printerScan: {
+        ...state.printerScan,
+        devices: [...state.printerScan.devices.filter(({ address }) => address !== printer.address), printer],
+        unrecognized: state.printerScan.unrecognized.filter(({ address }) => address !== printer.address)
+      }
+    }));
+    await get().setSelectedPrinter(printer.address, printer);
+  },
+  /** Select what was used last. What a newer version knows better about its model comes first. */
+  restorePrinterChoice: async () => {
+    const last = readLastPrinter();
+    if (get().selectedPrinter || (!last && get().manualPrinters.length === 0)) return;
+    const models = await get().loadPrinterModels();
+    if (models) {
       const current = new Map(models.map(model => [`manual-${model.model_id}`, model]));
       const refresh = printer => {
         const model = current.get(printer?.address);
         return model ? { ...printer, ...model, name: `Offline: ${model.name}` } : printer;
       };
       set(state => ({ manualPrinters: state.manualPrinters.map(refresh), selectedPrinterInfo: refresh(state.selectedPrinterInfo) }));
-    } catch (error) { console.error('Offline profiles were not refreshed', error); }
-  },
-  restorePrinterChoice: async () => {
-    if (get().selectedPrinter || get().manualPrinters.length === 0) return;
+    }
     try {
-      await get().refreshManualPrinters();
-      const address = localStorage.getItem('catlabel_selected_offline_profile_v1');
-      const profile = get().manualPrinters.find(printer => printer.address === address && printer.transport === 'offline');
-      if (profile && !get().selectedPrinter) await get().setSelectedPrinter(profile.address, profile);
-    } catch (error) { set({ apiError: errorMessage(error, 'The remembered offline profile could not be restored.') }); }
+      const address = localStorage.getItem(OFFLINE_CHOICE);
+      const find = key => models?.find(item => modelKey(item) === key);
+      // Somebody may have chosen another model for it since, here or through an agent.
+      const profile = last && await apiJson(`/api/printers/${last.address}/profile`, {}, { validate: isPrinterProfile }).catch(() => null);
+      const chosen = find(profile?.chosen_model);
+      const model = last && find(modelKey(last));
+      const printer = chosen ? asModel(last, chosen) : last
+        ? (model || !models) && { ...last, ...model, name: last.name }
+        : get().manualPrinters.find(item => item.address === address && item.transport === 'offline');
+      if (printer && !get().selectedPrinter) await get().setSelectedPrinter(printer.address, printer);
+    } catch (error) { set({ apiError: errorMessage(error, 'The last printer could not be restored.') }); }
   },
   printerProfile: EMPTY_PROFILE,
   // What the selected printer has stored, as the panel shows it. Null until it has loaded.
@@ -112,10 +206,8 @@ export const createPrinterSlice = (set, get) => ({
       if (requestId !== printerProfileRequestId) return;
       if (!isSaved) set({ apiError: 'The last changes to the previous printer\'s settings could not be saved.' });
     }
-    try {
-      if (info?.transport === 'offline') localStorage.setItem('catlabel_selected_offline_profile_v1', mac);
-      else if (!mac) localStorage.removeItem('catlabel_selected_offline_profile_v1');
-    } catch { set({ apiError: 'This printer choice could not be remembered in browser storage.' }); }
+    try { rememberChoice(mac, info); }
+    catch { set({ apiError: 'This printer choice could not be remembered in browser storage.' }); }
     const currentState = get();
     let newW = currentState.canvasWidth;
     let newH = currentState.canvasHeight;
@@ -134,7 +226,8 @@ export const createPrinterSlice = (set, get) => ({
     const calcMmToPx = (mm) => Math.round(mm * (activeDpi / 25.4));
 
     if (info) {
-      const isNewPrinter = currentState.selectedPrinterInfo?.address !== mac;
+      const previous = currentState.selectedPrinterInfo;
+      const isNewPrinter = previous?.address !== mac || previous?.model_id !== info.model_id;
       const isPreCutMedia = info.media_type === 'pre-cut';
       const previousDpi = currentState.currentDpi || currentState.settings?.default_dpi || 203;
       const dpiScale = activeDpi / previousDpi;
@@ -142,7 +235,7 @@ export const createPrinterSlice = (set, get) => ({
       if (Math.abs(dpiScale - 1) > 0.001) {
         newW = Math.max(1, Math.round(currentState.canvasWidth * dpiScale));
         newH = Math.max(1, Math.round(currentState.canvasHeight * dpiScale));
-        nextItems = currentState.items.map((item) => scaleItemForDpi(item, dpiScale));
+        nextItems = currentState.items.map((item) => scaleItem(item, dpiScale));
       }
 
       if (isNewPrinter && !hasDocument) {
@@ -185,7 +278,7 @@ export const createPrinterSlice = (set, get) => ({
       canvasHeight: newH,
       isRotated: rot,
       canvasBorder: border,
-      items: recalcAutoFit(nextItems, currentState.batchRecords, newW, newH),
+      items: recalcAutoFit(nextItems, currentState.batchRecords),
       pageLayouts: rebuildTemplates(currentState.pageLayouts, newW, newH)
     }, false, isUntouched ? { history: 'reset', document: 'replace' } : {});
 

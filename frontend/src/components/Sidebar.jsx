@@ -1,15 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import ProjectTree from './ProjectTree';
 import SavePresetModal from './SavePresetModal';
 import PrinterDropdown from './PrinterDropdown';
+import PrinterScanResult from './PrinterScanResult';
 import LabelFitNotice from './LabelFitNotice';
 import PresetPickerModal from './PresetPickerModal';
 import EditorDrawer from './EditorDrawer';
 import { getPageIndices } from '../utils/canvasPages';
-import { apiJson } from '../utils/apiClient';
-import { isPrinterScanResponse } from '../domain/printer';
 import {
   ChevronDown, ChevronRight, LayoutTemplate,
   Menu, Printer, Wifi, Archive, Activity, Plug
@@ -30,18 +29,6 @@ function SidebarButton({ icon: Icon, label, onClick, primary = false, collapsed,
       {!collapsed && <span className="truncate">{label}</span>}
     </button>
   );
-}
-
-function scanPrinters(signal) {
-  return apiJson('/api/printers/scan', { signal }, {
-    validate: isPrinterScanResponse,
-    validationMessage: 'Printer scan data is malformed.'
-  });
-}
-
-function reportScanError(error) {
-  console.error(error);
-  useStore.setState({ apiError: error.message || 'Printer scan failed. Check Bluetooth access and try again, or choose an offline profile.' });
 }
 
 export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttention = false }) {
@@ -69,9 +56,9 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
     manualPrinters: state.manualPrinters, pageLayouts: state.pageLayouts, currentPage: state.currentPage
   })));
 
-  const [printers, setPrinters] = useState([]);
-  const [isScanning, setIsScanning] = useState(false);
-  const scanController = useRef(null);
+  const printers = useStore(state => state.printerScan.devices);
+  const isScanning = useStore(state => state.printerScan.status === 'scanning');
+  const scanPrinters = useStore(state => state.scanPrinters);
   const selectedPrinterInfo = useStore(state => state.selectedPrinterInfo);
   const isPreparing = useStore(state => state.isPreparingForPrint);
   const printBusy = isPreparing || isPrinting;
@@ -81,23 +68,6 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
   const [showSavePresetModal, setShowSavePresetModal] = useState(false);
   const [showPresetPicker, setShowPresetPicker] = useState(false);
   const activePreset = useStore((state) => state.getActivePreset());
-
-  const handleScan = async () => {
-    scanController.current?.abort();
-    const controller = new AbortController();
-    scanController.current = controller;
-    setIsScanning(true);
-    try {
-      const data = await scanPrinters(controller.signal);
-      if (!controller.signal.aborted) setPrinters(data.devices);
-    } catch (error) {
-      if (!controller.signal.aborted) reportScanError(error);
-    } finally {
-      if (!controller.signal.aborted) setIsScanning(false);
-    }
-  };
-
-  useEffect(() => () => scanController.current?.abort(), []);
 
   const pageIndices = getPageIndices({ items, pageLayouts, currentPage });
   const pageCount = pageIndices.length;
@@ -155,7 +125,9 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
         <div className="space-y-3">
           <h2 className="text-sm font-semibold text-neutral-900 dark:text-white border-b border-neutral-100 dark:border-neutral-800 pb-2">Printers</h2>
 
-          <SidebarButton collapsed={isSidebarCollapsed} icon={Wifi} disabled={isScanning} label={isScanning ? 'Scanning...' : 'Scan for printers'} onClick={handleScan} />
+          <SidebarButton collapsed={isSidebarCollapsed} icon={Wifi} disabled={isScanning} label={isScanning ? 'Scanning...' : 'Scan for printers'} onClick={scanPrinters} />
+
+          <PrinterScanResult />
 
           <SidebarButton collapsed={false} icon={Printer} label="Printer setup" onClick={() => setShowOnboarding(true)} />
 
@@ -173,8 +145,8 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
 
           <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
             {selectedPrinterInfo?.transport === 'offline'
-              ? 'Offline profile: design and export now. Scan and select the physical printer when ready to print.'
-              : selectedPrinter ? 'Discovered device: connects when printing. Check the loaded paper before submitting.'
+              ? 'Offline profile: design and export now. Scan and select the printer itself when you are ready to print.'
+              : selectedPrinter ? 'CatLabel connects when you print. Check the loaded paper first.'
               : 'You can design without a printer. Scan or choose an offline profile when ready.'}
           </p>
 

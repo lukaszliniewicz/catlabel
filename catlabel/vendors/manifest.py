@@ -44,6 +44,17 @@ class VendorManifest(ABC):
         """Returns a hardware_info dictionary if this vendor claims the device."""
         raise NotImplementedError
 
+    def find_candidates(
+        self, name: str, device=None, mac: str | None = None
+    ) -> list[dict]:
+        """Returns every model that the name may stand for, the closest first."""
+        info = self.identify_device(name, device, mac)
+        return [info] if info else []
+
+    def knows_name(self, name: str) -> bool:
+        """Whether an identified name is listed as it is, not only how it begins."""
+        return True
+
     def get_fallback_info(self) -> dict:
         """Only a manifest registered as the generic fallback must implement this."""
         raise NotImplementedError(f"{self.vendor_id} has no generic fallback")

@@ -25,7 +25,7 @@ from ...rendering.paper_layout import (
     plan_image_layout,
 )
 from ...rendering.renderer import image_to_raster
-from ...transport.bluetooth import DeviceInfo, DeviceTransport, SppBackend
+from ...transport.bluetooth import DeviceTransport, SppBackend
 from ..base import BasePrinterClient
 from .protocol import (
     CMD,
@@ -62,36 +62,14 @@ class PhomemoClient(BasePrinterClient):
         if variant is not None:
             plan_released_raster_size(1, 1, variant=variant)
 
-        address = self.device.address
-        ble_endpoint = getattr(self.device, "ble_endpoint", None)
-        if ble_endpoint:
-            address = ble_endpoint.address
-
-        name = getattr(self.device, "name", "Phomemo Printer")
-        paired = getattr(self.device, "paired", None)
-        ble_attempt = DeviceInfo(
-            name=name,
-            address=address,
-            paired=paired,
-            transport=DeviceTransport.BLE,
-            ble_profile=get_ble_transport_profile("phomemo_esc"),
+        order = (
+            (DeviceTransport.BLE,)
+            if variant is None
+            else (DeviceTransport.CLASSIC, DeviceTransport.BLE)
         )
-        if variant is None:
-            attempts = [ble_attempt]
-        else:
-            classic_endpoint = getattr(self.device, "classic_endpoint", None)
-            classic_address = (
-                classic_endpoint.address if classic_endpoint else self.device.address
-            )
-            attempts = [
-                DeviceInfo(
-                    name=name,
-                    address=classic_address,
-                    paired=paired,
-                    transport=DeviceTransport.CLASSIC,
-                ),
-                ble_attempt,
-            ]
+        attempts = self.connection_attempts(
+            *order, ble_profile=get_ble_transport_profile("phomemo_esc")
+        )
 
         async for _ in self.connection_tries():
             try:

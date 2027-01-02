@@ -250,13 +250,6 @@ export const useCodeGenerator = (type, data, barcodeType) => {
   return current?.src || null;
 };
 
-export const resolveDim = (dim, maxDim) => {
-  if (typeof dim === 'string' && dim.endsWith('%')) {
-    return (parseFloat(dim) / 100) * maxDim;
-  }
-  return Number(dim) || 0;
-};
-
 export const computeOptimalTextSize = (baseItem, textToFit, targetWidth, targetHeight) => {
   const fontFamily = baseItem.font ? baseItem.font.split('.')[0] : 'Arial';
   const fontStyleAttr = [
@@ -319,7 +312,7 @@ export const computeOptimalTextSize = (baseItem, textToFit, targetWidth, targetH
   return Math.floor(bestSize * 10) / 10;
 };
 
-export const calculateAutoFitItem = (item, batchRecords = [{}], canvasWidth = 384, canvasHeight = 384) => {
+export const calculateAutoFitItem = (item, batchRecords = [{}]) => {
   if (!item?.fit_to_width) return item;
   if (item.batch_scale_mode === 'individual') return item;
 
@@ -327,8 +320,8 @@ export const calculateAutoFitItem = (item, batchRecords = [{}], canvasWidth = 38
   const strings = records.map((record) => applyVars(item.text, record) || '');
   const uniqueStrings = [...new Set(strings)].filter((value) => String(value).length > 0);
 
-  const resolvedW = resolveDim(item.width || 100, canvasWidth);
-  const resolvedH = resolveDim(item.height || 50, canvasHeight);
+  const resolvedW = Number(item.width) || 100;
+  const resolvedH = Number(item.height) || 50;
 
   if (item.type === 'text') {
     const pad = item.padding !== undefined ? Number(item.padding) : 0;

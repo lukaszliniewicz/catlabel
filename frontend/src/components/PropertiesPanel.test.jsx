@@ -146,21 +146,16 @@ test('delayed element icon selection cannot change another document', async () =
 });
 
 
-test('percentage geometry displays millimetres without changing the document until centering', async () => {
-  useStore.setState({ canvasWidth: 400, canvasHeight: 200, currentDpi: 203, currentPage: 0,
-    selectedId: 'percentage', items: [{ id: 'percentage', type: 'image', width: '50%', height: '25%', x: '10%', y: '20%' }] });
-  const revision = useStore.getState().documentRevision;
+test('sizes in percent become dots when a design is opened', async () => {
+  useStore.getState().hydrateCanvasState({ document_version: 1, dpi: 203, width: 400, height: 200,
+    items: [{ id: 'percentage', type: 'image', width: '50%', height: '25%', x: '10%', y: '20%' }] }, { resetHistory: true });
+  useStore.setState({ selectedId: 'percentage', selectedIds: ['percentage'] });
+  expect(useStore.getState().items[0]).toMatchObject({ x: 40, y: 40, width: 200, height: 50 });
   await act(() => root.render(<PropertiesPanel />));
   await act(() => container.querySelector('[aria-label="Element and layout"]').click());
-  const state = useStore.getState();
-  expect(Number(container.querySelector('input[name="width"]').value)).toBe(Number(state.getPxToMm(200)));
-  expect(Number(container.querySelector('input[name="height"]').value)).toBe(Number(state.getPxToMm(50)));
-  expect(Number(container.querySelector('input[name="x"]').value)).toBe(Number(state.getPxToMm(40)));
-  expect(state.documentRevision).toBe(revision);
-  expect(state.items[0].width).toBe('50%');
+  expect(Number(container.querySelector('input[name="width"]').value)).toBe(Number(useStore.getState().getPxToMm(200)));
   await act(() => container.querySelector('[aria-label="Center element on canvas"]').click());
-  expect(useStore.getState().items[0]).toMatchObject({ x: 100, y: 75, width: '50%', height: '25%' });
-  expect(useStore.getState().documentRevision).toBe(revision + 1);
+  expect(useStore.getState().items[0]).toMatchObject({ x: 100, y: 75, width: 200, height: 50 });
 });
 
 test('QR numeric scrubbing changes both axes in one document revision', async () => {

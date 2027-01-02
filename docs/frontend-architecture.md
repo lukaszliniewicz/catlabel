@@ -18,6 +18,10 @@ Change the design only through store actions, because undo does not record
 in view and the pages ticked for printing, and returns to them when it changes the
 pages. Copy elements with `cloneItem`, which gives a group's contents new IDs too.
 
+Elements are measured, resized, scaled and centred only in `domain/geometry.ts`. A
+design may give sizes in percent of the label. They become printer dots when it is
+opened, so the editor calculates with numbers alone.
+
 `DocumentRecovery` keeps unsaved work in browser storage, under a key of its own for
 each visit, so tabs never overwrite each other. Work that an earlier visit or another
 tab left stays under its key until it is recovered or discarded.

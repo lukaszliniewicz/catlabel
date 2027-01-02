@@ -28,7 +28,7 @@ class GenericCatalogTests(unittest.TestCase):
 
     def test_only_executable_generic_profiles_are_advertised(self) -> None:
         counts = Counter(model.protocol_family for model in self.registry.models)
-        self.assertEqual(len(self.registry.models), 138)
+        self.assertEqual(len(self.registry.models), 132)
         self.assertEqual(counts[ProtocolFamily.PHOMEMO_ESC], 2)
         self.assertEqual(counts[ProtocolFamily.LEGACY], 79)
         self.assertEqual(counts[ProtocolFamily.V5G], 14)
@@ -41,18 +41,21 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertEqual(counts[ProtocolFamily.YK_ASTRA_P1], 1)
         self.assertNotIn(ProtocolFamily.DCK, counts)
 
-    def test_mac_constrained_v5x_variant_beats_v5g_name(self) -> None:
-        ordinary = self.registry.detect_with_origin("MX10")
-        constrained = self.registry.detect_with_origin("MX10", "00:11:22:33:44:59")
-
-        self.assertIsNotNone(ordinary)
-        if ordinary is None:
-            self.fail("ordinary MX10 detection should match")
-        self.assertEqual(ordinary.protocol_family, ProtocolFamily.V5G)
-        self.assertIsNotNone(constrained)
-        if constrained is None:
-            self.fail("MAC-constrained MX10 detection should match")
-        self.assertEqual(constrained.protocol_family, ProtocolFamily.V5X)
+    def test_the_advertisement_tells_v5x_printers_from_v5g_ones(self) -> None:
+        for advertised, family in (
+            (None, ProtocolFamily.V5G),
+            ({0x1234: b"1234\x58"}, ProtocolFamily.V5G),
+            ({0x1234: b"123\x59"}, ProtocolFamily.V5G),  # Not as long as a V5X one.
+            ({0x1234: b"1234\x59"}, ProtocolFamily.V5X),
+            ({0x1234: b"123456\x59"}, ProtocolFamily.V5X),
+        ):
+            for name in ("MX10", "MX02", "PD01"):
+                with self.subTest(name=name, advertised=advertised):
+                    match = self.registry.detect_with_origin(
+                        name, "00:11:22:33:44:59", manufacturer_data=advertised
+                    )
+                    assert match is not None
+                    self.assertEqual(match.protocol_family, family)
 
     def test_ordinary_v5g_catalog_capabilities_are_monochrome(self) -> None:
         models = [
@@ -75,17 +78,6 @@ class GenericCatalogTests(unittest.TestCase):
         ordinary = self.registry.detect_with_origin("MXW-W5")
         assert ordinary is not None
         self.assertIsNone(ordinary.protocol_variant)
-
-    def test_mac_constrained_rule_rejects_uuid_address(self) -> None:
-        match = self.registry.detect_with_origin(
-            "MX10",
-            "F4B3C8E3-C284-9C3A-C549-D786345CB559",
-        )
-
-        self.assertIsNotNone(match)
-        if match is None:
-            self.fail("UUID-like address should retain ordinary MX10 match")
-        self.assertEqual(match.protocol_family, ProtocolFamily.V5G)
 
     def test_detection_specificity_prefers_exact_for_equal_length(self) -> None:
         exact = DetectionRule(display_name="exact", exact_names=("X6",))
@@ -127,11 +119,50 @@ class GenericCatalogTests(unittest.TestCase):
                     self.fail(f"{name} should be detected")
                 self.assertEqual(match.protocol_family, family)
 
-    def test_new_family_detection_keeps_source_ambiguities_unresolved(self) -> None:
-        self.assertIsNone(self.registry.detect_with_origin("P1"))
-        self.assertIsNone(self.registry.detect_with_origin("P1-1234"))
-        self.assertIsNone(self.registry.detect_with_origin("YHK"))
-        self.assertIsNone(self.registry.detect_with_origin("LX-D02-60"))
+    def test_a_shared_name_lists_the_closest_model_of_each_app(self) -> None:
+        for name, found, candidates in (
+            ("P1-1234", None, ["pocket_printer", "toprint_tspl_p1"]),
+            ("YHK", None, ["toprint_hprt_esc_zl1", "instaprint_ctp500_coreprint"]),
+            ("X6", "yt01_v5g", ["yt01_v5g", "x6"]),
+            ("GT01", "gt01", ["gt01"]),
+            # Another app knows these too, but CatLabel cannot drive its printer.
+            ("D1", "pocket_printer", ["pocket_printer"]),
+            ("GT08", "gt08", ["gt08"]),
+            ("D80_1A", "luck_d80", ["luck_d80"]),
+            # A longer part of these names belongs to printers it cannot drive.
+            ("D10", None, []),
+            ("M220", None, []),
+            ("LX-D02-60", None, []),
+            ("Headphones", None, []),
+        ):
+            with self.subTest(name=name):
+                model = self.registry.detect_from_device_name(name)
+                self.assertEqual(model and model.model_no, found)
+                self.assertEqual(
+                    [item.model_no for item in self.registry.candidates(name)],
+                    candidates,
+                )
+
+    def test_an_advertisement_rules_out_the_other_model_in_every_app(self) -> None:
+        found = self.registry.candidates("MX10", manufacturer_data={1: b"1234\x59"})
+        self.assertEqual([model.model_no for model in found], ["v5x"])
+
+    def test_a_model_names_the_apps_it_is_sold_with(self) -> None:
+        models = self.registry.candidates("X6")
+        self.assertEqual(
+            [self.registry.apps(model) for model in models],
+            [["Fun Print", "iBleem"], ["Tiny Print"]],
+        )
+
+    def test_names_of_a_dedicated_driver_are_all_known_to_it(self) -> None:
+        """The generic driver leaves these models to the Phomemo and Niimbot ones."""
+        for model in self.registry._deferred:
+            for rule in model.detection_rules:
+                for name in (*rule.exact_names, *rule.prefixes):
+                    with self.subTest(model=model.model_key, name=name):
+                        info = VendorRegistry.identify_device(name)
+                        self.assertEqual(info["detection_status"], "recognized")
+                        self.assertNotEqual(info["vendor"], "generic")
 
     def test_profile_exposes_paper_geometry_and_packet_variant(self) -> None:
         model = self.registry.get("p4")

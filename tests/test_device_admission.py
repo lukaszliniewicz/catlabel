@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 import unittest
 
+from catlabel.devices.address import canonical_device_address
 from catlabel.printing.admission import (
     DeviceAdmission,
     DeviceBusyError,
-    canonical_device_address,
 )
 
 

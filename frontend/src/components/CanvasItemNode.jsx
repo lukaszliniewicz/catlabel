@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Ellipse, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva';
-import { applyVars, calculateAutoFitItem, computeOptimalTextSize, resolveDim, useCodeGenerator } from '../utils/rendering';
+import { localBox, resizeItem } from '../domain/geometry';
+import { applyVars, computeOptimalTextSize, useCodeGenerator } from '../utils/rendering';
 import { useStore } from '../store';
 import { useCanvasImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
 
@@ -35,28 +36,6 @@ const CodeImage = ({ type, data, barcodeType, width, height }) => {
   return <URLImage src={src} width={width} height={height} />;
 };
 
-const getVisualMetrics = (item, substitutedText, canvasWidth, canvasHeight) => {
-  const textValue = substitutedText || '';
-  const lineCount = textValue ? String(textValue).split('\n').length : 1;
-  const pad = item.padding !== undefined ? Number(item.padding) : 0;
-  const actualLineHeight = item.lineHeight ?? (lineCount > 1 ? 1.15 : 1);
-
-  const visualW = resolveDim(item.width || 100, canvasWidth);
-  const approxHeight = resolveDim(item.height, canvasHeight) || (
-    item.type === 'text'
-      ? (item.size * actualLineHeight * lineCount) + (pad * 2)
-      : 50
-  );
-
-  return {
-    visualW,
-    approxHeight,
-    pad,
-    lineCount,
-    actualLineHeight
-  };
-};
-
 const renderItemBorder = (item, visualW, approxHeight) => {
   const thickness = item.border_thickness || 4;
 
@@ -84,10 +63,11 @@ function CanvasItemNode({
   record,
   canvasWidth,
   canvasHeight,
-  isSelected = false,
   interactive = false,
-  onMouseDown,
-  onTouchStart,
+  zoomScale = 1,
+  onPointerDown,
+  onPointerClick,
+  onDragStart,
   onDragMove,
   onDragEnd
 }) {
@@ -95,7 +75,9 @@ function CanvasItemNode({
   const substitutedHtml = applyVars(item.html, record);
   const substitutedData = applyVars(item.data, record);
 
-  const { visualW, approxHeight, actualLineHeight, pad: activePad } = getVisualMetrics(item, substitutedText, canvasWidth, canvasHeight);
+  const { width: visualW, height: approxHeight } = localBox(item, substitutedText);
+  const activePad = Number(item.padding) || 0;
+  const actualLineHeight = item.lineHeight ?? (String(substitutedText || '').includes('\n') ? 1.15 : 1);
   const groupRef = useRef(null);
   const defaultFont = useStore((state) => state.settings?.default_font) || 'Arial';
 
@@ -107,19 +89,17 @@ function CanvasItemNode({
     activeItem = { ...item, size: dynamicSize };
   }
 
-  const resolvedX = resolveDim(activeItem.x, canvasWidth);
-  const resolvedY = resolveDim(activeItem.y, canvasHeight);
-
   const commonProps = interactive
     ? {
         ref: groupRef,
         id: `node-${item.id}`,
-        x: resolvedX,
-        y: resolvedY,
+        x: Number(item.x) || 0,
+        y: Number(item.y) || 0,
         rotation: activeItem.rotation || 0,
         draggable: activeItem.type !== 'cut_line_indicator',
-        onMouseDown: (event) => onMouseDown?.(event, item),
-        onTouchStart: (event) => onTouchStart?.(event, item),
+        onPointerDown: (event) => onPointerDown?.(event, item),
+        onPointerClick: (event) => onPointerClick?.(event, item),
+        onDragStart: (event) => onDragStart?.(event, item),
         onDragMove: (event) => onDragMove?.(event, item),
         onDragEnd: (event) => onDragEnd?.(event, item),
         onTransformEnd: () => {
@@ -129,28 +109,16 @@ function CanvasItemNode({
           const scaleX = node.scaleX();
           const scaleY = node.scaleY();
 
-          node.scaleX(1);
-          node.scaleY(1);
-
-          let updatedItem = {
-            ...item,
-            x: node.x(),
-            y: node.y(),
-            rotation: node.rotation(),
-            width: Math.max(5, (item.width || 100) * scaleX),
-            height: Math.max(5, approxHeight * scaleY)
-          };
-
-          if (item.type === 'text' && item.fit_to_width) {
-            updatedItem = calculateAutoFitItem(updatedItem, useStore.getState().batchRecords);
-          }
-
-          useStore.getState().updateItem(item.id, updatedItem);
+          node.scale({ x: 1, y: 1 });
+          useStore.getState().updateItem(item.id, {
+            // Resize what is drawn: a value from the batch can need more lines than its placeholder.
+            ...resizeItem({ ...item, width: visualW, height: approxHeight }, scaleX, scaleY), x: node.x(), y: node.y(), rotation: node.rotation()
+          });
         }
       }
     : {
-        x: resolvedX,
-        y: resolvedY,
+        x: Number(item.x) || 0,
+        y: Number(item.y) || 0,
         rotation: activeItem.rotation || 0,
         listening: false
       };
@@ -158,6 +126,7 @@ function CanvasItemNode({
   if (item.type === 'group') {
     return (
       <Group {...commonProps}>
+        {interactive && <Rect width={visualW} height={approxHeight} fill="transparent" />}
         {(item.children || []).map((child) => (
           <CanvasItemNode
             key={child.id}
@@ -201,7 +170,7 @@ function CanvasItemNode({
           textDecoration={activeItem.underline ? 'underline' : ''}
           wrap={activeItem.no_wrap ? 'none' : 'word'}
           fontSize={activeItem.size}
-          fill={isSelected ? '#2563eb' : actualColor}
+          fill={actualColor}
           lineHeight={actualLineHeight}
         />
       </Group>
@@ -225,7 +194,7 @@ function CanvasItemNode({
           fontSize={activeItem.size}
           fontFamily={fontFamily}
           fontStyle={(activeItem.weight || 700).toString()}
-          fill={isSelected ? '#2563eb' : 'black'}
+          fill="black"
           padding={0}
         />
       </Group>
@@ -258,23 +227,28 @@ function CanvasItemNode({
         <Line
           points={[0, 0, visualW, 0]}
           stroke={item.fill}
-          strokeWidth={item.height}
-          listening={false}
+          strokeWidth={approxHeight}
+          hitStrokeWidth={Math.max(approxHeight, 12 / zoomScale)}
         />
       );
     }
   } else if (item.type === 'barcode' || item.type === 'qrcode') {
+    // A QR code only scans as a square.
+    const side = Math.min(visualW, approxHeight);
+    const [width, height] = item.type === 'qrcode' ? [side, side] : [visualW, approxHeight];
     element = (
-      <CodeImage
-        type={item.type}
-        data={substitutedData === 0 ? '0' : (substitutedData || substitutedText || '')}
-        barcodeType={item.barcode_type}
-        width={visualW}
-        height={approxHeight}
-      />
+      <Group x={(visualW - width) / 2} y={(approxHeight - height) / 2}>
+        <CodeImage
+          type={item.type}
+          data={substitutedData === 0 ? '0' : (substitutedData || substitutedText || '')}
+          barcodeType={item.barcode_type}
+          width={width}
+          height={height}
+        />
+      </Group>
     );
   } else if (item.type === 'image') {
-    element = <URLImage src={item.src} width={item.width} height={item.height} />;
+    element = <URLImage src={item.src} width={visualW} height={approxHeight} />;
   } else if (item.type === 'html') {
     element = (
       <RasterizedHtml

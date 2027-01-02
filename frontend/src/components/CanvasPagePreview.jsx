@@ -4,17 +4,27 @@ import { useStore } from '../store';
 import CanvasItemNode from './CanvasItemNode';
 import FloatingToolbar from './FloatingToolbar';
 import HtmlLabel from './HtmlLabel';
-const WORKSPACE_PAD = 40;
+import { WORKSPACE_PAD } from './useCanvasInteractions';
+import { isLine, keepsShape } from '../domain/geometry';
+
+const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const ENDS = ['middle-left', 'middle-right'];
+const ALL_HANDLES = [...CORNERS, ...ENDS, 'top-center', 'bottom-center'];
+// Fingers need more room than a mouse pointer.
+const HANDLE_PX = globalThis.matchMedia?.('(pointer: coarse)').matches ? 18 : 9;
 
 export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pageItems, layout, record, isActive, showControls, isSelectedForPrint, rootRef, view, interactions, actions }) {
-  const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds, selectedItem, stagePos } = view;
-  const { isPanning, trRef, snapLines, selectionBox, setSelectionBox, setStagePos, handleDragMove, handleDragEnd, handleItemPointerDown } = interactions;
-  const { setCurrentPage, togglePageForPrint, printPages, deletePage, selectItem } = actions;
+  const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds, selectedItem } = view;
+  const { isPanning, trRef, snapLines, selectionBox, handleDragStart, handleDragMove, handleDragEnd, handleItemPointerDown, handleItemClick, handleEmptyPointerDown, handleEmptyClick } = interactions;
+  const { setCurrentPage, togglePageForPrint, printPages, deletePage } = actions;
   const previewRef = useRef(null);
   const printBusy = useStore(state => state.isPreparingForPrint || state.isPrinting);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const isInteractive = isActive && showControls;
   const renderContent = visible || isInteractive;
+  const selected = pageItems.filter(item => selectedIds.includes(item.id));
+  const hasFixedShape = selected.some(keepsShape);
+  const onEmptySpot = handler => event => { if (event.target === event.target.getStage() || event.target.hasName('bg-rect')) handler(event, pageIndex); };
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined' || !previewRef.current) return;
     const observer = new IntersectionObserver(entries => setVisible(entries.some(entry => entry.isIntersecting)), {
@@ -122,90 +132,12 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
           {/* KONVA OVERLAY LAYER */}
           <div style={{ position: 'absolute', inset: 0, zIndex: 2 }}>
           <Stage
-            listening={isInteractive} draggable={isInteractive && isPanning}
-            x={stagePos.x}
-            y={stagePos.y}
-            onDragEnd={(e) => {
-              if (isPanning && e.target === e.target.getStage()) {
-                setStagePos({ x: e.target.x(), y: e.target.y() });
-              }
-            }}
+            listening={isInteractive}
             width={(canvasWidth + WORKSPACE_PAD * 2) * zoomScale}
             height={(canvasHeight + WORKSPACE_PAD * 2) * zoomScale}
             scale={{ x: zoomScale, y: zoomScale }}
-            onMouseDown={(e) => {
-              if (isPanning) return;
-              const clickedOnEmpty = e.target === e.target.getStage() || e.target.hasName('bg-rect');
-              if (!clickedOnEmpty) return;
-
-              setCurrentPage(pageIndex);
-
-              const pos = e.target.getStage().getPointerPosition();
-              const stageX = (pos.x - stagePos.x) / zoomScale - WORKSPACE_PAD;
-              const stageY = (pos.y - stagePos.y) / zoomScale - WORKSPACE_PAD;
-
-              setSelectionBox({
-                pageIndex,
-                startX: stageX,
-                startY: stageY,
-                x: stageX,
-                y: stageY,
-                width: 0,
-                height: 0,
-                active: true
-              });
-
-              if (!e.evt.shiftKey && !e.evt.ctrlKey && !e.evt.metaKey) {
-                selectItem(null);
-              }
-            }}
-            onMouseMove={(e) => {
-              if (isPanning) return;
-              if (!selectionBox || !selectionBox.active || selectionBox.pageIndex !== pageIndex) return;
-
-              const pos = e.target.getStage().getPointerPosition();
-              const currentX = (pos.x - stagePos.x) / zoomScale - WORKSPACE_PAD;
-              const currentY = (pos.y - stagePos.y) / zoomScale - WORKSPACE_PAD;
-
-              setSelectionBox((prev) => ({
-                ...prev,
-                x: Math.min(prev.startX, currentX),
-                y: Math.min(prev.startY, currentY),
-                width: Math.abs(currentX - prev.startX),
-                height: Math.abs(currentY - prev.startY)
-              }));
-            }}
-            onMouseUp={(e) => {
-              if (isPanning) return;
-              if (!selectionBox || !selectionBox.active || selectionBox.pageIndex !== pageIndex) return;
-
-              if (selectionBox.width > 2 && selectionBox.height > 2) {
-                const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-
-                const intersectingIds = pageItems.filter((item) => {
-                  const itemX = item.x;
-                  const itemY = item.y;
-                  const pad = item.padding !== undefined ? Number(item.padding) : ((item.invert || item.bg_white) ? 4 : 0);
-                  const numLines = item.text ? String(item.text).split('\n').length : 1;
-                  const actualLineHeight = item.lineHeight ?? (numLines > 1 ? 1.15 : 1);
-                  const itemW = item.width || 100;
-                  const itemH = item.height || (item.type === 'text' ? (item.size * actualLineHeight * numLines) + (pad * 2) : 50);
-
-                  return !(
-                    itemX > selectionBox.x + selectionBox.width ||
-                    itemX + itemW < selectionBox.x ||
-                    itemY > selectionBox.y + selectionBox.height ||
-                    itemY + itemH < selectionBox.y
-                  );
-                }).map((item) => item.id);
-
-                if (intersectingIds.length > 0) {
-                  useStore.getState().selectItems(intersectingIds, isMulti);
-                }
-              }
-
-              setSelectionBox(null);
-            }}
+            onPointerDown={onEmptySpot(handleEmptyPointerDown)}
+            onPointerClick={onEmptySpot(handleEmptyClick)}
           >
             <Layer>
               <Rect
@@ -215,6 +147,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                 height={canvasHeight + WORKSPACE_PAD * 2}
                 fill="transparent"
                 name="bg-rect"
+                preventDefault={false}
               />
 
               <Group x={WORKSPACE_PAD} y={WORKSPACE_PAD}>
@@ -281,10 +214,11 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                     record={record}
                     canvasWidth={canvasWidth}
                     canvasHeight={canvasHeight}
-                    isSelected={isInteractive && selectedIds.includes(item.id)}
                     interactive={isInteractive && !isPanning}
-                    onMouseDown={handleItemPointerDown}
-                    onTouchStart={handleItemPointerDown}
+                    zoomScale={zoomScale}
+                    onPointerDown={handleItemPointerDown}
+                    onPointerClick={handleItemClick}
+                    onDragStart={handleDragStart}
                     onDragMove={handleDragMove}
                     onDragEnd={handleDragEnd}
                   />
@@ -316,10 +250,10 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                 />
 
                 {isInteractive && snapLines.map((line, index) => (
-                  <Line key={index} points={line.points} stroke={line.stroke} strokeWidth={1} dash={[4, 4]} />
+                  <Line key={index} points={line.points} stroke={line.stroke} strokeWidth={1 / zoomScale} dash={[4 / zoomScale, 4 / zoomScale]} listening={false} />
                 ))}
 
-                {isInteractive && selectionBox && selectionBox.active && selectionBox.pageIndex === pageIndex && (
+                {isInteractive && selectionBox && (
                   <Rect
                     x={selectionBox.x}
                     y={selectionBox.y}
@@ -337,15 +271,17 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                     ref={trRef}
                     borderStroke="#2563eb"
                     borderDash={[4, 4]}
-                    borderStrokeWidth={2 / zoomScale}
-                    anchorSize={8 / zoomScale}
+                    borderStrokeWidth={2}
+                    anchorSize={HANDLE_PX}
                     anchorStroke="#2563eb"
                     anchorFill="#ffffff"
-                    anchorStrokeWidth={2 / zoomScale}
-                    resizeEnabled={selectedItem?.type !== 'icon_text'}
+                    anchorStrokeWidth={2}
+                    enabledAnchors={hasFixedShape ? CORNERS : selected.every(isLine) ? ENDS : ALL_HANDLES}
+                    shiftBehavior={hasFixedShape ? 'none' : 'default'}
+                    flipEnabled={false}
                     boundBoxFunc={(oldBox, newBox) => {
-                      if (newBox.width < 5 || newBox.height < 5) return oldBox;
-                      return newBox;
+                      const isTooSmall = side => newBox[side] < 5 && newBox[side] < oldBox[side] - 0.1; // Rounding is no change.
+                      return isTooSmall('width') || isTooSmall('height') ? oldBox : newBox;
                     }}
                   />
                 )}
@@ -361,7 +297,6 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
             zoomScale={zoomScale}
             canvasWidth={canvasWidth}
             canvasHeight={canvasHeight}
-            workspacePad={WORKSPACE_PAD}
           />
         )}
       </div>

@@ -1,5 +1,5 @@
 type DeviceTransport = 'ble' | 'classic';
-type DetectionStatus = 'recognized' | 'ambiguous' | 'unknown';
+type DetectionStatus = 'recognized' | 'chosen' | 'ambiguous' | 'unknown';
 
 interface PrinterCapability {
   available: boolean;
@@ -77,18 +77,34 @@ interface HardwareInfo {
   default_label?: LabelSize;
   /** Listed only for a printer that takes several papers of the same type. */
   papers?: Paper[];
+  /** The phone apps that print on this model. */
+  apps?: string[] | null;
   detection_status?: DetectionStatus;
+  /** Other models that the Bluetooth name may stand for, or all of them for a chosen model. */
   detection_candidates?: string[];
   [metadata: string]: unknown;
 }
 
 export type SupportedPrinterModel = HardwareInfo;
 
-export interface DiscoveredPrinter extends HardwareInfo {
+interface ScannedDevice {
+  name: string;
   address: string;
   display_address: string;
   paired: boolean | null;
   transport: DeviceTransport | null;
+}
+
+export interface DiscoveredPrinter extends HardwareInfo, ScannedDevice {
+  name: string;
+  /** What the model is called, because the name is the one that Bluetooth shows. */
+  model_name?: string;
+}
+
+/** A device of no known model. Several models share its name if it has candidates. */
+export interface UnrecognizedDevice extends ScannedDevice {
+  detection_status: DetectionStatus;
+  detection_candidates?: string[];
 }
 
 export interface PrinterSupportedModelsResponse {
@@ -98,6 +114,7 @@ export interface PrinterSupportedModelsResponse {
 
 export interface PrinterScanResponse {
   devices: DiscoveredPrinter[];
+  unrecognized: UnrecognizedDevice[];
   failures: string[];
   [metadata: string]: unknown;
 }
@@ -115,6 +132,40 @@ export interface PrinterProfile {
   paper_preset?: string | null;
   [metadata: string]: unknown;
 }
+
+export const modelKey = (model: Pick<HardwareInfo, 'vendor' | 'model_id'>): string => `${model.vendor}:${model.model_id}`;
+
+/** What the printer was sold with: the app is easier to recognise than the maker. */
+export const modelOrigin = (model: HardwareInfo): string => (
+  model.apps?.length ? `${model.apps.join(', ')} app` : model.vendor_display
+);
+
+/** Name a printer, and tell apart two that have the same name. */
+export const printerLabel = (printer: ScannedDevice, all: ScannedDevice[]): string => {
+  const name = printer.name || printer.display_address;
+  if (all.filter(other => other.name === printer.name).length < 2) return name;
+  return `${name} · ${printer.transport === 'classic' ? 'Classic' : 'LE'} ${printer.display_address.slice(-5)}`;
+};
+
+/** Every model that the Bluetooth name of a device may stand for, the closest first. */
+export const modelsOfName = (device: DiscoveredPrinter | UnrecognizedDevice): string[] => {
+  const { detection_status, detection_candidates = [] } = device;
+  return detection_status === 'recognized' && 'model_id' in device
+    ? [modelKey(device), ...detection_candidates]
+    : detection_candidates;
+};
+
+/** Treat a scanned device as the model that the user says it is. */
+export const asModel = (
+  device: DiscoveredPrinter | UnrecognizedDevice,
+  model: SupportedPrinterModel,
+): DiscoveredPrinter => {
+  const { name, address, display_address, paired, transport } = device;
+  return {
+    ...model, name, address, display_address, paired, transport,
+    model_name: model.name, detection_status: 'chosen', detection_candidates: modelsOfName(device),
+  };
+};
 
 const PRINTER_SETTINGS = ['speed', 'energy', 'feed_lines', 'paper_mode', 'paper_preset'] as const;
 
@@ -239,6 +290,10 @@ const isPrinterCapabilities = (value: unknown): value is PrinterCapabilities => 
   && isPrinterCapability(value.feed)
 );
 
+const isDetectionStatus = (value: unknown): value is DetectionStatus => (
+  value === 'recognized' || value === 'chosen' || value === 'ambiguous' || value === 'unknown'
+);
+
 const isHardwareInfo = (value: unknown): value is HardwareInfo => (
   isRecord(value)
   && isString(value.name)
@@ -271,22 +326,35 @@ const isHardwareInfo = (value: unknown): value is HardwareInfo => (
   && hasOptionalField(
     value,
     'detection_status',
-    (item): item is DetectionStatus => item === 'recognized' || item === 'ambiguous' || item === 'unknown',
+    isDetectionStatus,
   )
   && hasOptionalField(value, 'detection_candidates', isStringArray)
+  && hasOptionalField(value, 'apps', (item): item is string[] | null => item === null || isStringArray(item))
+  && hasOptionalField(value, 'model_name', isString)
 );
 
 const isSupportedPrinterModel = (value: unknown): value is SupportedPrinterModel => (
   isHardwareInfo(value)
 );
 
-const isDiscoveredPrinter = (value: unknown): value is DiscoveredPrinter => (
-  isHardwareInfo(value)
-  && isRecord(value)
+const isScannedDevice = (value: unknown): value is ScannedDevice => (
+  isRecord(value)
+  && isString(value.name)
   && isString(value.address)
   && isString(value.display_address)
   && (typeof value.paired === 'boolean' || value.paired === null)
   && (value.transport === 'ble' || value.transport === 'classic' || value.transport === null)
+);
+
+export const isDiscoveredPrinter = (value: unknown): value is DiscoveredPrinter => (
+  isHardwareInfo(value) && isScannedDevice(value)
+);
+
+const isUnrecognizedDevice = (value: unknown): value is UnrecognizedDevice => (
+  isRecord(value)
+  && isScannedDevice(value)
+  && isDetectionStatus(value.detection_status)
+  && hasOptionalField(value, 'detection_candidates', isStringArray)
 );
 
 export const isPrinterSupportedModelsResponse = (
@@ -301,6 +369,8 @@ export const isPrinterScanResponse = (value: unknown): value is PrinterScanRespo
   isRecord(value)
   && Array.isArray(value.devices)
   && value.devices.every((device: unknown) => isDiscoveredPrinter(device))
+  && Array.isArray(value.unrecognized)
+  && value.unrecognized.every((device: unknown) => isUnrecognizedDevice(device))
   && isStringArray(value.failures)
 );
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useStore } from '../store';
-import { calculateAutoFitItem } from '../utils/rendering';
+import { fillLabel, itemBounds } from '../domain/geometry';
+import { WORKSPACE_PAD } from './useCanvasInteractions';
 import {
   AlignLeft, AlignCenter, AlignRight,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical,
@@ -46,7 +47,7 @@ const HoverMenuGroup = ({ currentIcon: Icon, title, children }) => (
   </div>
 );
 
-export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHeight, workspacePad = 0 }) {
+export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHeight }) {
   const updateItem = useStore((state) => state.updateItem);
   const deleteItem = useStore((state) => state.deleteItem);
 
@@ -54,40 +55,17 @@ export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHe
 
   const isText = item.type === 'text';
 
-  const handleFillCanvas = () => {
-    let updated = {
-      ...item,
-      x: 0,
-      y: 0,
-      width: canvasWidth,
-      height: canvasHeight
-    };
-
-    if (isText) {
-      updated.align = 'center';
-      updated.verticalAlign = 'middle';
-      updated.fit_to_width = true;
-      updated = calculateAutoFitItem(updated, useStore.getState().batchRecords, canvasWidth, canvasHeight);
-    }
-
-    updateItem(item.id, updated);
-  };
-
-  const handleFitBox = () => {
-    if (!isText) return;
-
-    let updated = { ...item, fit_to_width: !item.fit_to_width };
-    if (updated.fit_to_width) {
-      updated = calculateAutoFitItem(updated, useStore.getState().batchRecords, canvasWidth, canvasHeight);
-    }
-    updateItem(item.id, updated);
+  const handleFillLabel = () => {
+    const filled = fillLabel(item, canvasWidth, canvasHeight);
+    updateItem(item.id, isText ? { ...filled, align: 'center', verticalAlign: 'middle', fit_to_width: true } : filled);
   };
 
   const HAlignIcon = item.align === 'left' ? AlignLeft : item.align === 'right' ? AlignRight : AlignCenter;
   const VAlignIcon = item.verticalAlign === 'top' ? AlignStartVertical : item.verticalAlign === 'bottom' ? AlignEndVertical : AlignCenterVertical;
 
-  const topPos = ((item.y + workspacePad) * zoomScale) - 48;
-  const leftPos = (item.x + workspacePad) * zoomScale;
+  const bounds = itemBounds(item);
+  const topPos = ((bounds.y + WORKSPACE_PAD) * zoomScale) - 48;
+  const leftPos = (bounds.x + WORKSPACE_PAD) * zoomScale;
 
   return (
     <div
@@ -121,25 +99,17 @@ export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHe
           <ToolbarButton
             icon={item.no_wrap ? ArrowRightToLine : WrapText}
             active={item.no_wrap}
-            onClick={() => {
-              const next = { ...item, no_wrap: !item.no_wrap };
-              updateItem(
-                item.id,
-                next.fit_to_width
-                  ? calculateAutoFitItem(next, useStore.getState().batchRecords, canvasWidth, canvasHeight)
-                  : next
-              );
-            }}
+            onClick={() => updateItem(item.id, { no_wrap: !item.no_wrap })}
             title={item.no_wrap ? 'Wrap words' : 'Keep on one line'}
           />
 
           <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
 
-          <ToolbarButton icon={BoxSelect} active={item.fit_to_width} onClick={handleFitBox} title="Auto-scale font to fit box" />
+          <ToolbarButton icon={BoxSelect} active={item.fit_to_width} onClick={() => updateItem(item.id, { fit_to_width: !item.fit_to_width })} title="Auto-scale font to fit box" />
         </>
       )}
 
-      <ToolbarButton icon={Maximize} active={false} onClick={handleFillCanvas} title="Fill the whole label" />
+      <ToolbarButton icon={Maximize} active={false} onClick={handleFillLabel} title="Fill the whole label" />
 
       <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
 

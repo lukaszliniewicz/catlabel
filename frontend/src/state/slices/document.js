@@ -1,5 +1,6 @@
 import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
 import { cloneItem } from '../../domain/items';
+import { boundsOf, itemBounds, outOfGroup, scaleItem } from '../../domain/geometry';
 import { normalizePageIndex } from '../../utils/canvasPages';
 import { calculateAutoFitItem } from '../../utils/rendering';
 import { newId } from '../../utils/newId';
@@ -82,7 +83,11 @@ export const createDocumentSlice = (set, get) => ({
   }),
   currentDpi: 203,
   currentPage: 0,
-  setCurrentPage: (idx) => set({ currentPage: Math.max(0, Number(idx) || 0), selectedId: null, selectedIds: [] }),
+  /** Show a page. Elements stay selected if it is the page already in view. */
+  setCurrentPage: (idx) => set((state) => {
+    const currentPage = Math.max(0, Number(idx) || 0);
+    return currentPage === state.currentPage ? state : { currentPage, selectedId: null, selectedIds: [] };
+  }),
   addPage: () => set((state) => {
     const maxPage = Math.max(
       state.currentPage,
@@ -214,7 +219,7 @@ export const createDocumentSlice = (set, get) => ({
       splitMode,
       canvasBorder: preset.border || 'none',
       pageLayouts: rebuildTemplates(state.pageLayouts, nextCanvasWidth, nextCanvasHeight),
-      items: recalcAutoFit(state.items, state.batchRecords, nextCanvasWidth, nextCanvasHeight)
+      items: recalcAutoFit(state.items, state.batchRecords)
     };
   }),
   setIsRotated: (val) => {
@@ -227,7 +232,7 @@ export const createDocumentSlice = (set, get) => ({
   setCanvasBorderThickness: (val) => set({ canvasBorderThickness: val }),
   setSplitMode: (val) => set({ splitMode: val }),
   setItems: (items) => set((state) => ({
-    items: recalcAutoFit(items, state.batchRecords, state.canvasWidth, state.canvasHeight),
+    items: recalcAutoFit(items, state.batchRecords),
     selectedId: null,
     selectedIds: [],
     selectedPagesForPrint: []
@@ -262,15 +267,12 @@ export const createDocumentSlice = (set, get) => ({
 
     const newItems = [];
     const gapPx = get().getMmToPx(gapMm);
-    const numLines = itemToClone.text ? String(itemToClone.text).split('\n').length : 1;
-    const pad = itemToClone.padding !== undefined ? Number(itemToClone.padding) : 0;
-    const actualLineHeight = itemToClone.lineHeight ?? (numLines > 1 ? 1.15 : 1);
-    const approxHeight = itemToClone.height || (itemToClone.type === 'text' ? (itemToClone.size * actualLineHeight * numLines) + (pad * 2) : 50);
+    const { height } = itemBounds(itemToClone);
 
     let currentY = itemToClone.y;
 
     for (let i = 1; i <= copies; i++) {
-      currentY += approxHeight + gapPx;
+      currentY += height + gapPx;
       newItems.push(cloneItem(itemToClone, { y: currentY }));
     }
     return { items: [...state.items, ...newItems] };
@@ -308,7 +310,7 @@ export const createDocumentSlice = (set, get) => ({
       if (item.id === id) {
         const updatedItem = { ...item, ...newAttrs };
         if (updatedItem.fit_to_width) {
-          return calculateAutoFitItem(updatedItem, state.batchRecords, state.canvasWidth, state.canvasHeight);
+          return calculateAutoFitItem(updatedItem, state.batchRecords);
         }
         return updatedItem;
       }
@@ -346,37 +348,18 @@ export const createDocumentSlice = (set, get) => ({
     const selectedItems = state.items.filter((item) => state.selectedIds.includes(item.id));
     if (selectedItems.length < 2) return state;
 
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-
-    selectedItems.forEach((item) => {
-      const pad = item.padding !== undefined ? Number(item.padding) : 0;
-      const numLines = item.text ? String(item.text).split('\n').length : 1;
-      const actualLineHeight = item.lineHeight ?? (numLines > 1 ? 1.15 : 1);
-      const approxHeight = item.height || (item.type === 'text' ? (item.size * actualLineHeight * numLines) + (pad * 2) : 50);
-      const width = item.width || 100;
-
-      if (item.x < minX) minX = item.x;
-      if (item.y < minY) minY = item.y;
-      if (item.x + width > maxX) maxX = item.x + width;
-      if (item.y + approxHeight > maxY) maxY = item.y + approxHeight;
-    });
+    const bounds = boundsOf(selectedItems);
 
     const children = selectedItems.map((item) => ({
       ...item,
-      x: item.x - minX,
-      y: item.y - minY
+      x: item.x - bounds.x,
+      y: item.y - bounds.y
     }));
 
     const newGroup = {
       id: newId(),
       type: 'group',
-      x: minX,
-      y: minY,
-      width: maxX - minX,
-      height: maxY - minY,
+      ...bounds,
       pageIndex: selectedItems[0].pageIndex,
       children
     };
@@ -402,9 +385,8 @@ export const createDocumentSlice = (set, get) => ({
       ungroupedIds.push(id);
       newItems.push({
         ...child,
+        ...outOfGroup(child, group),
         id,
-        x: child.x + group.x,
-        y: child.y + group.y,
         pageIndex: group.pageIndex
       });
     });
@@ -419,52 +401,8 @@ export const createDocumentSlice = (set, get) => ({
     const group = state.items.find((item) => item.id === state.selectedId && item.type === 'group');
     if (!group || !group.width) return state;
 
-    const scale = state.canvasWidth / group.width;
-
-    const scaledChildren = group.children.map((child) => {
-      const nextChild = {
-        ...child,
-        x: child.x * scale,
-        y: child.y * scale
-      };
-
-      if (nextChild.width) nextChild.width *= scale;
-      if (nextChild.height) nextChild.height *= scale;
-
-      if (child.type === 'text') {
-        nextChild.size = Math.round(child.size * scale);
-        if (child.padding !== undefined) {
-          nextChild.padding = Math.round(child.padding * scale);
-        }
-      }
-
-      if (child.type === 'icon_text') {
-        nextChild.size = Math.round(child.size * scale);
-        nextChild.icon_size = Math.round(child.icon_size * scale);
-        nextChild.icon_x = child.icon_x * scale;
-        nextChild.icon_y = child.icon_y * scale;
-        nextChild.text_x = child.text_x * scale;
-        nextChild.text_y = child.text_y * scale;
-      }
-
-      if (child.border_thickness) {
-        nextChild.border_thickness = Math.round(child.border_thickness * scale);
-      }
-
-      return nextChild;
-    });
-
-    const newGroup = {
-      ...group,
-      x: 0,
-      width: state.canvasWidth,
-      height: group.height * scale,
-      children: scaledChildren
-    };
-
-    return {
-      items: state.items.map((item) => item.id === group.id ? newGroup : item)
-    };
+    const newGroup = { ...scaleItem(group, state.canvasWidth / group.width), x: 0, y: group.y };
+    return { items: state.items.map((item) => item.id === group.id ? newGroup : item) };
   }),
   deleteItem: (id) => set((state) => {
     const newItems = state.items.filter((item) => item.id !== id);
@@ -501,7 +439,7 @@ export const createDocumentSlice = (set, get) => ({
       canvasHeight: nextHeight,
       isRotated: Boolean(isRotated),
       pageLayouts: rebuildTemplates(state.pageLayouts, nextWidth, nextHeight),
-      items: recalcAutoFit(state.items, state.batchRecords, nextWidth, nextHeight)
+      items: recalcAutoFit(state.items, state.batchRecords)
     };
   }),
   setCanvasSize: (width, height) => get().setCanvasGeometry(width, height, get().isRotated)

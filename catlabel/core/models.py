@@ -15,6 +15,8 @@ class PrinterProfile(SQLModel, table=True):
     feed_lines: int | None = None
     paper_mode: str | None = None
     paper_preset: str | None = None
+    # "vendor:model_id", if the user has said which model this is.
+    chosen_model: str | None = None
 
 
 class Font(SQLModel, table=True):

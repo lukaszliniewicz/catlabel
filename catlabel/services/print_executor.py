@@ -16,10 +16,10 @@ from sqlmodel import Session
 from ..core.database import engine as default_engine
 from ..core.models import PrinterProfile, Settings
 from ..core.resource_limits import ResourceLimitError
+from ..devices.address import canonical_device_address
 from ..printing.admission import (
     DeviceAdmission,
     DeviceBusyError,
-    canonical_device_address,
     printer_admission,
 )
 from ..printing.errors import PrinterNotReadyError
@@ -31,6 +31,8 @@ from .printers import (
     find_printer,
     find_printer_profile,
     hardware_catalog_hash,
+    identify_printer,
+    printer_addresses,
 )
 
 logger = logging.getLogger(__name__)
@@ -111,11 +113,11 @@ async def with_print_admission(
 
 
 def _db_settings_and_profile(
-    db_engine: Engine, mac_address: str
+    db_engine: Engine, addresses: list[str]
 ) -> tuple[Settings, PrinterProfile | None]:
     with Session(db_engine) as session:
         settings = session.get(Settings, 1) or Settings()
-        return settings, find_printer_profile(session, mac_address)
+        return settings, find_printer_profile(session, *addresses)
 
 
 def _snapshot_object(values: Mapping[str, Any]) -> SimpleNamespace:
@@ -170,11 +172,21 @@ async def execute_claimed_print_jobs(
     """Execute a job while its caller holds the per-printer admission claim."""
     engine = default_engine if db_engine is None else db_engine
 
+    try:
+        target_device = await find_printer(
+            mac_address,
+            scanner=scanner,
+            cache=devices_cache,
+        )
+    except ServiceError as exc:
+        exc.detail["error_id"] = job_id
+        raise
+
     settings: Any
     printer_profile: Any
     if frozen_settings is None or frozen_profile is None:
         stored_settings, stored_profile = await asyncio.to_thread(
-            _db_settings_and_profile, engine, mac_address
+            _db_settings_and_profile, engine, target_device.addresses
         )
         settings = (
             stored_settings
@@ -191,26 +203,15 @@ async def execute_claimed_print_jobs(
         printer_profile = _snapshot_object(frozen_profile)
 
     try:
-        target_device = await find_printer(
-            mac_address,
-            scanner=scanner,
-            cache=devices_cache,
-            vendor_registry=vendor_registry,
-        )
-    except ServiceError as exc:
-        exc.detail["error_id"] = job_id
-        raise
-
-    try:
-        hardware_info = vendor_registry.identify_device(
-            getattr(target_device, "name", ""),
+        hardware_info = identify_printer(
             target_device,
-            target_device.address,
+            getattr(printer_profile, "chosen_model", None),
+            vendor_registry=vendor_registry,
         )
         if hardware_info.get("model_id") == "generic":
             raise ServiceError(
                 422,
-                "This device has no unambiguous supported printer profile.",
+                "CatLabel does not know which model this printer is. Choose it in the editor, then print again.",
             )
         unknown_expected_fields = set(expected_hardware or {}) - {
             "vendor",
@@ -461,4 +462,6 @@ async def execute_owned_print_jobs(
                         "Print job %s failed while closing an owned image", job_id
                     )
 
-    return await with_print_admission(mac_address, execute, admission=admission)
+    # Both addresses of one printer have to lead to the same claim.
+    address = printer_addresses(mac_address, cache=devices_cache)[0]
+    return await with_print_admission(address, execute, admission=admission)

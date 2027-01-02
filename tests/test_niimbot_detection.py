@@ -49,6 +49,7 @@ class NiimbotDetectionTests(unittest.TestCase):
     def test_models_keep_their_head_and_darkness(self) -> None:
         facts = {
             "D110": (96, 12, 203, 3, 2),
+            "D11_V1": (96, 12, 203, 3, 2),
             "D11S": (96, 12, 203, 3, 2),
             "D110_M": (96, 12, 203, 5, 3),
             "D11_H": (144, 12, 300, 5, 3),

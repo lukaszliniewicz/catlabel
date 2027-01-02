@@ -366,8 +366,21 @@ class Registry:
             """Discover supported BLE/classic printers; printer must be powered on.
 
             Each has its dpi, the width_mm that it prints, and often a default_label.
+            Several models share the name of an unrecognized one: ask the user which of
+            its detection_candidates it is, and save that as chosen_model.
             """
-            return await self.invoke(printers.scan_printers)
+
+            async def scan() -> dict[str, Any]:
+                found = await printers.scan_printers(db_engine=service.engine)
+                devices = found.pop("unrecognized")
+                shared = [item for item in devices if "detection_candidates" in item]
+                return {
+                    **found,
+                    "unrecognized": shared,
+                    "other_devices": len(devices) - len(shared),
+                }
+
+            return await self.invoke(scan)
 
         @server.tool(annotations=read)
         async def catlabel_printer_get(printer_address: str) -> MCPResult:

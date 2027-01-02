@@ -95,7 +95,7 @@ describe('editor store correctness', () => {
     expect(useStore.getState()).toMatchObject({ currentDpi: 203, canvasWidth: 406, canvasHeight: 203 });
     expect(useStore.getState().getPxToMm(406)).toBe('50.8');
     expect(useStore.getState().items[0]).toMatchObject({ x: 203, rotation: 30,
-      children: [{ size: 20.3, x: 101.5, width: '50%' }] });
+      children: [{ size: 20.3, x: 101.5, width: 203 }] });
   });
 
   test.each(['save', 'overwrite'])('%s serializes document version and DPI', async (operation) => {
@@ -184,12 +184,11 @@ describe('editor store correctness', () => {
     expect(useStore.getState().manualPrinters).toEqual([{ ...stored, name: 'Offline: D11/D110', width_px: 96 }, unknown]);
     expect(useStore.getState().selectedPrinterInfo).toMatchObject({ width_px: 96, address: 'manual-D110' });
     // A choice made while the list was loading gets the new facts too.
-    useStore.setState({ selectedPrinterInfo: { ...stored } });
-    await useStore.getState().refreshManualPrinters();
+    useStore.setState({ selectedPrinter: null, selectedPrinterInfo: null, printerModels: { status: 'idle', models: [] } });
+    const restored = useStore.getState().restorePrinterChoice();
+    useStore.setState({ selectedPrinter: stored.address, selectedPrinterInfo: stored });
+    await restored;
     expect(useStore.getState().selectedPrinterInfo).toMatchObject({ width_px: 96, name: 'Offline: D11/D110' });
-    useStore.setState({ selectedPrinterInfo: unknown });
-    await useStore.getState().refreshManualPrinters();
-    expect(useStore.getState().selectedPrinterInfo).toEqual(unknown);
     localStorage.removeItem('catlabel_selected_offline_profile_v1');
   });
 

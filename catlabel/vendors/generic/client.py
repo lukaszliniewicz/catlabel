@@ -27,10 +27,10 @@ from ...rendering.paper_layout import (
     plan_image_layout,
 )
 from ...rendering.renderer import image_to_raster
-from ...transport.bluetooth import DeviceInfo, SppBackend
+from ...transport.bluetooth import SppBackend
 from ...transport.bluetooth.types import DeviceTransport
 from ..base import BasePrinterClient
-from .models import PaperPreset, PrinterModel, PrinterModelRegistry
+from .models import PaperPreset, PrinterModelRegistry
 
 
 def _image_density_levels(model) -> Mapping[str, object] | None:
@@ -293,48 +293,13 @@ class GenericClient(BasePrinterClient):
         super().__init__(device, hardware_info, printer_profile, settings)
         self.backend = SppBackend(self.reporter)
         self.registry = PrinterModelRegistry.load()
-        self.model_match = None
-        if not getattr(device, "model", None):
-            self.model_match = self.registry.detect_with_origin(
-                getattr(device, "name", ""),
-                getattr(device, "address", None),
-                manufacturer_data=getattr(device, "manufacturer_data", None),
-            )
-
-        model: PrinterModel | None = (
-            getattr(device, "model", None)
-            or (self.model_match.model if self.model_match else None)
-            or self.registry.get(str(hardware_info.get("model_id") or ""))
-            or self.registry.get("GT01")
-        )
+        # Who chose the model, its name or the user, has been settled before.
+        model = self.registry.get(str(hardware_info.get("model_id") or ""))
         if model is None:
             raise HTTPException(500, detail="Unable to resolve printer model.")
         self.model = model
         self._runtime_context = PreparedRuntimeContext()
         self._runtime_connection: _GenericBackendConnection | None = None
-
-    def _effective_protocol_family(self):
-        if self.model_match is not None:
-            return self.model_match.protocol_family
-        value = self.hardware_info.get("protocol_family") or getattr(
-            self.model, "protocol_family", None
-        )
-        try:
-            return ProtocolFamily.from_value(value)
-        except Exception:
-            return getattr(self.model, "protocol_family", ProtocolFamily.LEGACY)
-
-    def _effective_protocol_variant(self):
-        if self.model_match is not None and self.model_match.protocol_variant:
-            return self.model_match.protocol_variant
-        return self.hardware_info.get("protocol_variant") or getattr(
-            self.model, "protocol_variant", None
-        )
-
-    def _effective_image_pipeline(self):
-        if self.model_match is not None and self.model_match.image_pipeline is not None:
-            return self.model_match.image_pipeline
-        return self.model.image_pipeline
 
     def _selected_paper(self):
         papers = self.model.paper_presets
@@ -367,46 +332,24 @@ class GenericClient(BasePrinterClient):
         )
 
     async def connect(self) -> bool:
-        attempts = []
-        prefer_spp = getattr(self.model, "use_spp", False)
-        family = self._effective_protocol_family()
-        variant = self._effective_protocol_variant()
-        if family.value == "funny_lx":
-            # Funny LX cannot operate without its BLE notification endpoint.
-            ordered = [DeviceTransport.BLE]
-        elif family is ProtocolFamily.LUCK_NORMAL and variant in {
+        family = self.model.protocol_family
+        if family is ProtocolFamily.FUNNY_LX:
+            # It cannot operate without its BLE notification endpoint.
+            order = (DeviceTransport.BLE,)
+        elif family is ProtocolFamily.LUCK_NORMAL and self.model.protocol_variant in {
             "lujiang_normal",
             "lujiang_normal_h",
         }:
             # Lujiang request/reply is socket based; the BLE adapter has no
             # read characteristic for these models.
-            ordered = [DeviceTransport.CLASSIC]
+            order = (DeviceTransport.CLASSIC,)
+        elif self.model.use_spp:
+            order = (DeviceTransport.CLASSIC, DeviceTransport.BLE)
         else:
-            ordered = (
-                [DeviceTransport.CLASSIC, DeviceTransport.BLE]
-                if prefer_spp
-                else [DeviceTransport.BLE, DeviceTransport.CLASSIC]
-            )
-
-        for transport in ordered:
-            attempts.append(
-                DeviceInfo(
-                    name=getattr(self.device, "name", "Unknown"),
-                    address=self.device.address,
-                    paired=getattr(self.device, "paired", None),
-                    transport=transport,
-                    ble_profile=(
-                        get_ble_transport_profile(self._effective_protocol_family())
-                        if self.model
-                        else None
-                    ),
-                )
-            )
-
-        if not attempts:
-            raise HTTPException(
-                status_code=500, detail="No valid connection endpoints found."
-            )
+            order = (DeviceTransport.BLE, DeviceTransport.CLASSIC)
+        attempts = self.connection_attempts(
+            *order, ble_profile=get_ble_transport_profile(family)
+        )
 
         self.last_error = None
         async for _ in self.connection_tries():
@@ -514,9 +457,9 @@ class GenericClient(BasePrinterClient):
         dither: bool,
         total_images: int,
     ) -> tuple[_GenericBackendConnection, PreparedRuntimeContext]:
-        pipeline_config = self._effective_image_pipeline()
-        protocol_family = self._effective_protocol_family()
-        protocol_variant = self._effective_protocol_variant()
+        pipeline_config = self.model.image_pipeline
+        protocol_family = self.model.protocol_family
+        protocol_variant = self.model.protocol_variant
 
         hardware_default_speed = int(
             self.hardware_info.get(
@@ -695,7 +638,7 @@ class GenericClient(BasePrinterClient):
         runtime_context: PreparedRuntimeContext,
         total_images: int,
     ) -> None:
-        is_phomemo = self._effective_protocol_family() is ProtocolFamily.PHOMEMO_ESC
+        is_phomemo = self.model.protocol_family is ProtocolFamily.PHOMEMO_ESC
         for index, job in enumerate(jobs):
             is_last = index == total_images - 1
             # Completion is only needed after the final page; intermediate

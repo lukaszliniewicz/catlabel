@@ -5,9 +5,9 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from ...protocol.families import get_protocol_definition
 from ...protocol.family import ProtocolFamily
@@ -15,12 +15,9 @@ from ...protocol.types import ImageEncoding, ImagePipelineConfig
 from ...raster import PixelFormat
 from .catalog_snapshot import load_snapshot
 from .catalog_updates import (
-    HEAT_UPDATE_COMMIT,
+    CATALOG_UPDATES,
     LUCK_UPDATE_FILENAME,
-    P11_UPDATE_COMMIT,
-    apply_heat_update,
     apply_luck_updates,
-    apply_p11_update,
 )
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -269,6 +266,31 @@ class DetectionRule:
     def requires_manufacturer_data(self) -> bool:
         return bool(self.manufacturer_data_suffixes or self.manufacturer_data_lengths)
 
+    @cached_property
+    def _folded_names(self) -> tuple[frozenset[str], tuple[str, ...]]:
+        """The exact names and prefixes, ready for a quick look at many printers."""
+        exact, prefixes = (
+            tuple(filter(None, map(self._fold, names)))
+            for names in (self.exact_names, self.prefixes)
+        )
+        return frozenset(exact), prefixes
+
+    def _fold(self, name: str) -> str:
+        return _normalized_name(
+            name, casefold=True, whitespace_mode=self.whitespace_mode
+        )
+
+    def knows_name(self, name: str) -> bool:
+        return self._fold(name) in self._folded_names[0]
+
+    def _may_match(self, name: str) -> bool:
+        prefixes = self._folded_names[1]
+        return (
+            bool(self.substrings)
+            or self.knows_name(name)
+            or self._fold(name).startswith(prefixes)
+        )
+
     def matches_manufacturer_data(self, data: Mapping[int, bytes] | None) -> bool:
         if not self.requires_manufacturer_data:
             return True
@@ -289,7 +311,9 @@ class DetectionRule:
         casefold: bool,
         manufacturer_data: Mapping[int, bytes] | None = None,
     ) -> tuple[int, int, int, int, int] | None:
-        if not self.matches_manufacturer_data(manufacturer_data):
+        if not self._may_match(name) or not self.matches_manufacturer_data(
+            manufacturer_data
+        ):
             return None
         return self.name_match_score(name, address, casefold=casefold)
 
@@ -451,7 +475,6 @@ class PrinterModel:
     paper_num: int = 0
     marketing_names: tuple[str, ...] = ()
     origin_ids: tuple[str, ...] = ()
-    detection_ambiguity_group: str | None = None
 
     @property
     def width(self) -> int:
@@ -511,7 +534,6 @@ class PrinterModelMatch:
 class _UnsupportedModel:
     model_key: str
     detection_rules: tuple[DetectionRule, ...]
-    detection_ambiguity_group: str | None = None
 
 
 class PrinterModelRegistry:
@@ -525,7 +547,9 @@ class PrinterModelRegistry:
         *,
         source_metadata: Mapping[str, object],
         policy_ties_veto: bool = False,
+        app_names: Mapping[str, str] | None = None,
     ) -> None:
+        self._app_names = dict(app_names or {})
         self._policy_ties_veto = policy_ties_veto
         self._models = tuple(models)
         self._source_unsupported = tuple(unsupported)
@@ -549,26 +573,18 @@ class PrinterModelRegistry:
             UNSUPPORTED_PATH,
         )
         snapshot_path = DATA_DIR / "catalog_snapshot.json"
-        use_snapshot = (
-            all(
-                path.resolve() == default.resolve()
-                for path, default in zip(paths, default_paths, strict=True)
-            )
-            and snapshot_path.exists()
-        )
+        use_snapshot = paths == default_paths and snapshot_path.exists()
         updates_path = DATA_DIR / LUCK_UPDATE_FILENAME
         use_updates = use_snapshot and updates_path.exists()
-        bundled_paths = (
-            (snapshot_path, updates_path) if use_updates else (snapshot_path,)
-        )
-        key = tuple(
-            path.resolve() for path in (bundled_paths if use_snapshot else paths)
-        )
+        key = paths
+        if use_snapshot:
+            key = (snapshot_path, updates_path) if use_updates else (snapshot_path,)
         cached = cls._cache.get(key)
         if cached is not None:
             return cached
 
         modern = False
+        app_names: Mapping[str, str] = {}
         if use_snapshot:
             bundle = load_snapshot(snapshot_path)
             modern = bundle["schema_version"] == 2
@@ -579,7 +595,6 @@ class PrinterModelRegistry:
                     "Luck A4 updates",
                 )
                 bundle = apply_luck_updates(bundle, updates)
-                bundle = apply_p11_update(apply_heat_update(bundle))
                 selected_updates.append(
                     {
                         "commit": str(updates["commit"]),
@@ -587,20 +602,15 @@ class PrinterModelRegistry:
                         "scope": "Luck A4",
                     }
                 )
-                selected_updates.append(
-                    {
-                        "commit": HEAT_UPDATE_COMMIT,
-                        "base_commit": str(updates["base_commit"]),
-                        "scope": "MX02 and MX03 heat",
-                    }
-                )
-                selected_updates.append(
-                    {
-                        "commit": P11_UPDATE_COMMIT,
-                        "base_commit": str(updates["base_commit"]),
-                        "scope": "ToPrint P11",
-                    }
-                )
+                for update in CATALOG_UPDATES:
+                    update.apply(bundle["catalogs"])
+                    selected_updates.append(
+                        {
+                            "commit": update.commit,
+                            "base_commit": str(updates["base_commit"]),
+                            "scope": update.scope,
+                        }
+                    )
             catalogs = _mapping(bundle["catalogs"], "catalogs")
             profiles_raw = catalogs["catalog_profiles.json"]
             presets_raw = catalogs["catalog_paper_presets.json"]
@@ -610,6 +620,7 @@ class PrinterModelRegistry:
                 if modern
                 else catalogs["catalog_unsupported.json"]
             )
+            app_names = catalogs["catalog_origin_apps.json"]
             source_metadata = dict(_mapping(bundle["source"], "source"))
             if modern:
                 source_metadata["detection_policy"] = {
@@ -754,6 +765,7 @@ class PrinterModelRegistry:
             deferred,
             source_metadata=source_metadata,
             policy_ties_veto=modern,
+            app_names=app_names,
         )
         cls._cache[key] = registry
         return registry
@@ -847,9 +859,6 @@ class PrinterModelRegistry:
         return _UnsupportedModel(
             model_key=str(item["model_key"]),
             detection_rules=cls._parse_detection_rules(item),
-            detection_ambiguity_group=_optional_string(
-                item.get("detection_ambiguity_group"), "detection ambiguity group"
-            ),
         )
 
     @staticmethod
@@ -1075,9 +1084,6 @@ class PrinterModelRegistry:
                 dict.fromkeys((*legacy_origins, *modern_origins))
             ),
             origin_ids=modern_origins,
-            detection_ambiguity_group=_optional_string(
-                item.get("detection_ambiguity_group"), "detection ambiguity group"
-            ),
             protocol_family=family,
             protocol_variant=None
             if protocol_variant in (None, "")
@@ -1203,91 +1209,25 @@ class PrinterModelRegistry:
         *,
         manufacturer_data: Mapping[int, bytes] | None = None,
     ) -> PrinterModelMatch | None:
-        if not name:
-            return None
-        constrained_rules = [
-            rule
-            for model in (*self._models, *self._deferred, *self._source_unsupported)
-            for rule in model.detection_rules
-            if rule.requires_manufacturer_data
-            and rule.name_match_score(name, address, casefold=True) is not None
-        ]
-        if constrained_rules and not any(
-            rule.matches_manufacturer_data(manufacturer_data)
-            for rule in constrained_rules
-        ):
-            return None
-        # A shared group is catalog evidence that advertised names cannot
-        # select a protocol safely, even when casing or specificity differs.
-        groups: dict[str, set[str]] = {}
-        for candidates in (
-            self._supported_candidates(
-                name, address, casefold=True, manufacturer_data=manufacturer_data
-            ),
-            self._deferred_candidates(
-                name, address, casefold=True, manufacturer_data=manufacturer_data
-            ),
-            self._unsupported_candidates(
-                name, address, casefold=True, manufacturer_data=manufacturer_data
-            ),
-        ):
-            for _, candidate_model, _ in candidates:
-                group = candidate_model.detection_ambiguity_group
-                if group and group.strip():
-                    model_id = (
-                        candidate_model.model_no
-                        if isinstance(candidate_model, PrinterModel)
-                        else candidate_model.model_key
-                    )
-                    groups.setdefault(group, set()).add(model_id)
-        if any(len(model_ids) > 1 for model_ids in groups.values()):
-            return None
+        """Return the model that the name fits best, or None if it is not clear."""
         for casefold in (False, True):
-            supported = self._supported_candidates(
-                name, address, casefold=casefold, manufacturer_data=manufacturer_data
-            )
-            deferred = self._deferred_candidates(
-                name, address, casefold=casefold, manufacturer_data=manufacturer_data
-            )
-            unsupported = self._unsupported_candidates(
-                name, address, casefold=casefold, manufacturer_data=manufacturer_data
+            supported, deferred, unsupported = (
+                _matches(models, name, address, manufacturer_data, casefold=casefold)
+                for models in (self._models, self._deferred, self._source_unsupported)
             )
             if not supported and not deferred and not unsupported:
                 continue
-            supported.sort(key=lambda item: item[0], reverse=True)
-            deferred.sort(key=lambda item: item[0], reverse=True)
-            unsupported.sort(key=lambda item: item[0], reverse=True)
-            best_supported = supported[0][0] if supported else None
-            best_deferred = deferred[0][0] if deferred else None
-            best_unsupported = unsupported[0][0] if unsupported else None
-            best_catalog_supported = (
-                max(
-                    value
-                    for value in (best_supported, best_deferred)
-                    if value is not None
-                )
-                if best_supported is not None or best_deferred is not None
-                else None
-            )
-            if (
-                best_supported is None
-                or (
-                    best_unsupported is not None
-                    and best_catalog_supported is not None
-                    and (
-                        best_unsupported >= best_catalog_supported
-                        if self._policy_ties_veto
-                        else best_unsupported > best_catalog_supported
-                    )
-                )
-                or (best_deferred is not None and best_deferred >= best_supported)
-            ):
+            if not supported:
                 return None
-            winners = [item for item in supported if item[0] == best_supported]
-            unique_models = {item[1].model_no: item[1] for item in winners}
-            if len(unique_models) != 1:
+            best = supported[0].score
+            if deferred and deferred[0].score >= best:
+                return None  # Another driver handles this model.
+            if unsupported and self._is_closer(unsupported[0].score, best):
                 return None
-            score, model, rule = winners[0]
+            winners = [match for match in supported if match.score == best]
+            if len({match.model.model_no for match in winners}) != 1:
+                return None
+            _, model, rule = winners[0]
             return PrinterModelMatch(
                 model=model,
                 source=PrinterModelMatchSource.HEAD_NAME,
@@ -1304,65 +1244,87 @@ class PrinterModelRegistry:
             )
         return None
 
-    def _supported_candidates(
-        self,
-        name: str,
-        address: str | None,
-        *,
-        casefold: bool,
-        manufacturer_data: Mapping[int, bytes] | None = None,
-    ) -> list[tuple[tuple[int, int, int, int, int], PrinterModel, DetectionRule]]:
-        matches = []
-        for model in self._models:
-            for rule in model.detection_rules:
-                score = rule.match_score(
-                    name,
-                    address,
-                    casefold=casefold,
-                    manufacturer_data=manufacturer_data,
-                )
-                if score is not None:
-                    matches.append((score, model, rule))
-        return matches
+    def _is_closer(self, unsupported: Score, supported: Score) -> bool:
+        """Whether a name rather belongs to a model that CatLabel cannot drive.
 
-    def _unsupported_candidates(
-        self,
-        name: str,
-        address: str | None,
-        *,
-        casefold: bool,
-        manufacturer_data: Mapping[int, bytes] | None = None,
-    ) -> list[tuple[tuple[int, int, int, int, int], _UnsupportedModel, DetectionRule]]:
-        matches = []
-        for model in self._source_unsupported:
-            for rule in model.detection_rules:
-                score = rule.match_score(
-                    name,
-                    address,
-                    casefold=casefold,
-                    manufacturer_data=manufacturer_data,
-                )
-                if score is not None:
-                    matches.append((score, model, rule))
-        return matches
+        A longer part of the name decides. If two apps know the same part, the name is
+        taken for the supported model, as upstream does.
+        """
+        if self._policy_ties_veto:
+            return unsupported >= supported
+        return unsupported[:2] > supported[:2]
 
-    def _deferred_candidates(
+    def candidates(
         self,
         name: str,
-        address: str | None,
+        address: str | None = None,
         *,
-        casefold: bool,
         manufacturer_data: Mapping[int, bytes] | None = None,
-    ) -> list[tuple[tuple[int, int, int, int, int], _UnsupportedModel, DetectionRule]]:
-        matches = []
-        for model in self._deferred:
-            for rule in model.detection_rules:
-                score = rule.match_score(
-                    name,
-                    address,
-                    casefold=casefold,
-                    manufacturer_data=manufacturer_data,
-                )
-                if score is not None:
-                    matches.append((score, model, rule))
-        return matches
+    ) -> list[PrinterModel]:
+        """List the models that the name may stand for, the closest first.
+
+        Two apps can give one name to different printers, so the closest match of each
+        app counts.
+        """
+
+        def find(models: Iterable[_Detectable]) -> list[_Match]:
+            return _matches(models, name, address, manufacturer_data, casefold=True)
+
+        supported = find(self._models)
+        unsupported = find(self._source_unsupported) if supported else []
+        closest: dict[str, Score] = {}
+        found: dict[str, PrinterModel] = {}
+        for score, model, _ in supported:
+            if unsupported and self._is_closer(unsupported[0].score, score):
+                continue
+            apps = model.origin_ids or ("",)
+            for app in apps:
+                closest.setdefault(app, score)
+            if any(score >= closest[app] for app in apps):
+                found.setdefault(model.model_no, model)
+        return list(found.values())
+
+    def knows_name(self, name: str) -> bool:
+        """Whether the whole name is listed, rather than only how it begins."""
+        return any(
+            rule.knows_name(name)
+            for model in self._models
+            for rule in model.detection_rules
+        )
+
+    def apps(self, model: PrinterModel) -> list[str]:
+        """Name the apps that the model is sold with."""
+        return [self._app_names.get(app, app) for app in model.origin_ids]
+
+
+Score = tuple[int, int, int, int, int]
+_Detectable = PrinterModel | _UnsupportedModel
+
+
+class _Match(NamedTuple):
+    score: Score
+    model: Any
+    rule: DetectionRule
+
+
+def _matches(
+    models: Iterable[_Detectable],
+    name: str,
+    address: str | None,
+    manufacturer_data: Mapping[int, bytes] | None,
+    *,
+    casefold: bool,
+) -> list[_Match]:
+    """Return the models whose rules fit this printer, the closest first."""
+    found = [
+        _Match(score, model, rule)
+        for model in models
+        for rule in model.detection_rules
+        if (
+            score := rule.match_score(
+                name, address, casefold=casefold, manufacturer_data=manufacturer_data
+            )
+        )
+        is not None
+    ]
+    return sorted(found, key=lambda match: match.score, reverse=True)

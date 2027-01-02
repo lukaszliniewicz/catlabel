@@ -4,11 +4,9 @@ import { useShallow } from 'zustand/react/shallow';
 import CanvasPagePreview from './CanvasPagePreview';
 import CanvasCapture from './CanvasCapture';
 import useCanvasKeyboard from './useCanvasKeyboard';
-import useCanvasInteractions from './useCanvasInteractions';
+import useCanvasInteractions, { WORKSPACE_PAD, followPointer } from './useCanvasInteractions';
 import { isTurned, labelFit, printWidthPx } from '../domain/labelFit';
 import { getPageIndices, getPageItems, getPageLayout } from '../utils/canvasPages';
-
-const WORKSPACE_PAD = 40;
 
 export default function CanvasArea() {
   const {
@@ -16,7 +14,9 @@ export default function CanvasArea() {
     selectedId,
     selectedIds,
     selectItem,
+    selectItems,
     updateItem,
+    moveSelectedItems,
     canvasWidth,
     canvasHeight,
     zoomScale: userZoomScale,
@@ -43,7 +43,9 @@ export default function CanvasArea() {
     selectedId: state.selectedId,
     selectedIds: state.selectedIds,
     selectItem: state.selectItem,
+    selectItems: state.selectItems,
     updateItem: state.updateItem,
+    moveSelectedItems: state.moveSelectedItems,
     canvasWidth: state.canvasWidth,
     canvasHeight: state.canvasHeight,
     zoomScale: state.zoomScale,
@@ -67,9 +69,7 @@ export default function CanvasArea() {
     batchRecords: state.batchRecords
   })));
 
-  const [selectionBox, setSelectionBox] = useState(null);
   const isPanning = useCanvasKeyboard();
-  const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const containerRef = useRef(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   useEffect(() => {
@@ -102,14 +102,26 @@ export default function CanvasArea() {
   
   const selectedItem = items.find((item) => item.id === selectedId);
 
-  const { trRef, snapLines, handleDragMove, handleDragEnd, handleItemPointerDown } = useCanvasInteractions({
-    items, selectedIds, currentPage, canvasWidth, canvasHeight, isPanning, updateItem, setCurrentPage, selectItem
+  const interactions = useCanvasInteractions({
+    items, selectedIds, currentPage, canvasWidth, canvasHeight, zoomScale, isPanning, updateItem, moveSelectedItems, setCurrentPage, selectItem, selectItems
   });
+
+  /** Scroll with Space or the middle mouse button held. */
+  const pan = event => {
+    if (!isPanning && event.button !== 1) return;
+    event.preventDefault();
+    let { clientX, clientY } = event;
+    followPointer(pointer => {
+      containerRef.current?.scrollBy(clientX - pointer.clientX, clientY - pointer.clientY);
+      ({ clientX, clientY } = pointer);
+    });
+  };
 
   return (
     <div 
       ref={containerRef}
-      className={`flex-1 flex flex-col items-center p-2 sm:p-8 bg-neutral-100 dark:bg-neutral-900 transition-colors duration-300 gap-8 ${isPanning ? 'cursor-grab active:cursor-grabbing overflow-hidden' : 'overflow-auto'}`}
+      onPointerDown={pan}
+      className={`flex-1 flex flex-col items-center p-2 sm:p-8 bg-neutral-100 dark:bg-neutral-900 transition-colors duration-300 gap-8 overflow-auto ${isPanning ? 'cursor-grab select-none active:cursor-grabbing' : ''}`}
     >
       <div className="flex flex-col self-start mx-auto gap-10 min-h-max min-w-max pb-16">
         {visibleRecords.map((record, rIdx) => (
@@ -132,9 +144,9 @@ export default function CanvasArea() {
                 <CanvasPagePreview key={`${rIdx}-${pageIndex}`} pageIndex={pageIndex} pageNumber={pageIdx + 1} pageCount={pages.length}
                   pageItems={pageItems} layout={layout} record={record} isActive={isActive} showControls={showControls}
                   isSelectedForPrint={isSelectedForPrint} rootRef={containerRef}
-                  view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode: showsJoins, isRotated: runsAlong, printPx, marginPx, selectedIds, selectedItem, stagePos }}
-                  interactions={{ isPanning, trRef, snapLines, selectionBox, setSelectionBox, setStagePos, handleDragMove, handleDragEnd, handleItemPointerDown }}
-                  actions={{ setCurrentPage, togglePageForPrint, printPages, deletePage, selectItem }} />
+                  view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode: showsJoins, isRotated: runsAlong, printPx, marginPx, selectedIds, selectedItem }}
+                  interactions={{ isPanning, ...interactions }}
+                  actions={{ setCurrentPage, togglePageForPrint, printPages, deletePage }} />
               );
             })}
           </div>

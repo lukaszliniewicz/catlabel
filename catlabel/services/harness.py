@@ -373,11 +373,16 @@ class HarnessServices:
             raise ValueError(
                 "Another CatLabel version made this preview. Create a new preview."
             )
+        device = await printers.find_printer(printer_address)
+        profile = printers.get_printer_profile(device.address, db_engine=self.engine)
         target = printers.scan_result_payload(
-            await printers.find_printer(printer_address)
+            device, printers.identify_printer(device, profile.chosen_model)
         )
-        if not target.get("model_id") or target["model_id"] == "generic":
-            raise ValueError("Printer model is not supported unambiguously.")
+        if target["model_id"] == "generic":
+            raise ValueError(
+                "CatLabel does not know which model this printer is. Ask the user and "
+                "set chosen_model with catlabel_printer_profile_update."
+            )
         document = preview["document"]
         _require_printer_resolution(document, target)
         count = document["printCopies"] if copies is None else copies
@@ -386,7 +391,6 @@ class HarnessServices:
         )
         with Session(self.engine) as session:
             settings = session.get(Settings, 1) or Settings()
-        profile = printers.get_printer_profile(target["address"], db_engine=self.engine)
         manifest = {
             "preview_id": preview_id,
             "preview_hash": expected_preview_hash,

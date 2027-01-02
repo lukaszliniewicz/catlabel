@@ -93,7 +93,7 @@ def get_printer_model_info(name: str):
 @router.get("/api/printers/scan")
 async def scan_printers():
     try:
-        return await printer_service.scan_printers()
+        return await printer_service.scan_printers(db_engine=engine)
     except ServiceError as exc:
         raise _service_http_error(exc) from exc
 

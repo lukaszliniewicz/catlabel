@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, cast
 
 from .catalog_snapshot import validate_snapshot
@@ -10,7 +12,6 @@ from .catalog_snapshot import validate_snapshot
 BASE_COMMIT = "f676917257b5d1f869e0f13beff03785258e2a2e"
 LUCK_UPDATE_COMMIT = "76b3171bb956603277f7d97863d7e607d3de2e89"
 LUCK_UPDATE_FILENAME = "luck_a4_updates.json"
-HEAT_UPDATE_COMMIT = "fea985b20dbfe06067be122b4b28c5e39b8fb48a"
 # The base catalog prints these two at twice their normal heat.
 HEAT_UPDATE: dict[str, dict[str, dict[str, int]]] = {
     profile_key: {
@@ -19,7 +20,6 @@ HEAT_UPDATE: dict[str, dict[str, dict[str, int]]] = {
     }
     for profile_key in ("mx02", "mx03")
 }
-P11_UPDATE_COMMIT = "8ad78ebb6394235bd39ffef23dabe83885158f6d"
 P11_PAPERS = {
     "toprint_p11_tag": ("Label", "tag"),
     "toprint_p11_black_mark": ("Black mark", "black_tag"),
@@ -260,20 +260,15 @@ def apply_luck_updates(bundle: object, updates: object) -> dict[str, Any]:
     return validate_snapshot(copy.deepcopy(merged))
 
 
-def apply_heat_update(bundle: dict[str, Any]) -> dict[str, Any]:
-    """Return the bundle with the corrected heat of the MX02 and MX03."""
-    merged = copy.deepcopy(bundle)
-    for profile in merged["catalogs"]["catalog_profiles.json"]:
+def _update_heat(catalogs: dict[str, Any]) -> None:
+    for profile in catalogs["catalog_profiles.json"]:
         heat = HEAT_UPDATE.get(profile["profile_key"])
         if heat is not None:
             profile["print_defaults"]["energy"] = copy.deepcopy(heat)
-    return merged
 
 
-def apply_p11_update(bundle: dict[str, Any]) -> dict[str, Any]:
-    """Return the bundle with the 12 mm ToPrint P11 split from the 48 mm models."""
-    merged = copy.deepcopy(bundle)
-    catalogs = merged["catalogs"]
+def _split_p11(catalogs: dict[str, Any]) -> None:
+    """Give the 12 mm ToPrint P11 its own model beside the 48 mm ones."""
     models = catalogs["catalog_models.json"]
     profiles = catalogs["catalog_profiles.json"]
     wide = next(m for m in models if m["model_key"] == "toprint_hprt_esc_zl1")
@@ -302,4 +297,66 @@ def apply_p11_update(bundle: dict[str, Any]) -> dict[str, Any]:
             "paper_width_px": 88,
             "render_width_px": 88,
         }
-    return merged
+
+
+def _detect_v5x_by_advertisement(catalogs: dict[str, Any]) -> None:
+    """Tell V5X printers by what they advertise, not by their Bluetooth address.
+
+    Each of these names stands for two printers with different protocols. The base
+    catalog takes those with an address that ends in 59 for the V5X ones.
+    """
+    models = catalogs["catalog_models.json"]
+    by_address = [m for m in models if m["model_key"].endswith("_mac59")]
+    names = [
+        name
+        for model in by_address
+        for detection in model["detections"]
+        for name in detection["exact_names"]
+    ]
+    v5x = next(m for m in models if m["model_key"] == "v5x")
+    v5x["detections"].append(
+        {
+            "exact_names": names,
+            "manufacturer_data_suffixes": ["59"],
+            "manufacturer_data_lengths": [5, 7],
+        }
+    )
+    catalogs["catalog_models.json"] = [m for m in models if m not in by_address]
+
+
+def _add_black_printer(catalogs: dict[str, Any]) -> None:
+    ctp500 = next(
+        m
+        for m in catalogs["catalog_models.json"]
+        if m["model_key"] == "instaprint_ctp500_coreprint"
+    )
+    ctp500["detections"][0]["prefixes"].append("Black Printer")
+
+
+@dataclass(frozen=True)
+class CatalogUpdate:
+    """A later upstream correction, applied in place to a copy of the base catalog."""
+
+    commit: str
+    scope: str
+    apply: Callable[[dict[str, Any]], None]
+
+
+CATALOG_UPDATES = (
+    CatalogUpdate(
+        "fea985b20dbfe06067be122b4b28c5e39b8fb48a", "MX02 and MX03 heat", _update_heat
+    ),
+    CatalogUpdate(
+        "8ad78ebb6394235bd39ffef23dabe83885158f6d", "ToPrint P11", _split_p11
+    ),
+    CatalogUpdate(
+        "96f7ea63268aba4b256ea7dc8406c6b78bc9b28e",
+        "V5X by advertisement",
+        _detect_v5x_by_advertisement,
+    ),
+    CatalogUpdate(
+        "441561db0dd69128483f7405e302f059312f8c62",
+        "CTP500 name Black Printer",
+        _add_black_printer,
+    ),
+)

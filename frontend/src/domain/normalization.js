@@ -1,16 +1,17 @@
-import { resolveDpi, scaleItemForDpi } from './document';
+import { resolveDpi } from './document';
+import { scaleItem, withDots } from './geometry';
 import { calculateAutoFitItem } from '../utils/rendering';
 import { buildLabelTemplateMarkup } from './templates';
 import { getPageIndices, normalizePageIndex } from '../utils/canvasPages';
 import { withUniqueIds } from './items';
 import { MAX_BATCH_RECORDS, MAX_PRINT_COPIES } from '../utils/batchData';
 
-export const recalcAutoFit = (items, batchRecords, cw, ch) => {
+export const recalcAutoFit = (items, batchRecords) => {
   let changed = false;
 
   const nextItems = items.map((item) => {
     if (item.fit_to_width) {
-      const optimizedItem = calculateAutoFitItem(item, batchRecords, cw, ch);
+      const optimizedItem = calculateAutoFitItem(item, batchRecords);
       if (optimizedItem.size !== item.size) {
         changed = true;
         return optimizedItem;
@@ -125,11 +126,11 @@ export const buildCanvasDocumentPatch = (canvasState = {}, currentState = {}) =>
     };
   });
   const pageLayouts = [...new Map(rawPageLayouts.map((layout) => [layout.pageIndex, layout])).values()];
-  const items = withUniqueIds((normalized.items || []).map((item, index) => scaleItemForDpi({
+  const items = withUniqueIds((normalized.items || []).map((item, index) => withDots(scaleItem({
     ...item,
     id: String(item.id ?? `recovered-${index}`),
     pageIndex: normalizePageIndex(item.pageIndex)
-  }, dpiScale)));
+  }, dpiScale), width, height)));
   const pages = getPageIndices({ items, pageLayouts });
   for (const pageIndex of pages) {
     if (!pageLayouts.some(layout => layout.pageIndex === pageIndex)) pageLayouts.push({ pageIndex, htmlContent: '', activeTemplate: null });
@@ -149,7 +150,7 @@ export const buildCanvasDocumentPatch = (canvasState = {}, currentState = {}) =>
     batchRecords,
     printCopies: Math.min(MAX_PRINT_COPIES, Math.max(1, Number(normalized.printCopies) || 1)),
     currentPage: pages.includes(currentPage) ? currentPage : pages[0],
-    items: recalcAutoFit(items, batchRecords, width, height),
+    items: recalcAutoFit(items, batchRecords),
     selectedId: null,
     selectedIds: [],
     selectedPagesForPrint: []

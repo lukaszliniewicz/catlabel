@@ -12,6 +12,7 @@ export const createSelectionSlice = (set) => ({
         selectedId: newIds.length > 0 ? newIds[newIds.length - 1] : null
       };
     }
+    if (state.selectedId === id && state.selectedIds.length === 1) return state;
     return { selectedId: id, selectedIds: [id] };
   }),
   selectItems: (ids, multi = false) => set((state) => {

@@ -3,23 +3,7 @@ from typing import Any
 
 from ..manifest import VendorManifest, label_size
 from .client import NiimbotClient
-
-# The Bluetooth names of each model, and the print recipe that belongs to them. A D11
-# or D110_M settles its recipe with the printer, because both changed their protocol.
-_NAMES = {
-    "D110": {"D110": "d110", "D11": "d11_auto"},
-    "D11S": {"D11S": "d11_v1"},
-    "D110_M": {"D110_M": "d110m_auto"},
-    "D11_H": {"D11_H": "d110m_v4", "D11_PRO": "d110m_v4"},
-    "D101": {"D101": "b1"},
-    "N1": {"N1": "b1"},
-    "B18": {"B18": "b21_v1", "B18S": "b21_v1"},
-    "B1": {"B1": "b1"},
-    "B21": {"B21": "b21_v1", "B21S": "d110", "B21S_C2B": "d110", "B21_C2B": "b1"},
-    "B1_PRO": {"B1_PRO": "d110m_v4", "B21_PRO": "d110m_v4"},
-    "B3S": {"B3S": "b21_v1", "B24": "b21_v1"},
-    "M2_H": {"M2_H": "b1"},
-}
+from .recipes import MODEL_NAMES
 
 
 def _matches(alias: str, name: str) -> bool:
@@ -61,6 +45,15 @@ class NiimbotManifest(VendorManifest):
             self._model(
                 "D110",
                 "D11/D110",
+                fine,
+                width_px=96,
+                width_mm=12,
+                label_width_px=120,
+                default_label=label_size(40, 12, is_rotated=True),
+            ),
+            self._model(
+                "D11_V1",
+                "D11 with its first protocol",
                 fine,
                 width_px=96,
                 width_mm=12,
@@ -179,7 +172,7 @@ class NiimbotManifest(VendorManifest):
             "vendor_display": self.display_name,
             "media_type": "pre-cut",
             "protocol_family": "niimbot",
-            "protocol_variant": next(iter(_NAMES[model_id].values())),
+            "protocol_variant": next(iter(MODEL_NAMES[model_id].values())),
             "name": name,
             "model_id": model_id,
             "dpi": dpi,
@@ -300,7 +293,7 @@ class NiimbotManifest(VendorManifest):
         normalized = re.sub(r"^NIIMBOT[\s_-]+", "", (name or "").strip().upper())
         matches = [
             (len(alias), model_id, variant)
-            for model_id, aliases in _NAMES.items()
+            for model_id, aliases in MODEL_NAMES.items()
             for alias, variant in aliases.items()
             if _matches(alias, normalized)
         ]

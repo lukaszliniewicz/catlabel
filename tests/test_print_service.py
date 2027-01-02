@@ -15,6 +15,7 @@ from catlabel.core.models import PrinterProfile
 from catlabel.core.resource_limits import ResourceLimitError
 from catlabel.services import print_executor, printers
 from catlabel.services.printers import PrinterProfileUpdate, ServiceError
+from catlabel.transport.bluetooth import DeviceInfo, DeviceTransport
 
 
 class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -93,17 +94,17 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.detail, "Unsupported paper mode")
 
     async def test_scan_filters_devices_and_updates_the_supplied_cache(self) -> None:
-        supported = SimpleNamespace(
+        supported = DeviceInfo(
             name="Phomemo M02",
             address="AA:BB:CC:DD:EE:FF",
             paired=True,
-            transport=SimpleNamespace(value="ble"),
+            transport=DeviceTransport.BLE,
         )
-        generic = SimpleNamespace(
+        generic = DeviceInfo(
             name="Unrecognized",
             address="11:22:33:44:55:66",
             paired=False,
-            transport=SimpleNamespace(value="classic"),
+            transport=DeviceTransport.CLASSIC,
         )
         failure = SimpleNamespace(error=OSError("BLE adapter unavailable"))
         calls: list[dict[str, Any]] = []
@@ -116,21 +117,27 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
 
         registry = SimpleNamespace(
             identify_device=lambda name, *_args: (
-                {"vendor": "generic", "model_id": "generic"}
+                {
+                    "vendor": "generic",
+                    "model_id": "generic",
+                    "width_px": 384,
+                    "detection_status": "unknown",
+                }
                 if name == "Unrecognized"
                 else {"vendor": "phomemo", "model_id": "M02"}
             )
         )
-        cache: list[Any] = [generic]
+        cache: list[Any] = []
 
         result = await printers.scan_printers(
+            db_engine=self.engine,
             scanner=Scanner,
             cache=cache,
             vendor_registry=registry,
         )
 
         self.assertEqual(calls, [{"include_classic": True, "include_ble": True}])
-        self.assertEqual(cache, [supported])
+        self.assertEqual(cache, [supported, generic])
         self.assertEqual(result["failures"], ["BLE adapter unavailable"])
         self.assertEqual(
             result["devices"],
@@ -143,6 +150,19 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
                     "display_address": "AA:BB:CC:DD:EE:FF",
                     "paired": True,
                     "transport": "ble",
+                }
+            ],
+        )
+        self.assertEqual(
+            result["unrecognized"],
+            [
+                {
+                    "detection_status": "unknown",
+                    "name": "Unrecognized",
+                    "address": "11:22:33:44:55:66",
+                    "display_address": "11:22:33:44:55:66",
+                    "paired": False,
+                    "transport": "classic",
                 }
             ],
         )
@@ -163,7 +183,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_delivery_hook_runs_between_connecting_and_printing(self) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Fixture Printer", address="AA:BB:CC:DD:EE:FF", paired=True
         )
         events: list[str] = []
@@ -236,7 +256,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_expected_hardware_mismatch_stops_before_client_creation(
         self,
     ) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Fixture Printer", address="AA:BB:CC:DD:EE:FF", paired=True
         )
         created: list[bool] = []
@@ -277,7 +297,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
             image.getpixel((0, 0))
 
     async def test_preflight_failure_does_not_start_delivery_hook(self) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Fixture Printer", address="AA:BB:CC:DD:EE:FF", paired=True
         )
         events: list[str] = []
@@ -329,7 +349,7 @@ class PrinterServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_delivery_hook_failure_is_reported_unsent_and_skips_printing(
         self,
     ) -> None:
-        device = SimpleNamespace(
+        device = DeviceInfo(
             name="Fixture Printer", address="AA:BB:CC:DD:EE:FF", paired=True
         )
         events: list[str] = []

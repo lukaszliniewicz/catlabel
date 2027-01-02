@@ -75,7 +75,7 @@ class BluetoothThreadAffinityTests(unittest.IsolatedAsyncioTestCase):
 
 class PrintErrorReportingTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        self.device = SimpleNamespace(
+        self.device = DeviceInfo(
             name="Test Printer",
             address="AA:BB:CC:DD:EE:FF",
             paired=True,

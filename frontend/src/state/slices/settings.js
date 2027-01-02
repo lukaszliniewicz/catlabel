@@ -1,6 +1,6 @@
 import { apiFetch, apiJson, isArrayPayload, isObjectPayload } from '../../utils/apiClient';
 import { errorMessage } from '../errors';
-import { scaleItemForDpi } from '../../domain/document';
+import { scaleItem } from '../../domain/geometry';
 import { buildTemplateHtml, recalcAutoFit } from '../../domain/normalization';
 
 export const createSettingsSlice = (set, get) => ({
@@ -183,7 +183,7 @@ export const createSettingsSlice = (set, get) => ({
         currentDpi: requestedDpi,
         canvasWidth: nextWidth,
         canvasHeight: nextHeight,
-        items: recalcAutoFit(previous.items.map((item) => scaleItemForDpi(item, scale)), previous.batchRecords, nextWidth, nextHeight),
+        items: recalcAutoFit(previous.items.map((item) => scaleItem(item, scale)), previous.batchRecords),
         pageLayouts: previous.pageLayouts.map((layout) => layout.activeTemplate ? {
           ...layout,
           htmlContent: buildTemplateHtml(layout.activeTemplate.id, layout.activeTemplate.params, nextWidth, nextHeight)

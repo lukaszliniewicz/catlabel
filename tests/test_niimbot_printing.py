@@ -268,6 +268,24 @@ class NiimbotRecipeTests(unittest.IsolatedAsyncioTestCase):
                 await client.print_images([_label()])
                 self.assertEqual(client._resolved_protocol_variant, expected)
 
+    async def test_a_chosen_model_overrides_what_the_printer_says(self) -> None:
+        for model, variant, says, expected in (
+            ("D11_V1", "d11_v1", 2304, "d11_v1"),
+            ("B1", "b1", 768, "b1"),
+            # Both of these are names of the chosen model, so the printer may decide.
+            ("D110", "d110", 512, "d11_v1"),
+            ("B21", "b21_v1", 771, "b1"),
+        ):
+            with self.subTest(model=model, says=says):
+                client = _client(
+                    _Printer(model_id=says, connect=b"\x01"),
+                    variant,
+                    model_id=model,
+                    detection_status="chosen",
+                )
+                await client.print_images([_label()])
+                self.assertEqual(client._resolved_protocol_variant, expected)
+
     async def test_an_unknown_question_does_not_stop_the_print(self) -> None:
         for question in (
             RequestCodeEnum.CONNECT,

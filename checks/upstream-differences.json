@@ -32,6 +32,7 @@
         "iprintit": "a8f35b7a6093",
         "jx001": "51a848fbd5b3",
         "l1_u2": "19c029fc2e07",
+        "label_printer": "4cf3af3ae607",
         "lgm01": "87f1611ca5b9",
         "lt01": "257587ffd539",
         "ly01": "3a4a7fbfaec1",
@@ -67,85 +68,22 @@
       }
     },
     {
-      "reason": "To fix: CatLabel picks the V5X protocol by a Bluetooth address ending in 59. Upstream now reads it from the advertisement.",
-      "output": {
-        "bq02_mac59": "upstream has no recipe with this name",
-        "miniprinter_mac59": "upstream has no recipe with this name",
-        "mx02_mac59": "upstream has no recipe with this name",
-        "mx03_mac59": "upstream has no recipe with this name",
-        "mx07_mac59": "upstream has no recipe with this name",
-        "yt01_mac59": "upstream has no recipe with this name"
-      },
-      "detection": {
-        "AZ-P2108X (59)": "yt01_mac59 instead of mx10 or toprint_hprt_esc_zl1",
-        "BQ01 (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ02 (59)": "bq02_mac59 instead of bq02_v5g",
-        "BQ03 (59)": "bq02_mac59 instead of bq02_v5g",
-        "BQ05 (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ06 (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ06B (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ07 (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ08 (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ17 (59)": "bq02_mac59 instead of bq02_v5g",
-        "BQ7A (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ7B (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ95 (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ95B (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ95C (59)": "yt01_mac59 instead of yt01_v5g",
-        "BQ96 (59)": "yt01_mac59 instead of yt01_v5g",
-        "CYLOBTPRINTER (59)": "yt01_mac59 instead of mx05",
-        "EWTTOET-N3687 (59)": "yt01_mac59 instead of yt01_v5g",
-        "EWTTOET-N3689 (59)": "yt01_mac59 instead of yt01_v5g",
-        "EWTTOET-Z0499 (59)": "yt01_mac59 instead of mx05",
-        "GV-MA211 (59)": "yt01_mac59 instead of mx10 or cmt_0510",
-        "JL-BR22 (59)": "miniprinter_mac59 instead of miniprinter_v5g",
-        "K06 (59)": "yt01_mac59 instead of yt01_v5g",
-        "KP-IM606 (59)": "yt01_mac59 instead of mx10",
-        "MINIPRINTER (59)": "miniprinter_mac59 instead of miniprinter_v5g",
-        "MX01 (59)": "yt01_mac59 instead of yt01_v5g",
-        "MX02 (59)": "mx02_mac59 instead of mx02",
-        "MX03 (59)": "mx03_mac59 instead of mx03",
-        "MX05 (59)": "yt01_mac59 instead of mx05",
-        "MX06 (59)": "yt01_mac59 instead of mx05",
-        "MX07 (59)": "mx07_mac59 instead of mx07_v5g",
-        "MX08 (59)": "yt01_mac59 instead of mx08",
-        "MX09 (59)": "yt01_mac59 instead of mx09",
-        "MX10 (59)": "yt01_mac59 instead of mx10",
-        "MX11 (59)": "yt01_mac59 instead of mx11",
-        "MX12 (59)": "yt01_mac59 instead of mx11",
-        "MX13 (59)": "yt01_mac59 instead of mx13_v5g",
-        "MXPC-100 (59)": "yt01_mac59 instead of yt01_v5g",
-        "MXTP-100 (59)": "yt01_mac59 instead of mx05",
-        "MXW009 (59)": "yt01_mac59 instead of mx10",
-        "MXW010 (59)": "yt01_mac59 instead of mxw010_v5g",
-        "PD01 (59)": "yt01_mac59 instead of pd01_v5g",
-        "URBANWORXKIDSCAMERA (59)": "yt01_mac59 instead of yt01_v5g",
-        "X6 (59)": "yt01_mac59 instead of yt01_v5g or x6",
-        "XOPOPPY (59)": "yt01_mac59 instead of mx13_v5g",
-        "YT01 (59)": "yt01_mac59 instead of yt01_v5g",
-        "YT02 (59)": "yt01_mac59 instead of yt01_v5g"
-      }
-    },
-    {
-      "reason": "To fix: older rules for ambiguous names refuse these, and upstream has settled them since.",
-      "detection": {
-        "A43": "unknown instead of a43",
-        "D1": "unknown instead of pocket_printer",
-        "D80-1A": "unknown instead of luck_d80",
-        "D80_1A": "unknown instead of luck_d80",
-        "GT08": "unknown instead of gt08",
-        "GW08": "unknown instead of gt08",
-        "Label Printer": "unknown instead of label_printer",
-        "TD-11308": "unknown instead of pocket_printer"
-      }
-    },
-    {
-      "reason": "To fix: several models share these names. Upstream lets the user choose and CatLabel picks one.",
+      "reason": "Deliberate: several models share these names. CatLabel uses the closest one and offers the others, and upstream asks first.",
       "detection": {
         "58P5": "58p5 instead of 58p5 or toprint_hprt_esc_zl1",
         "AI01": "ai01 instead of ai01 or p5ai",
         "AZ-P2108X": "mx10 instead of mx10 or toprint_hprt_esc_zl1",
+        "D11": "niimbot_d110 instead of pocket_printer or niimbot_d11",
+        "D11-1A": "niimbot_d110 instead of pocket_printer or niimbot_d11",
+        "D110": "niimbot_d110 instead of pocket_printer or niimbot_d110",
+        "D110-1A": "niimbot_d110 instead of pocket_printer or niimbot_d110",
+        "D110_1A": "niimbot_d110 instead of pocket_printer or niimbot_d110",
+        "D11S": "niimbot_d11s instead of pocket_printer or niimbot_d11s",
+        "D11S-1A": "niimbot_d11s instead of pocket_printer or niimbot_d11s",
+        "D11S_1A": "niimbot_d11s instead of pocket_printer or niimbot_d11s",
+        "D11_1A": "niimbot_d110 instead of pocket_printer or niimbot_d11",
         "GV-MA211": "mx10 instead of mx10 or cmt_0510",
+        "LP100": "lp100 instead of lp100 or toprint_tspl_p1",
         "Mini Printer": "mini_printer instead of miniprinter_v5g or mini_printer",
         "P10": "p10 instead of p10 or toprint_tspl_p1",
         "P11": "toprint_hprt_esc_p11 instead of pocket_printer or toprint_hprt_esc_p11",
@@ -157,7 +95,7 @@
       }
     },
     {
-      "reason": "To fix: upstream has separate recipes for these V5X printers.",
+      "reason": "Deliberate: upstream's separate V5X records differ only in label sizes that CatLabel does not offer.",
       "detection": {
         "JK01": "v5x instead of ibleem_v5x",
         "KERUI": "v5x instead of funprint_v5x",
@@ -169,6 +107,12 @@
       "detection": {
         "AC695X_PRINT": "v5x instead of unknown",
         "V5X": "v5x instead of unknown"
+      }
+    },
+    {
+      "reason": "CatLabel has no recipe for this printer yet.",
+      "detection": {
+        "HP6-C": "unknown instead of xeasylabel_hp6_c"
       }
     }
   ]

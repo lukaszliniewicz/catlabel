@@ -28,8 +28,17 @@ from ...rendering.paper_layout import (
     prepare_paper_images,
 )
 from ...rendering.renderer import image_to_raster
+from ...transport.bluetooth import DeviceTransport
 from ..base import BasePrinterClient
-from .recipes import KNOWN_MODELS, RECIPES, VARIANTS, Finish, PrintRecipe, recipe_name
+from .recipes import (
+    KNOWN_MODELS,
+    MODEL_NAMES,
+    RECIPES,
+    VARIANTS,
+    Finish,
+    PrintRecipe,
+    recipe_name,
+)
 
 # --- Configure robust logging for Niimbot ---
 logger = logging.getLogger("NiimbotClient")
@@ -425,9 +434,7 @@ class NiimbotClient(BasePrinterClient):
         self._responses.clear()
         self._write_with_response = False
 
-        address = self.device.address
-        if hasattr(self.device, "ble_endpoint") and self.device.ble_endpoint:
-            address = self.device.ble_endpoint.address
+        address = self.connection_attempts(DeviceTransport.BLE)[0].address
 
         logger.info(f"Attempting native BLE connection to {address}...")
 
@@ -802,6 +809,8 @@ class NiimbotClient(BasePrinterClient):
         )
         self._model_id = None if reply is None else model_id(reply)
         known = None if self._model_id is None else KNOWN_MODELS.get(self._model_id)
+        is_chosen = self.hardware_info.get("detection_status") == "chosen"
+        own_recipes = MODEL_NAMES.get(str(self.hardware_info.get("model_id")), {})
         if known is not None:
             dpi = int(self.hardware_info.get("dpi") or 203)
             if known.dpi != dpi:
@@ -809,9 +818,11 @@ class NiimbotClient(BasePrinterClient):
                     self._stage,
                     False,
                     f"This printer is a {known.name} and prints {known.dpi} dots per "
-                    f"inch, but its Bluetooth name belongs to a model with {dpi}.",
+                    f"inch, but the {'chosen model' if is_chosen else 'model with its Bluetooth name'} has {dpi}.",
                 )
-            variant = known.variant
+            # A model chosen by hand overrides the table, in case that is wrong.
+            if not is_chosen or known.variant in own_recipes.values():
+                variant = known.variant
         elif self._connect_result is None:
             logger.warning("The printer did not say what it is; using %s.", variant)
         self._resolved_protocol_variant = recipe_name(variant, self._protocol_version)
