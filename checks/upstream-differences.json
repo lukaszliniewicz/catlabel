@@ -73,6 +73,15 @@
         "58P5": "58p5 instead of 58p5 or toprint_hprt_esc_zl1",
         "AI01": "ai01 instead of ai01 or p5ai",
         "AZ-P2108X": "mx10 instead of mx10 or toprint_hprt_esc_zl1",
+        "D11": "niimbot_d110 instead of pocket_printer or niimbot_d11",
+        "D11-1A": "niimbot_d110 instead of pocket_printer or niimbot_d11",
+        "D110": "niimbot_d110 instead of pocket_printer or niimbot_d110",
+        "D110-1A": "niimbot_d110 instead of pocket_printer or niimbot_d110",
+        "D110_1A": "niimbot_d110 instead of pocket_printer or niimbot_d110",
+        "D11S": "niimbot_d11s instead of pocket_printer or niimbot_d11s",
+        "D11S-1A": "niimbot_d11s instead of pocket_printer or niimbot_d11s",
+        "D11S_1A": "niimbot_d11s instead of pocket_printer or niimbot_d11s",
+        "D11_1A": "niimbot_d110 instead of pocket_printer or niimbot_d11",
         "GV-MA211": "mx10 instead of mx10 or cmt_0510",
         "LP100": "lp100 instead of lp100 or toprint_tspl_p1",
         "Mini Printer": "mini_printer instead of miniprinter_v5g or mini_printer",
@@ -98,6 +107,12 @@
       "detection": {
         "AC695X_PRINT": "v5x instead of unknown",
         "V5X": "v5x instead of unknown"
+      }
+    },
+    {
+      "reason": "CatLabel has no recipe for this printer yet.",
+      "detection": {
+        "HP6-C": "unknown instead of xeasylabel_hp6_c"
       }
     }
   ]

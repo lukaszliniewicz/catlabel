@@ -210,8 +210,8 @@ def _output_difference(
     return Difference(texts[0], digest.hexdigest()[:12]) if texts else None
 
 
-def _catalog_names(model: Any) -> Iterator[tuple[str, str]]:
-    for rule in model.detection_rules:
+def _catalog_names(rules: Any) -> Iterator[tuple[str, str]]:
+    for rule in rules:
         prefixes = [
             f"{prefix}1A" if prefix[-1] in "-_" else prefix for prefix in rule.prefixes
         ]
@@ -223,7 +223,7 @@ def _catalog_names(model: Any) -> Iterator[tuple[str, str]]:
 def _recognised(model: Any) -> tuple[dict[str, Any], str] | None:
     """Find a name and address that lead CatLabel to this model."""
     registry = import_module("catlabel.vendors").VendorRegistry
-    for name, suffix in _catalog_names(model):
+    for name, suffix in _catalog_names(model.detection_rules):
         hardware = registry.identify_device(name, None, ADDRESS + suffix)
         if hardware["model_id"] == model.model_no:
             return {**hardware, "name": name}, ADDRESS + suffix
@@ -248,13 +248,24 @@ def _compare_output(catalog: Any, models: list[Any], findings: Findings) -> None
 
 def _compare_detection(catalog: Any, models: list[Any], findings: Findings) -> None:
     registry = import_module("catlabel.vendors").VendorRegistry
-    names = {pair for model in models for pair in _catalog_names(model)}
+    # Ask for the names of upstream too, or a name lost here would go unnoticed.
+    names = {
+        pair
+        for rules in (
+            *(model.detection_rules for model in models),
+            *(model.detections for model in catalog.models),
+        )
+        for pair in _catalog_names(rules)
+    }
     findings.compared["detection"] = len(names)
     for name, suffix in sorted(names):
         address = ADDRESS + suffix
         hardware = registry.identify_device(name, None, address)
         known = hardware["vendor"] != "generic" or hardware["model_id"] != "generic"
         ours = [str(hardware["model_id"])] if known else []
+        if known and hardware["vendor"] != "generic":
+            # CatLabel has drivers of its own for these, with shorter model names.
+            ours = [f"{hardware['vendor']}_{ours[0]}".lower()]
         theirs = [
             match.model.model_key for match in catalog.detect_model(name, address)
         ]
