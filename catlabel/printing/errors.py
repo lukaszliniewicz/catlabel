@@ -26,6 +26,10 @@ _MESSAGES = {
         "The printer's ribbon is missing, used up or of the wrong type.",
         "Fit a suitable ribbon.",
     ),
+    PrinterStatusCode.CUTTER: (
+        "The printer's cutter is not in its place.",
+        "Push the cutter back.",
+    ),
     PrinterStatusCode.BUSY: (
         "The printer is still busy.",
         "Wait until it has finished.",

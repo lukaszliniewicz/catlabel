@@ -108,12 +108,6 @@
         "AC695X_PRINT": "v5x instead of unknown",
         "V5X": "v5x instead of unknown"
       }
-    },
-    {
-      "reason": "CatLabel has no recipe for this printer yet.",
-      "detection": {
-        "HP6-C": "unknown instead of xeasylabel_hp6_c"
-      }
     }
   ]
 }

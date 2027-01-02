@@ -59,6 +59,10 @@ class AstraP1Status:
         return bool(self.status_bits & (1 << 15))
 
     @property
+    def cutter_ready(self) -> bool:
+        return bool(self.status_bits & 1)
+
+    @property
     def completion_status(self) -> bool:
         return self.command in COMPLETION_STATUS_COMMANDS
 

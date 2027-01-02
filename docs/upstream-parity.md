@@ -15,6 +15,7 @@ The source license is Apache 2.0. The repository `NOTICE` retains upstream attri
 | Classic receive | `transport/bluetooth/classic_receive.py`, `transport/bluetooth/backend.py` | One inbox reader with bounded history and offset waiters for native sockets and push sources. WinRT owns a private asyncio I/O thread; macOS owns a native queue/run loop and receive delegate. The backend keeps one command sequencer and never shortens send timeouts to poll. |
 | Funny LX | `printing/runtime/funny_lx.py` | Keep strict ready/footer queries and existing retries. Apply darkness only when negotiated; passive status stays diagnostic. Unsupported manual motion is unavailable. The reversed variant remains a local extension. |
 | S001 | `protocol/families/yk_*.py`, `printing/runtime/yk_astra_p1.py` | Released Orgstra S001 uses 96-pixel head, four-row slices, six-pixel padding and distinct media feed recipes. New support requires both encoder and status/completion integration. |
+| XEasyLabel HP6-C | `protocol/families/yk_astra_p1.py`, `printing/runtime/xeasylabel.py` | The same protocol with its own frames, at `a80aeb0c56ee76a251a47945edb0eaffbdd4eac7`. A continuous roll and gap labels, without upstream's fixed label sizes. Frames are numbered through all jobs of a connection. Paper, cover, heat, battery and cutter faults stop the job. Not tried on paper here or upstream. |
 | NIIMBOT D11/D11S/D110 | `protocol/families/niimbot_core.py`, dedicated `vendors/niimbot` | Upstream's D11 V1 and D110 tasks and its version probe, with a job of its own for each label. The other models follow niimbluelib, see [Niimbot recipes](#niimbot-recipes). |
 | Phomemo | `protocol/families/phomemo_esc_core.py`, dedicated `vendors/phomemo` | Current compact M02/M02S/M02X/M02 Pro/T02 geometry and wire recipes, integrated with local preflight, spooling and fault pacing. M02X uses density levels 1..4 and fixed compact feed. Classic remains preferred with BLE fallback. M02 Pro uses the same recipe with its 576-dot head. |
 | Paper transforms | Generic client and shared paper/rendering helpers | Apply released render-height and preset rotation in the correct order; preserve user rotation and width budgets. Metadata parsing alone is not rendering parity. |
@@ -51,6 +52,22 @@ The immutable release bundle and legacy JSON hashes are unchanged. Source metada
 
 NIIMBOT completion is armed before pixels and remembers early live E0 events. Frames whose first byte arrived before arming and queued callbacks from another generation cannot complete the new page; partial device errors remain fatal. Neither the source protocol nor the local guard can prove physical job association for an entire delayed frame arriving after arming. Missing completion fails with delivery uncertainty and never retries pixels.
 
+
+## What upstream has and CatLabel does not
+
+`python -m tools.compare_upstream` finds every difference in what is printed with
+default settings and in which names are recognised. Each accepted one has its reason in
+`checks/upstream-differences.json`. These are left out on purpose, and a comparison of
+the output cannot show them:
+
+- Linux printers that wrongly advertise Classic support are reached upstream with a
+  direct ATT connection (`linux_att.py`). Nobody has tried it with CatLabel.
+- Upstream subscribes to all notification channels of a Phomemo and waits for the
+  printer's permission before each BLE write (`ca1a081`). CatLabel sends 128 bytes every
+  20 ms. Upstream has not tried its version on a printer.
+- Six Luck and three V5X models could print in shades of grey. CatLabel prints them in
+  black and white.
+- Presets with the sizes of sold labels. CatLabel's own sizes are set in the editor.
 
 ## Names and connections
 

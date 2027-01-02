@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ...protocol.families.yk_astra_p1 import HP6_VARIANT
 from ...protocol.family import ProtocolFamily
 from .base import RuntimeController
 from .funny_lx import FunnyLxRuntimeController
@@ -14,6 +15,7 @@ from .toprint import ToPrintRuntimeController
 from .v5c import V5CRuntimeController
 from .v5g import V5GRuntimeController
 from .v5x import V5XRuntimeController
+from .xeasylabel import XEasyLabelRuntimeController
 from .yk_astra_p1 import AstraP1RuntimeController
 
 
@@ -31,6 +33,8 @@ def runtime_controller_for_device(
     if family in {ProtocolFamily.LEGACY, ProtocolFamily.LEGACY_PREFIXED}:
         return TinyRuntimeController()
     if family is ProtocolFamily.YK_ASTRA_P1:
+        if getattr(device, "protocol_variant", None) == HP6_VARIANT:
+            return XEasyLabelRuntimeController()
         return AstraP1RuntimeController(
             paper_query_on_valid=getattr(device, "protocol_variant", None) == "s001"
         )

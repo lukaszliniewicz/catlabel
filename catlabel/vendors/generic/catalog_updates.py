@@ -24,6 +24,10 @@ P11_PAPERS = {
     "toprint_p11_tag": ("Label", "tag"),
     "toprint_p11_black_mark": ("Black mark", "black_tag"),
 }
+HP6_C_PAPERS = {
+    "xeasylabel_hp6_c_plain": ("Continuous", "plain"),
+    "xeasylabel_hp6_c_tag": ("Label", "tag"),
+}
 ALLOWED_MODEL_KEYS = frozenset({"luck_apa41", "luck_apa49"})
 BASE_PROFILE_KEYS = frozenset(
     {
@@ -333,6 +337,48 @@ def _add_black_printer(catalogs: dict[str, Any]) -> None:
     ctp500["detections"][0]["prefixes"].append("Black Printer")
 
 
+def _add_hp6_c(catalogs: dict[str, Any]) -> None:
+    """Add the XEasyLabel HP6-C, which shares its protocol with the Orgstra S001."""
+    s001 = next(
+        p
+        for p in catalogs["catalog_profiles.json"]
+        if p["profile_key"] == "yk_astra_p1_s001"
+    )
+    key = "xeasylabel_hp6_c"
+    catalogs["catalog_origin_apps.json"]["com.labelprinter.app"] = "XEasyLabel"
+    catalogs["catalog_models.json"].append(
+        {
+            "model_key": key,
+            "marketing_names": ["XEasyLabel HP6-C"],
+            "profile_key": key,
+            "detections": [{"exact_names": ["HP6-C"]}],
+            "whitespace_mode": "preserve",
+            "origin_ids": ["com.labelprinter.app"],
+        }
+    )
+    catalogs["catalog_profiles.json"].append(
+        {
+            **copy.deepcopy(s001),
+            "profile_key": key,
+            "one_length": 8,
+            "has_id": False,
+            "back_paper_num": 0,
+            "post_print_feed_count": 0,
+            "protocol_default": {"type": "yk_astra_p1", "packets_type": key},
+            "stream": {"chunk_size": 298, "delay_ms": 20},
+            "paper_presets": list(HP6_C_PAPERS),
+        }
+    )
+    for paper, (label, paper_mode) in HP6_C_PAPERS.items():
+        catalogs["catalog_paper_presets.json"][paper] = {
+            "label": label,
+            "paper_mode": paper_mode,
+            "paper_width_px": 93,
+            "render_width_px": 88,
+            "left_padding_px": 5,
+        }
+
+
 @dataclass(frozen=True)
 class CatalogUpdate:
     """A later upstream correction, applied in place to a copy of the base catalog."""
@@ -358,5 +404,8 @@ CATALOG_UPDATES = (
         "441561db0dd69128483f7405e302f059312f8c62",
         "CTP500 name Black Printer",
         _add_black_printer,
+    ),
+    CatalogUpdate(
+        "a80aeb0c56ee76a251a47945edb0eaffbdd4eac7", "XEasyLabel HP6-C", _add_hp6_c
     ),
 )
