@@ -235,14 +235,31 @@ def _install_slot(
                 installed = _load_slot(root, digest)
                 if installed.manifest.to_dict() == archive_manifest.to_dict():
                     return installed
-            for name in _INSTALLED_DIRECTORIES:
-                with suppress(FileNotFoundError, NotADirectoryError):
-                    (slot_path / name).rename(stage / name)
-            _cleanup_owned_directory(slot_path)
-        stage.rename(slot_path)
+            _replace_slot(slot_path, stage)
+        else:
+            stage.rename(slot_path)
         return _load_slot(root, digest)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+
+
+def _replace_slot(slot_path: Path, stage: Path) -> None:
+    """Put fresh files in place of damaged ones, and keep what was installed there."""
+    moved: list[str] = []
+    try:
+        for name in _INSTALLED_DIRECTORIES:
+            with suppress(FileNotFoundError, NotADirectoryError):
+                (slot_path / name).rename(stage / name)
+                moved.append(name)
+        _cleanup_owned_directory(slot_path)
+        stage.rename(slot_path)
+    except BaseException:
+        # The next attempt needs them, and the stage is about to be removed.
+        for name in moved:
+            with suppress(OSError):
+                slot_path.mkdir(exist_ok=True)
+                (stage / name).rename(slot_path / name)
+        raise
 
 
 def _choose_previous(root: Path, selected: str, state: bytes | None) -> str | None:

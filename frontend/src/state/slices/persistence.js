@@ -101,6 +101,9 @@ export const createPersistenceSlice = (set, get) => ({
       return false;
     }
   },
+  /** Whether the browser could not keep a copy of the unsaved changes. */
+  hasDraftFailed: false,
+  setDraftFailed: hasDraftFailed => set({ hasDraftFailed }, false, { history: 'skip' }),
   saveProject: async (name, categoryId = null) => {
     const state = get();
     if (state.saveStatus === 'saving') return false;

@@ -12,7 +12,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+from .check import stop_process_tree
+
 START_SECONDS = 180
+# A proxy for the internet cannot reach this computer.
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _run(launcher: Path, root: Path, *options: str) -> None:
@@ -45,7 +49,9 @@ def _start_and_quit(launcher: Path, root: Path) -> None:
     with socket.create_server(("127.0.0.1", 0)) as free:
         port = free.getsockname()[1]
     command = [str(launcher), "--installation-root", str(root)]
-    process = subprocess.Popen(command, env=_environment(root, port))
+    process = subprocess.Popen(
+        command, env=_environment(root, port), start_new_session=os.name != "nt"
+    )
     deadline = time.monotonic() + START_SECONDS
     try:
         while True:
@@ -61,7 +67,7 @@ def _start_and_quit(launcher: Path, root: Path) -> None:
             raise RuntimeError(f"CatLabel stopped with code {process.returncode}.")
     finally:
         if process.poll() is None:
-            process.kill()
+            stop_process_tree(process)
 
 
 def _request(port: int, path: str, method: str = "GET") -> bytes:
@@ -70,7 +76,7 @@ def _request(port: int, path: str, method: str = "GET") -> bytes:
         headers={"X-CatLabel-Client": "1"},
         method=method,
     )
-    with urllib.request.urlopen(request, timeout=10) as response:
+    with _opener.open(request, timeout=10) as response:
         return response.read()
 
 

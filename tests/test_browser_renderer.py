@@ -34,6 +34,7 @@ class FakePlaywright:
         self.status = 200
         self.answer: Callable[[int], object] = lambda _index: {"image": _png()}
         self.start_gate: asyncio.Event | None = None
+        self.starting = asyncio.Event()
         self.start_errors: list[Exception] = []
         self.draw_gate: asyncio.Event | None = None
         self.draw_seconds = 0.0
@@ -72,6 +73,7 @@ class FakePlaywright:
     async def launch(self, *, headless: bool) -> FakeBrowser:
         assert headless
         self.starts += 1
+        self.starting.set()
         if self.start_gate is not None:
             await self.start_gate.wait()
         if self.start_errors:
@@ -237,6 +239,11 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(TimeoutError, "4 labels stopped making progress"):
             await self.renderer.render({}, [{}] * 4)
 
+    async def _until(self, condition: Callable[[], bool]) -> None:
+        async with asyncio.timeout(1):
+            while not condition():
+                await asyncio.sleep(0)
+
     async def test_a_cancelled_render_closes_its_window(self) -> None:
         self.playwright.draw_gate = asyncio.Event()
         render = asyncio.create_task(self.renderer.render({}, [{}]))
@@ -268,12 +275,12 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         self.playwright.start_gate = gate = asyncio.Event()
         first = asyncio.create_task(self.renderer.render({}, [{}]))
-        await asyncio.sleep(0.01)
+        await asyncio.wait_for(self.playwright.starting.wait(), 1)
         first.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await first
         second = asyncio.create_task(self.renderer.render({}, [{}]))
-        await asyncio.sleep(0.01)
+        await self._until(lambda: self.renderer._admitted == 1)
         gate.set()
         self.assertEqual(len(await second), 1)
         self.assertEqual(self.playwright.starts, 1)
@@ -309,9 +316,9 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_browser_that_starts_during_shutdown_is_closed(self) -> None:
         self.playwright.start_gate = gate = asyncio.Event()
         render = asyncio.create_task(self.renderer.render({}, [{}]))
-        await asyncio.sleep(0.01)
+        await asyncio.wait_for(self.playwright.starting.wait(), 1)
         closing = asyncio.create_task(self.renderer.close())
-        await asyncio.sleep(0.01)
+        await self._until(lambda: self.renderer._closed)
         gate.set()
         await closing
         with self.assertRaises(browser.RendererStoppedError):

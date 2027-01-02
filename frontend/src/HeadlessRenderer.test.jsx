@@ -44,6 +44,12 @@ test('labels are drawn when they are asked for, page by page and row by row', as
   }
 });
 
+test('a label beyond the last one is refused', async () => {
+  await start();
+  expect(await draw(4)).toEqual({ error: 'The design has no label 5.' });
+  expect(page.current).toBeNull();
+});
+
 test('a failure names its row, and fonts that are missing are reported', async () => {
   await start();
   const answer = draw(3);

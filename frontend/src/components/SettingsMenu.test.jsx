@@ -72,6 +72,19 @@ test('Escape closes only the menu, and an entry closes it too', async () => {
   expect(menu.getAttribute('aria-expanded')).toBe('false');
 });
 
+test('quitting promises no copy of a design that the browser could not keep', async () => {
+  quitStatus = { available: true, printing: false };
+  await act(() => useStore.setState({ items: [{ id: 'new', type: 'text', text: 'New' }], hasDraftFailed: true }));
+  await act(() => root.render(<SettingsMenu onOpenHarness={() => {}} />));
+  await click('Settings'); await click('Quit CatLabel');
+  const dialog = document.querySelector('[role=dialog]');
+  expect(dialog.textContent).toContain('this browser cannot keep a copy of them');
+  expect(dialog.textContent).toContain('Quit without saving');
+  await act(() => useStore.getState().setDraftFailed(false));
+  expect(dialog.textContent).toContain('This browser keeps a copy');
+  expect(dialog.textContent).not.toContain('Quit without saving');
+});
+
 test('CatLabel can be stopped only where it was started, and says what stops with it', async () => {
   const pressIn = (text) => act(() => [...document.body.querySelectorAll('[role=dialog] button')].find(item => item.textContent === text).click());
   await act(() => useStore.setState({ items: [{ id: 'new', type: 'text', text: 'New' }] }));

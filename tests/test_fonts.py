@@ -51,6 +51,30 @@ class InstallFontsTests(unittest.TestCase):
         self.assertEqual((self.installed / "Kept.ttf").read_bytes(), b"kept")
         self.assertEqual((self.installed / "Old.OTF").read_bytes(), b"old")
 
+    def test_a_font_of_the_system_does_not_stand_in_for_a_file(self) -> None:
+        system = self.legacy.parent / "system"
+        (system / "fonts").mkdir(parents=True)
+        bebas = BUNDLED_FONTS_DIRECTORY / "BebasNeue.ttf"
+        (system / "fonts" / "Roboto.ttf").write_bytes(bebas.read_bytes())
+        # Pillow looks there on Linux.
+        with patch.dict("os.environ", {"XDG_DATA_DIRS": str(system)}):
+            fonts.install_fonts()
+        self.assertTrue((self.installed / "Roboto.ttf").is_file())
+
+    def test_a_folder_that_cannot_be_written_to_does_not_stop_the_start(self) -> None:
+        self.installed.mkdir()
+        broken = self.installed / "Oswald.ttf"
+        broken.write_bytes(b"broken")
+        refused = PermissionError("read-only")
+        with (
+            patch.object(fonts.shutil, "copyfile", side_effect=refused),
+            self.assertLogs(fonts.logger, "WARNING") as log,
+        ):
+            fonts.install_fonts()
+        self.assertEqual(broken.read_bytes(), b"broken")
+        bundled = list(BUNDLED_FONTS_DIRECTORY.glob("*.ttf"))
+        self.assertEqual(len(log.output), len(bundled))
+
 
 if __name__ == "__main__":
     unittest.main()

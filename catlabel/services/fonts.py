@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from collections.abc import Iterator
@@ -15,6 +16,8 @@ from ..core.paths import (
     LEGACY_FONTS_DIRECTORY,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _font_files(directory: Path) -> Iterator[Path]:
     if directory.is_dir():
@@ -25,7 +28,9 @@ def _font_files(directory: Path) -> Iterator[Path]:
 
 def _is_readable(path: Path) -> bool:
     try:
-        ImageFont.truetype(str(path), 12)
+        # Given a name, Pillow would also accept a font of the system that has the same one.
+        with path.open("rb") as file:
+            ImageFont.truetype(file, 12)
     except OSError:
         return False
     return True
@@ -37,11 +42,18 @@ def install_fonts() -> None:
     for source in _font_files(LEGACY_FONTS_DIRECTORY):
         target = FONTS_DIRECTORY / source.name
         if not target.exists():
-            shutil.copy2(source, target)
+            _install(source, target)
     for source in _font_files(BUNDLED_FONTS_DIRECTORY):
         target = FONTS_DIRECTORY / source.name
         # Versions up to 0.3 downloaded these and could keep a broken download.
         if not _is_readable(target):
-            copy = target.with_name(f"{target.name}.new")
-            shutil.copyfile(source, copy)
-            os.replace(copy, target)
+            _install(source, target)
+
+
+def _install(source: Path, target: Path) -> None:
+    copy = target.with_name(f"{target.name}.new")
+    try:
+        shutil.copyfile(source, copy)
+        os.replace(copy, target)
+    except OSError as error:  # CatLabel can do without a font.
+        logger.warning("The font %s could not be installed: %s", source.name, error)

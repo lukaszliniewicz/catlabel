@@ -88,13 +88,23 @@ def _has_legacy_selection(data_directory: Path) -> bool:
     return any(path.is_file() for path in data_directory.glob("bootstrap-*.sha256"))
 
 
+def _browsers_path(data_directory: Path, target_dir: Path) -> str:
+    """All releases share one folder for Chromium, but older ones kept it to themselves."""
+    package = "site-packages/playwright/driver/package/.local-browsers"
+    environments = target_dir / ".pixi" / "envs"
+    if (target_dir / "release-manifest.json").is_file() and any(
+        next(environments.glob(f"*/{library}/{package}"), None) is not None
+        for library in ("lib/python*", "Lib")
+    ):
+        return "0"  # Playwright's word for a folder inside its own package.
+    return str(data_directory / "playwright-browsers")
+
+
 def _child_environment(data_directory: Path, target_dir: Path) -> dict[str, str]:
     environment = dict(os.environ)
     environment["CATLABEL_DATA_DIR"] = str(data_directory)
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
-    environment["PLAYWRIGHT_BROWSERS_PATH"] = str(
-        data_directory / "playwright-browsers"
-    )
+    environment["PLAYWRIGHT_BROWSERS_PATH"] = _browsers_path(data_directory, target_dir)
     bootstrap_state = _bootstrap_state_directory(data_directory, target_dir)
     if (target_dir / "release-manifest.json").is_file():
         environment["CATLABEL_BOOTSTRAP_STATE_DIR"] = str(bootstrap_state)
@@ -298,7 +308,13 @@ def _wants_bundled_release(
     archive, digest = bundled
     if digest == current.archive_sha256:
         return False
-    name = read_archive_manifest(archive).release_id
+    try:
+        name = read_archive_manifest(archive).release_id
+    except (
+        Exception
+    ) as error:  # An offer must not keep the accepted release from starting.
+        print(f"The release in this launcher cannot be read: {error}", file=sys.stderr)
+        return False
     found = (
         f"This launcher contains CatLabel {name}. "
         f"CatLabel {current.manifest.release_id} is in use."
@@ -329,16 +345,35 @@ def _install(
     addons_from: Path,
 ) -> InstalledRelease:
     archive, digest = selected
-    return activate_artifact(
-        root,
-        data_directory,
-        archive.resolve(),
-        digest,
-        lambda slot: prepare_release(slot, data_directory, setup_options, addons_from),
-        lambda slot, manifest, probe_data: probe_release(
-            slot, data_directory, manifest, probe_data
-        ),
-    )
+    earlier_addons: dict[Path, bool] = {}
+
+    def prepare(slot: Path) -> None:
+        state = slot / ".bootstrap-state"
+        if state.is_dir():
+            earlier_addons.update(
+                {state / name: (state / name).is_file() for name in ADDON_MARKERS}
+            )
+        prepare_release(slot, data_directory, setup_options, addons_from)
+
+    try:
+        return activate_artifact(
+            root,
+            data_directory,
+            archive.resolve(),
+            digest,
+            prepare,
+            lambda slot, manifest, probe_data: probe_release(
+                slot, data_directory, manifest, probe_data
+            ),
+        )
+    except BaseException:
+        # A release that was installed before stays ready for a rollback as it was.
+        for marker, was_chosen in earlier_addons.items():
+            if was_chosen:
+                marker.write_text("1\n", encoding="ascii")
+            else:
+                marker.unlink(missing_ok=True)
+        raise
 
 
 def _install_with_default_addon(

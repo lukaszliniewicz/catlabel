@@ -26,9 +26,11 @@ export default function HeadlessRenderer() {
       open(opened) { request = opened; },
       async draw(index) {
         if ((await loading).includes(false)) return { error: 'The fonts for the label could not be loaded.' };
+        const label = findLabel(request, index);
+        if (label.recordIndex >= label.records.length) return { error: `The design has no label ${index + 1}.` };
         return new Promise((resolve) => {
           answerRef.current = resolve;
-          setLabel(findLabel(request, index));
+          setLabel(label);
         });
       }
     };

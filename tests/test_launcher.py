@@ -240,6 +240,47 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(self.invoke("--install-mcp"), 1)
             self.assertEqual(prepared, [["--install-mcp"]])
 
+    def test_a_failed_update_leaves_the_addons_of_a_kept_release_alone(self) -> None:
+        kept = self.root / "kept"
+        state = kept / ".bootstrap-state"
+        state.mkdir(parents=True)
+        chosen = {".headless-enabled", ".mcp-enabled"}
+        for name in chosen:
+            (state / name).write_text("1\n")
+        (self.current.path / ".bootstrap-state").mkdir(parents=True)
+        (self.current.path / ".bootstrap-state" / ".ai-enabled").touch()
+        seen: list[set[str]] = []
+
+        def activate(*arguments: Any) -> None:
+            arguments[4](kept)
+            seen.append({path.name for path in state.iterdir()})
+            raise ValueError("the probe failed")
+
+        with (
+            mock.patch.object(launcher, "load_active", return_value=self.current),
+            mock.patch.object(launcher, "activate_artifact", side_effect=activate),
+            mock.patch.object(launcher, "_bootstrap_command", return_value=["true"]),
+            mock.patch.object(launcher.subprocess, "run"),
+            mock.patch.object(launcher, "run_app", return_value=0),
+        ):
+            self.invoke("--artifact", "a.zip", "--sha256", "a" * 64)
+        self.assertEqual(seen, [{".ai-enabled"}])
+        self.assertEqual({path.name for path in state.iterdir()}, chosen)
+
+    def test_a_damaged_offer_does_not_stop_the_release_in_use(self) -> None:
+        bundle = self.root / "CatLabel-release.zip"
+        bundle.write_bytes(b"not a ZIP")
+        with (
+            mock.patch.object(launcher, "load_active", return_value=self.current),
+            mock.patch.object(
+                launcher, "_bundled_artifact", return_value=(bundle, "b" * 64)
+            ),
+            mock.patch.object(launcher, "run_app", return_value=0) as run,
+        ):
+            self.assertEqual(self.invoke(), 0)
+        run.assert_called_once()
+        self.assertIn("The release in this launcher cannot be read", self.errors)
+
     def test_busy_runtime_does_not_launch_a_second_server(self) -> None:
         with (
             mock.patch.object(launcher, "load_active", return_value=self.current),
@@ -516,6 +557,24 @@ class LauncherTests(unittest.TestCase):
                     environment["PLAYWRIGHT_BROWSERS_PATH"],
                     str(self.data / "playwright-browsers"),
                 )
+
+    def test_an_older_release_goes_on_using_its_own_browser(self) -> None:
+        for library in ("lib/python3.11", "Lib"):
+            with self.subTest(library):
+                release = self.root / library.replace("/", "-")
+                package = f"{library}/site-packages/playwright/driver/package"
+                own = release / ".pixi/envs/headless" / package / ".local-browsers"
+                own.mkdir(parents=True)
+                shared = str(self.data / "playwright-browsers")
+
+                def path(release: Path = release) -> str:
+                    environment = launcher._child_environment(self.data, release)
+                    return environment["PLAYWRIGHT_BROWSERS_PATH"]
+
+                # A checkout keeps that folder when it is brought up to date.
+                self.assertEqual(path(), shared)
+                (release / "release-manifest.json").touch()
+                self.assertEqual(path(), "0")
 
     def test_mcp_missing_runtime_fails_without_launching_or_setup(self) -> None:
         target = self.current.path

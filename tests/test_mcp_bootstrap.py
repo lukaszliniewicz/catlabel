@@ -87,7 +87,13 @@ class MCPLauncherTests(unittest.TestCase):
         binary = root / "bin" / "pixi"
         binary.write_text(
             "#!/usr/bin/env bash\n"
-            'printf "%s\\t%s\\n" "$*" "${CATLABEL_MCP_ENABLED-<unset>}" >> "$PIXILOG"\n',
+            'printf "%s\\t%s\\n" "$*" "${CATLABEL_MCP_ENABLED-<unset>}" >> "$PIXILOG"\n'
+            # The last step of a setup writes its stamp, which names its content.
+            'if [[ "$*" == *" --stamp "* ]]; then\n'
+            '  stamp="${*: -1}" name="${stamp##*-}"\n'
+            '  printf "%s\\n" "${name%.sha256}" > "$stamp"\n'
+            '  mkdir -p "$PWD/.pixi/envs/$3/bin"; touch "$PWD/.pixi/envs/$3/bin/python"\n'
+            "fi\n",
             encoding="utf-8",
         )
         binary.chmod(0o755)
@@ -163,7 +169,22 @@ class MCPLauncherTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             commands = log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(commands), 1, "Nothing is set up again.")
             self.assertIn("python -m catlabel\t1", commands[-1])
+
+            # Chromium is in the data directory, so another one needs it too.
+            for change in ("another directory", "removed browser"):
+                with self.subTest(change):
+                    if change == "another directory":
+                        environment["CATLABEL_DATA_DIR"] = str(data := data / "other")
+                    else:
+                        shutil.rmtree(data / "playwright-browsers")
+                    log.write_text("", encoding="utf-8")
+                    command = ["bash", str(run_script), "--setup-only"]
+                    subprocess.run(
+                        command, capture_output=True, check=True, env=environment
+                    )
+                    self.assertIn("playwright install", log.read_text("utf-8"))
 
     @unittest.skipUnless(os.name == "posix", "run.sh requires a POSIX shell")
     def test_skip_headless_rejects_active_mcp_before_setup(self) -> None:

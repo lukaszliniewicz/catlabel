@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import io
-import socket
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 from catlabel import __main__ as entry
 from catlabel import __version__
 from catlabel.__main__ import open_browser_when_ready
+from catlabel.api.auth_page import sign_in_page
 from catlabel.api.main import _can_quit, app
 from catlabel.core.runtime_lease import RuntimeLease
 from catlabel.core.server_security import ServerSecurity
@@ -72,14 +74,33 @@ class ServerStartupTests(unittest.TestCase):
         self.assertEqual(opened_urls, [])
 
 
+class _Website(BaseHTTPRequestHandler):
+    """Answers as the editor would, which needs no sign-in, or as another program."""
+
+    title = ""
+
+    def do_GET(self) -> None:
+        is_front_page = self.path == "/"
+        self.send_response(200 if is_front_page else 303)
+        self.send_header("Location", "/")
+        self.end_headers()
+        if is_front_page and self.headers["Host"] == "localhost":
+            self.wfile.write(f"<title>{self.title}</title>".encode())
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
 class SecondStartTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="catlabel-second-start-")
         self.addCleanup(temporary.cleanup)
         self.data = Path(temporary.name)
-        self.program = socket.create_server(("127.0.0.1", 0))
-        self.addCleanup(self.program.close)
-        self.port = self.program.getsockname()[1]
+        self.program = HTTPServer(("127.0.0.1", 0), _Website)
+        self.addCleanup(self.program.server_close)
+        threading.Thread(target=self.program.serve_forever, daemon=True).start()
+        self.addCleanup(self.program.shutdown)
+        self.port = self.program.server_port
 
     def _start(self) -> tuple[int, str, list[str]]:
         opened: list[str] = []
@@ -96,16 +117,37 @@ class SecondStartTests(unittest.TestCase):
             return entry.main(), output.getvalue(), opened
 
     def test_a_second_start_opens_the_running_one(self) -> None:
-        with RuntimeLease(self.data):
+        address = f"http://localhost:{self.port}/?v={__version__}"
+        # A proxy for the internet does not know about this computer.
+        proxy = {"http_proxy": "http://127.0.0.1:9", "no_proxy": ""}
+        with (
+            RuntimeLease(self.data),
+            mock.patch.object(_Website, "title", "CatLabel Studio"),
+            mock.patch.dict("os.environ", proxy),
+        ):
             status, output, opened = self._start()
-        self.assertEqual((status, opened), (0, [f"http://localhost:{self.port}"]))
+        self.assertEqual((status, opened), (0, [address]))
         self.assertEqual(output.count("\n"), 1)
+
+    def test_the_sign_in_page_is_known_too(self) -> None:
+        page = sign_in_page()
+        self.assertRegex(page, "<title>[^<]*CatLabel")
+
+    def test_another_program_is_not_opened_in_place_of_catlabel(self) -> None:
+        with (
+            RuntimeLease(self.data),
+            mock.patch.object(_Website, "title", "Something else"),
+        ):
+            status, output, opened = self._start()
+        self.assertEqual((status, opened), (1, []))
+        self.assertIn(str(self.data), output)
 
     def test_what_is_in_the_way_is_explained(self) -> None:
         status, output, opened = self._start()
         self.assertEqual((status, opened), (1, []))
         self.assertIn(f"Another program uses port {self.port}", output)
-        self.program.close()
+        self.program.shutdown()
+        self.program.server_close()
         with RuntimeLease(self.data):
             status, output, opened = self._start()
         self.assertEqual((status, opened), (1, []))

@@ -99,12 +99,16 @@ pixi="$root/bin/pixi"
 python="$root/.pixi/envs/$environment/bin/python"
 saved_identity=''
 if [[ -f "$stamp" ]]; then saved_identity="$(cat "$stamp")"; fi
+# Chromium is in the data directory, which can be another one than last time.
+browser_stamp="$PLAYWRIGHT_BROWSERS_PATH/.verified-$identity"
+needs_browser=0
+if (( headless_enabled )) && [[ ! -f "$browser_stamp" ]]; then needs_browser=1; fi
 if (( diagnose )); then
     echo "Code: $root"
     echo "Data: $data"
     echo "Platform: $target; Pixi: $version; environment: $environment"
     if verified_binary "$pixi"; then echo 'Bootstrap binary: verified'; else echo 'Bootstrap binary: missing or invalid'; fi
-    if [[ -f "$python" && "$saved_identity" == "$identity" ]]; then echo 'Environment: previously verified for the current lock'
+    if [[ -f "$python" && "$saved_identity" == "$identity" ]] && (( ! needs_browser )); then echo 'Environment: previously verified for the current lock'
     else echo 'Environment: setup or repair required'; fi
     exit 0
 fi
@@ -160,7 +164,7 @@ if ! verified_binary "$pixi"; then
     download=''
 fi
 if [[ ! -x "$pixi" ]]; then chmod 755 -- "$pixi"; fi
-if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (( install_headless || install_ai || install_mcp )); then
+if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (( needs_browser || install_headless || install_ai || install_mcp )); then
     rm -f -- "$stamp"
     if (( repair )); then
         echo "Repairing the locked $environment environment..."
@@ -174,6 +178,7 @@ if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (
     fi
     "$pixi" run --environment "$environment" --locked --no-install \
         python -m tools.bootstrap_runtime --root "$root" --environment "$environment" --stamp "$stamp"
+    if (( headless_enabled )); then mkdir -p -- "$PLAYWRIGHT_BROWSERS_PATH"; printf '1\n' > "$browser_stamp"; fi
 fi
 if (( headless_enabled )); then printf '1\n' > "$state/.headless-enabled"
 elif (( skip_headless )); then rm -f -- "$state/.headless-enabled"; fi

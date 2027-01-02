@@ -9,6 +9,7 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
+from unittest import mock
 
 from catlabel.core.release_artifacts import ReleaseManifest, frontend_digest, hash_file
 from catlabel.core.release_slots import (
@@ -426,6 +427,38 @@ class ReleaseSlotsTests(unittest.TestCase):
                 for name in (".pixi/python", ".bootstrap-state/.ai-enabled"):
                     self.assertEqual((loaded.path / name).read_text(), "kept")
         self.assertIsNone(self.state_payload()["previous"])
+
+    def test_a_repair_that_fails_loses_nothing_that_was_installed(self) -> None:
+        archive, digest, _ = self.make_archive("repaired")
+        installed = self.activate(archive, digest)
+        kept = (".pixi/python", ".bootstrap-state/.ai-enabled")
+        for name in kept:
+            (installed.path / name).parent.mkdir()
+            (installed.path / name).write_text("kept")
+        (installed.path / "run.sh").unlink()
+        rename = Path.rename
+
+        def refuse(moment: str) -> Callable[[Path, Path], Path]:
+            def rename_or_refuse(path: Path, target: Path) -> Path:
+                is_back = path.name == ".pixi" and target.parent == installed.path
+                if not is_back and moment in (path.name, target.name):
+                    raise PermissionError("in use")
+                return rename(path, target)
+
+            return rename_or_refuse
+
+        for moment in (".pixi", installed.path.name):
+            with (
+                self.subTest(moment),
+                mock.patch.object(Path, "rename", refuse(moment)),
+                self.assertRaisesRegex(PermissionError, "in use"),
+            ):
+                self.activate(archive, digest)
+            for name in kept:
+                self.assertEqual((installed.path / name).read_text(), "kept")
+        self.activate(archive, digest)
+        for name in kept:
+            self.assertEqual((installed.path / name).read_text(), "kept")
 
     def test_a_damaged_release_prevents_neither_rollback_nor_update(self) -> None:
         digests: list[str] = []
