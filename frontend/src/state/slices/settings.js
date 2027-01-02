@@ -14,7 +14,6 @@ export const createSettingsSlice = (set, get) => ({
   setDither: (dither) => { set({ dither }); storePreferences(get()); },
   fonts: [],
   labelPresets: [],
-  addresses: [],
   settings: { paper_width_mm: 58.0, print_width_mm: 48.0, default_dpi: 203, speed: 0, energy: 0, feed_lines: 50, default_font: 'RobotoCondensed.ttf', intended_media_type: 'unknown' },
   settingsLoaded: false,
   settingsSaveStatus: 'idle',
@@ -79,40 +78,6 @@ export const createSettingsSlice = (set, get) => ({
       console.error('Failed to delete preset', e);
       set({ apiError: errorMessage(e, 'Failed to delete the preset.') });
       return false;
-    }
-  },
-  fetchAddresses: async () => {
-    try {
-      const data = await apiJson('/api/addresses', {}, {
-        validate: isArrayPayload,
-        validationMessage: 'Address data is malformed.'
-      });
-      set({ addresses: data });
-    } catch (e) {
-      console.error("Failed to fetch addresses", e);
-      set({ apiError: errorMessage(e, 'Failed to load addresses.') });
-    }
-  },
-  saveAddress: async (addr) => {
-    try {
-      await apiFetch('/api/addresses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(addr)
-      });
-      get().fetchAddresses();
-    } catch (e) {
-      console.error("Failed to save address", e);
-      set({ apiError: errorMessage(e, 'Failed to save the address.') });
-    }
-  },
-  deleteAddress: async (id) => {
-    try {
-      await apiFetch(`/api/addresses/${id}`, { method: 'DELETE' });
-      get().fetchAddresses();
-    } catch (e) {
-      console.error("Failed to delete address", e);
-      set({ apiError: errorMessage(e, 'Failed to delete the address.') });
     }
   },
   fetchSettings: async () => {

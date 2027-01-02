@@ -15,7 +15,6 @@ from .errors import PrinterNotReadyError, before_printing, mark_delivery
 from .runtime.base import PreparedRuntimeContext, RuntimeController
 from .runtime.factory import runtime_controller_for_device
 from .runtime.session import RuntimeConnectionSession
-from .runtime.v5x import V5XRuntimeController
 from .step_execution import bytes_preview, execute_protocol_step, reply_matches_for
 
 _DEFAULT_RUNTIME_CONTEXT = PreparedRuntimeContext()
@@ -82,25 +81,13 @@ async def _send_job(
     *,
     timeout: float,
 ) -> None:
-    sent = False
     if job.steps:
-        if controller is not None:
-            sent = await controller.send_protocol_steps(
-                session, job.steps, timeout=timeout
-            )
-            if not sent and isinstance(controller, V5XRuntimeController):
-                raise RuntimeError(
-                    "V5X step plans must be handled by their acknowledgement runtime"
-                )
-        if not sent:
+        handled = controller is not None and await controller.send_protocol_steps(
+            session, job.steps, timeout=timeout
+        )
+        if not handled:
             await _send_protocol_steps(session, job.steps, timeout=timeout)
-            sent = True
-    elif controller is not None:
-        # Compatibility for the currently ported V5 runtimes, whose builders
-        # still expose a stream while their runtime performs split transfers.
-        sent = await controller.send_payload(session, job.payload, timeout=timeout)
-
-    if not sent:
+    else:
         await connection.send(job)
 
     if controller is not None and job.wait_for_completion:

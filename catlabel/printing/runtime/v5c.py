@@ -382,16 +382,6 @@ class V5CRuntimeController(RuntimeController):
                     return
             raise TimeoutError("Timed out waiting for fresh V5C page completion")
 
-    async def send_payload(
-        self,
-        session: RuntimeSessionApi,
-        data: bytes,
-        *,
-        timeout: float,
-    ) -> bool:
-        _ = session, data, timeout
-        raise ValueError("V5C jobs must keep their setup, raster and finalize steps")
-
     async def send_protocol_steps(
         self,
         session: RuntimeSessionApi,
@@ -500,10 +490,3 @@ class V5CRuntimeController(RuntimeController):
                 "received_byte_count": self._decoder.received_byte_count,
                 "observing": self._observing,
             }
-
-    def debug_update(self, **changes: object) -> None:
-        with self._lock:
-            for key, value in changes.items():
-                if not hasattr(self._state, key):
-                    raise KeyError(f"Unknown V5C debug field '{key}'")
-                setattr(self._state, key, value)

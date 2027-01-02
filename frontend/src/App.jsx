@@ -73,7 +73,6 @@ function App() {
       fetchFonts();
       const state = useStore.getState();
       state.fetchProjects();
-      state.fetchAddresses();
       state.fetchPresets();
       state.fetchSettings().then(() => state.restorePrinterChoice());
     }

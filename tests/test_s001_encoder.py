@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from catlabel.printing import build_raster_job
 from catlabel.protocol import (
     ImageEncoding,
-    PrinterProtocol,
     ProtocolFamily,
     ProtocolJob,
 )
@@ -392,48 +391,6 @@ class S001EncoderTests(unittest.TestCase):
                     encoding=ImageEncoding.YK_ASTRA_P1_RAW,
                 ),
             )
-
-    def test_public_raster_and_printer_builders_round_trip_s001(self) -> None:
-        raster_set = RasterSet.from_single(RasterBuffer([1], width=1))
-        from_raster_builder = self.build_job().payload
-        behavior = get_protocol_behavior(ProtocolFamily.YK_ASTRA_P1)
-
-        class Profile:
-            dev_dpi = 203
-            can_print_label = False
-            post_print_feed_count = 0
-            one_length = 0
-            a4xii = False
-            default_protocol_family = ProtocolFamily.YK_ASTRA_P1
-
-            @staticmethod
-            def select_speed(*, is_text: bool) -> int:
-                _ = is_text
-                return 4
-
-            @staticmethod
-            def select_energy(*, is_text: bool, blackening: int) -> int:
-                _ = is_text, blackening
-                return 0
-
-            @staticmethod
-            def select_density(*, is_text: bool, blackening: int) -> int:
-                _ = is_text, blackening
-                return 9
-
-        device = SimpleNamespace(
-            profile=Profile(),
-            protocol_family=ProtocolFamily.YK_ASTRA_P1,
-            protocol_variant="s001",
-            image_pipeline=behavior.default_image_pipeline,
-        )
-        from_printer_protocol = PrinterProtocol(device).build_job(
-            raster_set,
-            is_text=False,
-            blackening=0,
-        )
-        self.assertEqual(from_printer_protocol.payload, from_raster_builder)
-        self.assertEqual(from_printer_protocol.steps, ())
 
 
 if __name__ == "__main__":

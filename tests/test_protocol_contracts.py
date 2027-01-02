@@ -1,15 +1,10 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
 
-from catlabel.protocol import _builders
 from catlabel.protocol.encoding import pack_line
 from catlabel.protocol.families import get_protocol_definition
 from catlabel.protocol.family import ProtocolCommandSet, ProtocolFamily
-from catlabel.protocol.plan import ProtocolPlan
-from catlabel.protocol.steps import ProtocolReplyExpectation, ProtocolStep
-from catlabel.raster import RasterBuffer, RasterSet
 
 
 class PackLineSequenceTests(unittest.TestCase):
@@ -67,48 +62,6 @@ class ProtocolSpecDefinitionTests(unittest.TestCase):
                     f"ProtocolCommandSet.{command_set.name}",
                 )
                 self.assertIs(get_protocol_definition(family).spec, spec)
-
-
-class ByteOnlyPrintHelperTests(unittest.TestCase):
-    def test_family_plan_without_steps_returns_its_byte_payload(self) -> None:
-        plan = ProtocolPlan.stream(b"legacy payload")
-
-        with (
-            patch.object(_builders, "_build_request", return_value=object()),
-            patch.object(_builders, "_build_family_job", return_value=plan),
-        ):
-            result = _builders._build_print_payload_from_raster_set(
-                raster_set=RasterSet.from_single(RasterBuffer(pixels=[0] * 8, width=8)),
-                is_text=False,
-                speed=1,
-                energy=1,
-                lsb_first=False,
-                protocol_family=ProtocolFamily.LEGACY,
-            )
-
-        self.assertEqual(result, b"legacy payload")
-
-    def test_interactive_family_plan_is_rejected(self) -> None:
-        plan = ProtocolPlan.sequence(
-            (ProtocolStep.query("status", b"\x01", expect=ProtocolReplyExpectation.OK),)
-        )
-
-        with (
-            patch.object(_builders, "_build_request", return_value=object()),
-            patch.object(_builders, "_build_family_job", return_value=plan),
-            self.assertRaisesRegex(
-                ValueError,
-                "^Interactive protocol plans require the printing layer\\.$",
-            ),
-        ):
-            _builders._build_print_payload_from_raster_set(
-                raster_set=RasterSet.from_single(RasterBuffer(pixels=[0] * 8, width=8)),
-                is_text=False,
-                speed=1,
-                energy=1,
-                lsb_first=False,
-                protocol_family=ProtocolFamily.LEGACY,
-            )
 
 
 if __name__ == "__main__":

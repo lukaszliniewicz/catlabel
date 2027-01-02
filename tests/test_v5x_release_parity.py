@@ -8,19 +8,17 @@ from unittest.mock import patch
 
 from catlabel.printing.runtime.v5x import V5XRuntimeController
 from catlabel.protocol import ProtocolFamily
-from catlabel.protocol.families.base import PrintJobRequest, SplitWritePlan
+from catlabel.protocol.families.base import PrintJobRequest
 from catlabel.protocol.families.v5x import (
     BEHAVIOR,
     V5X_FINALIZE_PACKET,
     V5X_GET_SERIAL_PACKET,
     build_job,
     build_sign_response,
-    split_print_stream,
 )
 from catlabel.protocol.packet import make_packet
 from catlabel.protocol.plan import ProtocolPlan
 from catlabel.protocol.steps import (
-    ProtocolReplyExpectation,
     ProtocolStep,
     ProtocolStepOperation,
     ProtocolWriteChannel,
@@ -220,38 +218,6 @@ class V5XReleaseParityTests(unittest.TestCase):
         self.assertEqual(gray8.steps[1].data, _a9_packet(2, 2))
         self.assertEqual(gray8.steps[2].data, b"\x00\x40\x80\xff")
 
-    def test_split_print_stream_keeps_command_like_raster_opaque(self) -> None:
-        density = make_packet(0xA2, b"\x5d", ProtocolFamily.V5X)
-        start = _a9_packet(1, 0)
-        opaque = b"\x22\x21\xa7\x00\x02\x00" + V5X_FINALIZE_PACKET + b"\xff"
-
-        split = split_print_stream(density + start + opaque + V5X_FINALIZE_PACKET)
-
-        self.assertIsInstance(split, SplitWritePlan)
-        self.assertEqual(split.commands, (density, start))
-        self.assertEqual(split.bulk_payload, opaque)
-        self.assertEqual(split.trailing_commands, (V5X_FINALIZE_PACKET,))
-
-    def test_split_print_stream_accepts_control_only_and_rejects_bad_frames(
-        self,
-    ) -> None:
-        control = make_packet(0xA3, b"\x05\x00", ProtocolFamily.V5X)
-        split = split_print_stream(control)
-        self.assertEqual(split, SplitWritePlan((control,), b"", ()))
-
-        with self.assertRaises(ValueError):
-            split_print_stream(b"\x22\x21\xa2")
-        with self.assertRaises(ValueError):
-            split_print_stream(
-                make_packet(0xA2, b"\x5d", ProtocolFamily.V5X) + b"\x22\x21\xa9"
-            )
-        with self.assertRaises(ValueError):
-            split_print_stream(
-                make_packet(0xA2, b"\x5d", ProtocolFamily.V5X)
-                + _a9_packet(1, 0)
-                + b"raw"
-            )
-
     def test_sign_response_matches_pinned_release_vectors(self) -> None:
         vectors = (
             (
@@ -305,7 +271,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
-    async def test_explicit_steps_and_compatibility_route_keep_raster_opaque(
+    async def test_a_raster_that_looks_like_commands_is_sent_as_it_is(
         self,
     ) -> None:
         raster = b"\x22\x21\xa2\x00\x01\x00" + V5X_FINALIZE_PACKET + b"end"
@@ -322,29 +288,13 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.control[-1], V5X_FINALIZE_PACKET)
         self.assertEqual(session.matches, [True])
 
-        controller = V5XRuntimeController()
-        session = _V5XSession()
-        stream = (
-            make_packet(0xA2, b"\x5d", ProtocolFamily.V5X)
-            + _a9_packet(1, 0)
-            + raster
-            + V5X_FINALIZE_PACKET
-        )
-        handled = await controller.send_payload(session, stream, timeout=0.1)
-        self.assertTrue(handled)
-        self.assertEqual(session.bulk, [raster])
-        self.assertEqual(session.control[-1], V5X_FINALIZE_PACKET)
-
     async def test_gray_label_mode_three_is_valid_and_uses_gray_context(self) -> None:
         controller = V5XRuntimeController()
         session = _V5XSession()
         start = _a9_packet(1, 0x03)
-        split = SplitWritePlan((start,), b"\xff", (V5X_FINALIZE_PACKET,))
-
-        context = controller.build_split_context(session, split)
         handled = await controller.send_protocol_steps(
             session,
-            (
+            steps := (
                 ProtocolStep.send(
                     "start", start, write_channel=ProtocolWriteChannel.CONTROL
                 ),
@@ -360,6 +310,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
             timeout=0.1,
         )
 
+        context = controller._job_context(steps)
         self.assertTrue(context.is_gray)
         self.assertEqual(context.coverage_ratio, 0.0)
         self.assertTrue(handled)
@@ -367,81 +318,14 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.bulk, [b"\xff"])
         self.assertEqual(session.control, [V5X_FINALIZE_PACKET])
 
-    async def test_unhandled_step_types_return_false_without_writes(self) -> None:
+    async def test_nothing_is_sent_if_the_start_cannot_be_acknowledged(self) -> None:
         controller = V5XRuntimeController()
         session = _V5XSession()
-        handled = await controller.send_protocol_steps(
-            session,
-            (ProtocolStep.send("standard", b"x"),),
-            timeout=0.1,
-        )
-        self.assertFalse(handled)
+        session.atomic_available = False
+        with self.assertRaisesRegex(RuntimeError, "atomic A9"):
+            await controller.send_protocol_steps(session, self._steps(), timeout=0.1)
         self.assertEqual(session.control, [])
         self.assertEqual(session.bulk, [])
-
-        query = ProtocolStep.query(
-            "query",
-            make_packet(0xA3, b"\x00", ProtocolFamily.V5X),
-            expect=ProtocolReplyExpectation.NONE,
-        )
-        self.assertFalse(
-            await controller.send_protocol_steps(session, (query,), timeout=0.1)
-        )
-        self.assertEqual(session.control, [])
-
-    async def test_capability_and_shape_failures_happen_before_any_write(self) -> None:
-        controller = V5XRuntimeController()
-        no_control = _V5XSession()
-        no_control.control_available = False
-        with self.assertRaisesRegex(RuntimeError, "control packet"):
-            await controller.send_protocol_steps(no_control, self._steps(), timeout=0.1)
-        self.assertEqual(no_control.control, [])
-        self.assertEqual(no_control.atomic, [])
-        self.assertEqual(no_control.bulk, [])
-
-        controller = V5XRuntimeController()
-        no_bulk = _V5XSession()
-        no_bulk.bulk_available = False
-        with self.assertRaisesRegex(RuntimeError, "bulk payload"):
-            await controller.send_protocol_steps(no_bulk, self._steps(), timeout=0.1)
-        self.assertEqual(no_bulk.control, [])
-        self.assertEqual(no_bulk.atomic, [])
-        self.assertEqual(no_bulk.bulk, [])
-
-        no_atomic = _V5XSession()
-        no_atomic.atomic_available = False
-        with self.assertRaisesRegex(RuntimeError, "atomic A9"):
-            await controller.send_protocol_steps(no_atomic, self._steps(), timeout=0.1)
-        self.assertEqual(no_atomic.control, [])
-        self.assertEqual(no_atomic.bulk, [])
-
-        malformed = _V5XSession()
-        steps_without_finalizer = self._steps()[:-1]
-        with self.assertRaisesRegex(ValueError, "finalizer"):
-            await controller.send_protocol_steps(
-                malformed, steps_without_finalizer, timeout=0.1
-            )
-        self.assertEqual(malformed.control, [])
-        self.assertEqual(malformed.atomic, [])
-        self.assertEqual(malformed.bulk, [])
-
-        truncated = _V5XSession()
-        with self.assertRaises(ValueError):
-            await controller.send_payload(truncated, b"\x22\x21\xa2", timeout=0.1)
-        self.assertEqual(truncated.control, [])
-
-        missing_finalizer = _V5XSession()
-        with self.assertRaisesRegex(ValueError, "finalizer"):
-            await controller.send_payload(
-                missing_finalizer,
-                make_packet(0xA2, b"\x5d", ProtocolFamily.V5X)
-                + _a9_packet(1, 0)
-                + b"raster",
-                timeout=0.1,
-            )
-        self.assertEqual(missing_finalizer.control, [])
-        self.assertEqual(missing_finalizer.atomic, [])
-        self.assertEqual(missing_finalizer.bulk, [])
 
     async def test_busy_a9_retries_until_accepted_before_bulk_or_finalizer(
         self,
@@ -456,19 +340,8 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
             make_packet(0xA9, b"\x00", ProtocolFamily.V5X),
         ]
         retry_delays: list[float] = []
-        ack_tokens: list[asyncio.Event] = []
-        reply_statuses = (0x01, 0x01, 0x00)
 
         def trigger_serial_notification() -> None:
-            ack_tokens.append(controller._state.command_ack_events[0xA9])
-            controller.handle_notification(
-                session,
-                make_packet(
-                    0xA9,
-                    bytes([reply_statuses[len(ack_tokens) - 1]]),
-                    ProtocolFamily.V5X,
-                ),
-            )
             controller.handle_notification(
                 session, make_packet(0xA6, b"", ProtocolFamily.V5X)
             )
@@ -484,11 +357,8 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(retry_delays, [0.4, 0.4])
         self.assertEqual(session.bulk, [b"opaque raster"])
         self.assertEqual(session.control.count(V5X_FINALIZE_PACKET), 1)
-        self.assertEqual(len(ack_tokens), 3)
-        self.assertIs(ack_tokens[0], ack_tokens[1])
-        self.assertIs(ack_tokens[1], ack_tokens[2])
         self.assertNotIn(V5X_GET_SERIAL_PACKET, session.control)
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
         self.assertEqual(controller._state.last_a9_status, 0)
 
     async def test_missing_or_malformed_a9_reply_aborts_without_retry(self) -> None:
@@ -507,7 +377,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(session.bulk, [])
                 self.assertNotIn(V5X_FINALIZE_PACKET, session.control)
                 self.assertIsNone(controller._state.last_a9_status)
-                self.assertEqual(controller._state.command_ack_events, {})
+                self.assertFalse(controller._state.starting)
 
     async def test_non_busy_a9_error_status_aborts_without_retry(self) -> None:
         for status in (0x02, 0x7F):
@@ -525,7 +395,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(session.bulk, [])
                 self.assertNotIn(V5X_FINALIZE_PACKET, session.control)
                 self.assertEqual(controller._state.last_a9_status, status)
-                self.assertEqual(controller._state.command_ack_events, {})
+                self.assertFalse(controller._state.starting)
 
     async def test_a9_query_timeout_aborts_without_retry_or_pixels(self) -> None:
         controller = V5XRuntimeController()
@@ -540,7 +410,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.bulk, [])
         self.assertNotIn(V5X_FINALIZE_PACKET, session.control)
         self.assertIsNone(controller._state.last_a9_status)
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
 
     async def test_a9_write_error_aborts_without_retry_or_pixels(self) -> None:
         controller = V5XRuntimeController()
@@ -553,7 +423,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.atomic, [_a9_packet(1, 0)])
         self.assertEqual(session.bulk, [])
         self.assertNotIn(V5X_FINALIZE_PACKET, session.control)
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
 
     async def test_repeated_busy_reaches_deadline_with_capped_query_and_backoff(
         self,
@@ -595,7 +465,7 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(backoff_delays[1], 0.25)
         self.assertEqual(session.bulk, [])
         self.assertNotIn(V5X_FINALIZE_PACKET, session.control)
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
 
     async def test_cancellation_during_busy_backoff_cleans_ack_without_pixels(
         self,
@@ -618,14 +488,14 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
             )
             await backoff_started.wait()
             self.assertEqual(session.atomic, [_a9_packet(1, 0)])
-            self.assertEqual(sorted(controller._state.command_ack_events), [0xA9])
+            self.assertTrue(controller._state.starting)
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
 
         self.assertEqual(session.bulk, [])
         self.assertNotIn(V5X_FINALIZE_PACKET, session.control)
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
 
     async def test_successful_a9_ack_allows_bulk_and_finalizer(self) -> None:
         controller = V5XRuntimeController()
@@ -636,14 +506,14 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.bulk, [b"opaque raster"])
         self.assertEqual(session.control.count(V5X_FINALIZE_PACKET), 1)
         self.assertEqual(controller._state.last_a9_status, 0)
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
 
     async def test_density_cache_changes_only_after_successful_a2_write(self) -> None:
         density = make_packet(0xA2, b"\x5d", ProtocolFamily.V5X)
         controller = V5XRuntimeController()
         session = _V5XSession()
         session.fail_control.add(density)
-        with self.assertRaisesRegex(RuntimeError, "control packet"):
+        with self.assertRaisesRegex(RuntimeError, "density"):
             await controller.send_protocol_steps(session, self._steps(), timeout=0.1)
         self.assertIsNone(controller._state.last_density_payload)
         self.assertEqual(session.atomic, [])
@@ -720,10 +590,10 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         controller = V5XRuntimeController()
         session = _V5XSession()
         session.fail_control.add(V5X_FINALIZE_PACKET)
-        with self.assertRaisesRegex(RuntimeError, "finalizer"):
+        with self.assertRaisesRegex(RuntimeError, "finalize"):
             await controller.send_protocol_steps(session, self._steps(), timeout=0.1)
         self.assertEqual(session.bulk, [b"opaque raster"])
-        self.assertEqual(controller._state.command_ack_events, {})
+        self.assertFalse(controller._state.starting)
 
     async def test_repeated_sign_challenges_are_answered_and_stop_cleans_tasks(
         self,
@@ -764,14 +634,13 @@ class V5XRuntimeReleaseParityTests(unittest.IsolatedAsyncioTestCase):
         status_task = asyncio.create_task(wait_forever())
         blocked_controller._state.pending_get_serial = get_task
         blocked_controller._state.pending_status_poll = status_task
-        blocked_controller._state.command_ack_events[0xA9] = asyncio.Event()
         await blocked_controller.stop(blocked_session)
         self.assertFalse(blocked_controller._state.pending_sign_responses)
         self.assertTrue(get_task.cancelled())
         self.assertTrue(status_task.cancelled())
         self.assertIsNone(blocked_controller._state.pending_get_serial)
         self.assertIsNone(blocked_controller._state.pending_status_poll)
-        self.assertEqual(blocked_controller._state.command_ack_events, {})
+        self.assertFalse(blocked_controller._state.starting)
 
         failed_controller = V5XRuntimeController()
         failed_session = _V5XSession()

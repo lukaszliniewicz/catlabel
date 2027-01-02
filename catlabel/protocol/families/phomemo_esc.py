@@ -6,7 +6,6 @@ Recipe provenance: TiMini-Print fe603ca2ee1d21866f66f86d63ca2fc101916de8.
 from __future__ import annotations
 
 from ...raster import PixelFormat
-from ..family import ProtocolFamily
 from ..types import ImageEncoding, ImagePipelineConfig, PaperMode
 from .base import PrintJobRequest, ProtocolBehavior
 from .printmaster_core import build_printmaster_page
@@ -26,14 +25,6 @@ def build_job(request: PrintJobRequest) -> bytes:
     )
 
 
-def advance_paper(_dpi: int, _family: ProtocolFamily, _variant: str | None) -> bytes:
-    return b"\x1b\x4a\x50"
-
-
-def retract_paper(_dpi: int, _family: ProtocolFamily, _variant: str | None) -> bytes:
-    return b""
-
-
 BEHAVIOR = ProtocolBehavior(
     default_image_pipeline=ImagePipelineConfig(
         formats=(PixelFormat.BW1,), encoding=ImageEncoding.PHOMEMO_ESC_RASTER
@@ -41,7 +32,5 @@ BEHAVIOR = ProtocolBehavior(
     image_encoding_support={ImageEncoding.PHOMEMO_ESC_RASTER: (PixelFormat.BW1,)},
     supported_protocol_variants=VARIANTS,
     supported_paper_modes=(PaperMode.TAG,),
-    advance_paper_builder=advance_paper,
-    retract_paper_builder=retract_paper,
     job_builder=build_job,
 )

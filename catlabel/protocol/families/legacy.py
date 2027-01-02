@@ -1,7 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ...raster import PixelFormat
-from ..encoding import pack_line, rle_encode_line
+from ..commands import (
+    blackening_cmd,
+    dev_state_cmd,
+    energy_cmd,
+    feed_cmd,
+    motor_speed_cmd,
+    paper_cmd,
+    print_mode_cmd,
+)
+from ..encoding import build_line_packets
 from ..family import ProtocolFamily
 from ..packet import make_packet
 from ..types import ImageEncoding, ImagePipelineConfig, PaperMode
@@ -12,28 +23,6 @@ VARIANT_ESC_STAR = "esc_star"
 VARIANT_ESC_STAR_EIGHT = "esc_star_eight"
 VARIANT_PROFESSIONAL = "professional"
 EIGHT_PAPER_MODES = (PaperMode.PLAIN, PaperMode.A4_SHEET)
-
-
-def _blackening_cmd(level: int, family: ProtocolFamily | str) -> bytes:
-    return make_packet(0xA4, bytes([0x30 + max(1, min(5, level))]), family)
-
-
-def _energy_cmd(energy: int, family: ProtocolFamily | str) -> bytes:
-    if energy <= 0:
-        return b""
-    return make_packet(0xAF, energy.to_bytes(2, "little"), family)
-
-
-def _mode_cmd(is_text: bool, family: ProtocolFamily | str) -> bytes:
-    return make_packet(0xBE, bytes([1 if is_text else 0]), family)
-
-
-def _speed_cmd(speed: int, family: ProtocolFamily | str) -> bytes:
-    return make_packet(0xBD, bytes([speed & 0xFF]), family)
-
-
-def _state_cmd(family: ProtocolFamily | str) -> bytes:
-    return make_packet(0xA3, b"\x00", family)
 
 
 def _paper_feed_check_black_cmd(amount: int, family: ProtocolFamily | str) -> bytes:
@@ -72,41 +61,46 @@ def _left_padded_pixels(request: PrintJobRequest) -> tuple[list[int], int]:
     return pixels, raster.width + padding
 
 
-def _line_packets(
-    pixels: list[int],
-    width: int,
+def _line_commands(
     request: PrintJobRequest,
+    pixels: Sequence[int],
+    width: int,
     *,
-    periodic_speed: bool = True,
+    repeat_speed: bool = True,
 ) -> bytes:
-    height = len(pixels) // width
-    width_bytes = (width + 7) // 8
-    output = bytearray()
-    for row in range(height):
-        line = pixels[row * width : (row + 1) * width]
-        if request.image_pipeline.encoding == ImageEncoding.LEGACY_RLE:
-            encoded = bytes(rle_encode_line(line))
-            if len(encoded) <= width_bytes:
-                output += make_packet(0xBF, encoded, request.protocol_family)
-            else:
-                output += make_packet(
-                    0xA2,
-                    pack_line(line, request.lsb_first),
-                    request.protocol_family,
-                )
-        elif request.image_pipeline.encoding == ImageEncoding.LEGACY_RAW:
-            output += make_packet(
-                0xA2,
-                pack_line(line, request.lsb_first),
-                request.protocol_family,
-            )
-        else:
-            raise ValueError(
-                f"Unsupported legacy image encoding: {request.image_pipeline.encoding.value}"
-            )
-        if periodic_speed and (row + 1) % 200 == 0:
-            output += _speed_cmd(request.speed, request.protocol_family)
-    return bytes(output)
+    """Build the settings and the lines of a label, without the feed after it."""
+    family = request.protocol_family
+    return (
+        blackening_cmd(request.blackening, family)
+        + energy_cmd(request.energy, family)
+        + print_mode_cmd(request.is_text, family)
+        + motor_speed_cmd(request.speed, family)
+        + build_line_packets(
+            pixels,
+            width,
+            request.speed,
+            request.image_pipeline.encoding,
+            request.lsb_first,
+            family,
+            repeat_speed=repeat_speed,
+        )
+    )
+
+
+def _build_line_job(request: PrintJobRequest) -> bytes:
+    raster = request.require_raster(PixelFormat.BW1)
+    if raster.width % 8:
+        raise ValueError("Width must be divisible by 8")
+    family = request.protocol_family
+    if request.feed_padding is None:
+        feed = paper_cmd(request.dev_dpi, family) * request.post_print_feed_count
+    else:
+        feed = feed_cmd(request.feed_padding, family)
+    return (
+        _line_commands(request, raster.pixels, raster.width)
+        + feed
+        + dev_state_cmd(family)
+    )
 
 
 def _line_eight_tail_feed(request: PrintJobRequest) -> int:
@@ -131,17 +125,13 @@ def _build_line_eight_job(
     output = bytearray()
     if professional and request.starts_media_page:
         output += make_packet(0xA6, b"\x05", request.protocol_family)
-    output += _blackening_cmd(request.blackening, request.protocol_family)
-    output += _energy_cmd(request.energy, request.protocol_family)
-    output += _mode_cmd(request.is_text, request.protocol_family)
-    output += _speed_cmd(request.speed, request.protocol_family)
-    output += _line_packets(pixels, width, request, periodic_speed=not professional)
+    output += _line_commands(request, pixels, width, repeat_speed=not professional)
     if request.ends_media_page:
         output += _paper_feed_check_black_cmd(
             _line_eight_tail_feed(request),
             request.protocol_family,
         )
-    output += _state_cmd(request.protocol_family)
+    output += dev_state_cmd(request.protocol_family)
     return bytes(output)
 
 
@@ -198,15 +188,15 @@ def _build_esc_star_job(request: PrintJobRequest, *, eight: bool) -> bytes:
         output += b"\x1b@"
     output += b"\x12#"
     output += bytes([_esc_star_energy_byte(request.energy)])
-    output += _mode_cmd(request.is_text, request.protocol_family)
+    output += print_mode_cmd(request.is_text, request.protocol_family)
     output += _esc_star_24dot_payload(request)
     if request.ends_media_page:
         output += _esc_star_feed_commands(final_feed)
-    output += _state_cmd(request.protocol_family)
+    output += dev_state_cmd(request.protocol_family)
     return bytes(output)
 
 
-def _build_variant_job(request: PrintJobRequest) -> bytes | None:
+def build_job(request: PrintJobRequest) -> bytes:
     if request.protocol_variant == VARIANT_LINE_EIGHT:
         return _build_line_eight_job(request)
     if request.protocol_variant == VARIANT_PROFESSIONAL:
@@ -215,7 +205,7 @@ def _build_variant_job(request: PrintJobRequest) -> bytes | None:
         return _build_esc_star_job(request, eight=False)
     if request.protocol_variant == VARIANT_ESC_STAR_EIGHT:
         return _build_esc_star_job(request, eight=True)
-    return None
+    return _build_line_job(request)
 
 
 BEHAVIOR = ProtocolBehavior(
@@ -234,6 +224,6 @@ BEHAVIOR = ProtocolBehavior(
         VARIANT_PROFESSIONAL,
     ),
     supported_paper_modes_resolver=_supported_paper_modes,
-    job_builder=_build_variant_job,
+    job_builder=build_job,
     print_controls=_print_controls,
 )

@@ -18,7 +18,6 @@ from ...protocol.families.phomemo_esc_core import (
 )
 from ...protocol.job import ProtocolJob
 from ...protocol.types import PaperMode
-from ...raster import PixelFormat
 from ...rendering.paper_layout import (
     PaperImageLayout,
     iter_prepared_paper_images,
@@ -198,7 +197,7 @@ class PhomemoClient(BasePrinterClient):
 
     @staticmethod
     def _pack(image: Image.Image, *, dither: bool) -> _PackedLabel:
-        raster = image_to_raster(image, PixelFormat.BW1, dither=dither)
+        raster = image_to_raster(image, dither=dither)
         rows = [
             pack_line(
                 list(raster.pixels[row * raster.width : (row + 1) * raster.width]),
@@ -355,7 +354,7 @@ class PhomemoClient(BasePrinterClient):
         is_last_page: bool,
         dither: bool,
     ) -> bytes:
-        raster = image_to_raster(image, PixelFormat.BW1, dither=dither)
+        raster = image_to_raster(image, dither=dither)
         return build_released_page(
             raster,
             variant=variant,

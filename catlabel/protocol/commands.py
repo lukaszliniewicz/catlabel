@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from .families import get_protocol_behavior
 from .family import ProtocolFamily
-from .packet import crc8_value as crc8_value
 from .packet import make_packet
 
 
@@ -40,46 +38,9 @@ def feed_cmd(dots: int, protocol_family: ProtocolFamily | str) -> bytes:
     return make_packet(0xA1, dots.to_bytes(2, "little", signed=False), protocol_family)
 
 
-def feed_paper_cmd(speed: int, protocol_family: ProtocolFamily | str) -> bytes:
-    """Backward-compatible alias for the motor speed command packet."""
-    return motor_speed_cmd(speed, protocol_family)
-
-
-def _paper_payload(dpi: int) -> bytes:
-    if dpi == 300:
-        return bytes([0x48, 0x00])
-    return bytes([0x30, 0x00])
-
-
 def paper_cmd(dpi: int, protocol_family: ProtocolFamily | str) -> bytes:
-    """Build the paper size/DPI command packet."""
-    return make_packet(0xA1, _paper_payload(dpi), protocol_family)
-
-
-def advance_paper_cmd(
-    dpi: int,
-    protocol_family: ProtocolFamily | str,
-    protocol_variant: str | None = None,
-) -> bytes:
-    """Build the manual feed command packet."""
-    family = ProtocolFamily.from_value(protocol_family)
-    builder = get_protocol_behavior(family).advance_paper_builder
-    if builder is not None:
-        return builder(dpi, family, protocol_variant)
-    return make_packet(0xA1, _paper_payload(dpi), family)
-
-
-def retract_paper_cmd(
-    dpi: int,
-    protocol_family: ProtocolFamily | str,
-    protocol_variant: str | None = None,
-) -> bytes:
-    """Build the manual retract command packet."""
-    family = ProtocolFamily.from_value(protocol_family)
-    builder = get_protocol_behavior(family).retract_paper_builder
-    if builder is not None:
-        return builder(dpi, family, protocol_variant)
-    return make_packet(0xA0, _paper_payload(dpi), family)
+    """Feed paper by 6 mm."""
+    return feed_cmd(72 if dpi == 300 else 48, protocol_family)
 
 
 def dev_state_cmd(protocol_family: ProtocolFamily | str) -> bytes:

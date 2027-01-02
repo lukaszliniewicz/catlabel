@@ -19,9 +19,6 @@ _IMAGE_CMD = bytes([0x1D, 0x76, 0x30])
 _POSITION_CMD = bytes([0x1D, 0x0C])
 _STOP_JOB_CMD = bytes([0x10, 0xFF, 0xFE, 0x45])
 _THICKNESS_CMD = bytes([0x10, 0xFF, 0x10, 0x00])
-_FEED_DOTS_CMD = bytes([0x1B, 0x4A])
-_RETRACT_DOTS_CMD = bytes([0x10, 0xFF, 0x81])
-_MANUAL_PAPER_MOTION_DOTS = 80
 
 _MEDIA_CONTINUOUS_REEL = 0x01
 _MEDIA_NO_DRY_ADHESIVE = 0x02
@@ -80,14 +77,6 @@ def build_job(request: PrintJobRequest) -> ProtocolPlan:
     return ProtocolPlan.sequence(recipe.build_steps(request))
 
 
-def advance_paper_cmd(_dpi: int, _family, _variant: str | None = None) -> bytes:
-    return _FEED_DOTS_CMD + bytes([_MANUAL_PAPER_MOTION_DOTS])
-
-
-def retract_paper_cmd(_dpi: int, _family, _variant: str | None = None) -> bytes:
-    return _RETRACT_DOTS_CMD + bytes([_MANUAL_PAPER_MOTION_DOTS])
-
-
 def _esc_job(
     raster: RasterBuffer,
     *,
@@ -137,7 +126,5 @@ BEHAVIOR = ProtocolBehavior(
     },
     supported_protocol_variants=("zl1",),
     supported_paper_modes=(PaperMode.TAG, PaperMode.PLAIN, PaperMode.BLACK_TAG),
-    advance_paper_builder=advance_paper_cmd,
-    retract_paper_builder=retract_paper_cmd,
     job_builder=build_job,
 )

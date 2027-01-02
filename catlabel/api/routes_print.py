@@ -53,11 +53,6 @@ def _render_http_error(exc: Exception) -> HTTPException:
     )
 
 
-class PrintRequest(BaseModel):
-    mac_address: str
-    variables: dict[str, str] = Field(default_factory=dict)
-
-
 class DirectPrintRequest(BaseModel):
     mac_address: str
     canvas_state: dict[str, Any]
@@ -95,11 +90,6 @@ class PrintPreviewRequest(BaseModel):
 @router.get("/api/printers/supported_models")
 def get_supported_models():
     return printer_service.get_supported_models()
-
-
-@router.get("/api/printers/model/{name}")
-def get_printer_model_info(name: str):
-    return printer_service.get_printer_model_info(name)
 
 
 @router.get("/api/printers/scan")

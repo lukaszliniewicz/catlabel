@@ -8,7 +8,6 @@ from typing import Annotated
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 from starlette.responses import Response
@@ -31,7 +30,6 @@ from ..services.agent_context import build_agent_context
 from ..services.artifacts import ArtifactError, ArtifactStore
 from ..services.fonts import install_fonts
 from ..services.harness import HarnessServices
-from ..services.layout_engine import TEMPLATE_METADATA
 from ..services.prepared_prints import PreparedPrintStore
 from ..services.uploads import convert_uploaded_pdf, store_uploaded_font
 from .disconnect import run_until_disconnect
@@ -316,32 +314,6 @@ def list_fonts():
             session.commit()
 
         return session.exec(select(Font)).all()
-
-
-class TemplateGenerateRequest(BaseModel):
-    template_id: str
-    width: int
-    height: int
-    params: dict[str, str] = {}
-
-
-@app.get("/api/templates")
-def get_templates():
-    return {"templates": TEMPLATE_METADATA}
-
-
-@app.post("/api/templates/generate")
-def generate_template(req: TemplateGenerateRequest):
-    valid = any(template["id"] == req.template_id for template in TEMPLATE_METADATA)
-
-    if not valid:
-        from fastapi import HTTPException
-
-        raise HTTPException(
-            status_code=400, detail=f"Unknown template_id: '{req.template_id}'"
-        )
-
-    return {"items": []}
 
 
 @app.post("/api/pdf/convert")

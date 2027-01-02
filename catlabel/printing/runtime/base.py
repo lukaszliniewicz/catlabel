@@ -129,17 +129,6 @@ class RuntimeController:
     ) -> None:
         return None
 
-    async def send_payload(
-        self,
-        session: RuntimeSessionApi,
-        data: bytes,
-        *,
-        timeout: float,
-    ) -> bool:
-        """Send a family-specific payload, returning whether it was handled."""
-
-        return False
-
     async def send_protocol_steps(
         self,
         session: RuntimeSessionApi,
@@ -201,10 +190,3 @@ class RuntimeController:
 
     def debug_snapshot(self) -> dict[str, Any]:
         return {}
-
-    def debug_update(self, **changes: Any) -> None:
-        if changes:
-            unknown = ", ".join(sorted(changes.keys()))
-            raise KeyError(
-                f"Runtime controller does not support debug_update fields: {unknown}"
-            )

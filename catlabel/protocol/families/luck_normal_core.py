@@ -66,9 +66,6 @@ class LuckNormalCommandDialect:
     def line_feed(self, dots: int) -> bytes:
         return bytes([0x1B, 0x4A, dots & 0xFF])
 
-    def reverse_feed(self, dots: int) -> bytes:
-        return bytes([0x1F, 0x11, 0x11, dots & 0xFF])
-
     def adjust_position_auto(self, marker: int) -> bytes:
         return bytes([0x1F, 0x11, marker & 0xFF])
 
@@ -311,26 +308,6 @@ class LuckNormalFamilyRecipe:
         )
         steps.append(finalize(dialect.finalize_command, timeout_sec=timeout_sec))
         return steps
-
-    def build_advance_paper(
-        self,
-        dpi: int,
-        _protocol_family: ProtocolFamily,
-        protocol_variant: str | None = None,
-    ) -> bytes:
-        return self.dialect_for_variant(protocol_variant).line_feed(
-            self.end_line_dots_for_dpi(dpi, protocol_variant)
-        )
-
-    def build_retract_paper(
-        self,
-        dpi: int,
-        _protocol_family: ProtocolFamily,
-        protocol_variant: str | None = None,
-    ) -> bytes:
-        return self.dialect_for_variant(protocol_variant).reverse_feed(
-            self.end_line_dots_for_dpi(dpi, protocol_variant)
-        )
 
     def dialect_for_variant(
         self, protocol_variant: str | None

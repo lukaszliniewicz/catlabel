@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from ..core.database import engine
-from ..core.models import Address, LabelPreset, Settings
+from ..core.models import LabelPreset, Settings
 from ..services.documents import Border
 from ..vendors import VendorRegistry
 
@@ -15,7 +15,6 @@ router = APIRouter(tags=["Settings"])
 
 Millimetres = Annotated[float, Field(gt=0, le=2000)]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
-AddressLine = Annotated[str, Field(max_length=500)]
 
 
 class SettingsUpdate(BaseModel):
@@ -40,15 +39,6 @@ class PresetCreate(BaseModel):
     is_rotated: bool = False
     split_mode: bool = False
     border: Border = "none"
-
-
-class AddressCreate(BaseModel):
-    alias: Name
-    name: AddressLine
-    street: AddressLine
-    zip: AddressLine
-    city: AddressLine
-    country: AddressLine
 
 
 def _read_settings(session: Session) -> Settings:
@@ -115,25 +105,3 @@ def delete_preset(preset_id: int):
         session.delete(preset)
         session.commit()
         return {"status": "ok"}
-
-
-@router.get("/api/addresses")
-def get_addresses():
-    with Session(engine) as session:
-        return session.exec(select(Address)).all()
-
-
-@router.post("/api/addresses")
-def create_address(address: AddressCreate):
-    with Session(engine) as session:
-        return _save(session, Address(**address.model_dump()))
-
-
-@router.delete("/api/addresses/{address_id}")
-def delete_address(address_id: int):
-    with Session(engine) as session:
-        address = session.get(Address, address_id)
-        if address:
-            session.delete(address)
-            session.commit()
-        return {"status": "deleted"}

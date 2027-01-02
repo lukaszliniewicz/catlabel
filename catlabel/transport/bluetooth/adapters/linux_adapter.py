@@ -24,9 +24,7 @@ class _LinuxClassicAdapter(_ClassicBluetoothAdapter):
         reporter: reporting.Reporter = reporting.DUMMY_REPORTER,
     ) -> SocketLike:
         if not hasattr(socket, "AF_BLUETOOTH") or not hasattr(socket, "BTPROTO_RFCOMM"):
-            raise RuntimeError(
-                "RFCOMM sockets are not supported on this system. Use --serial or run on Linux."
-            )
+            raise RuntimeError("RFCOMM sockets are not supported on this system.")
         _ = ble_profile
         return socket.socket(
             socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM

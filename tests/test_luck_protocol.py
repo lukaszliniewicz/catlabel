@@ -8,10 +8,9 @@ from catlabel.protocol import (
     ImagePipelineConfig,
     PaperMode,
     ProtocolFamily,
-    commands,
 )
-from catlabel.protocol._builders import _build_job
 from catlabel.raster import PixelFormat
+from tests.protocol_jobs import build_job
 
 
 class LuckProtocolTests(unittest.TestCase):
@@ -26,7 +25,7 @@ class LuckProtocolTests(unittest.TestCase):
         )
 
     def test_luck_normal_raw_job_uses_unprefixed_bitmap_recipe(self) -> None:
-        data = _build_job(
+        data = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
             is_text=False,
@@ -51,7 +50,7 @@ class LuckProtocolTests(unittest.TestCase):
         )
 
     def test_luck_a4_tag_mode_adds_media_and_positioning_commands(self) -> None:
-        data = _build_job(
+        data = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
             is_text=False,
@@ -76,17 +75,9 @@ class LuckProtocolTests(unittest.TestCase):
         self.assertIn(bytes([0x1D, 0x0C]), data)
         self.assertIn(bytes([0x1F, 0x11, 0x50]), data)
 
-    def test_qirui_variant_limits_paper_modes_and_motion_dots(self) -> None:
-        feed = commands.advance_paper_cmd(300, ProtocolFamily.LUCK_NORMAL, "qirui_q2")
-        retract = commands.retract_paper_cmd(
-            300, ProtocolFamily.LUCK_NORMAL, "qirui_q2"
-        )
-
-        self.assertEqual(feed, bytes([0x1B, 0x4A, 0x82]))
-        self.assertEqual(retract, bytes([0x1F, 0x11, 0x11, 0x82]))
-
+    def test_qirui_variant_limits_paper_modes(self) -> None:
         with self.assertRaisesRegex(ValueError, "does not support paper mode tattoo"):
-            _build_job(
+            build_job(
                 pixels=[1, 0, 1, 0, 1, 0, 1, 0],
                 width=8,
                 is_text=False,
@@ -104,7 +95,7 @@ class LuckProtocolTests(unittest.TestCase):
             )
 
     def test_luck_compressed_bitmap_uses_zlib_wbits_10(self) -> None:
-        data = _build_job(
+        data = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
             is_text=False,

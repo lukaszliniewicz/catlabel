@@ -5,20 +5,18 @@ from dataclasses import dataclass, field
 
 from ...raster import PixelFormat, RasterBuffer, RasterSet
 from ..family import ProtocolFamily, ProtocolSpec
-from ..packet import prefixed_packet_length
 from ..plan import ProtocolPlan
 from ..runtime import RuntimePrintCapabilities
 from ..types import ImageEncoding, ImagePipelineConfig, PageFlow, PaperMode
 
-ManualMotionBuilder = Callable[[int, ProtocolFamily, str | None], bytes]
-
-FamilyJobBuilder = Callable[["PrintJobRequest"], "bytes | ProtocolPlan | None"]
+FamilyJobBuilder = Callable[["PrintJobRequest"], "bytes | ProtocolPlan"]
 PaperModeResolver = Callable[[str | None], tuple[PaperMode, ...]]
 PrintControlResolver = Callable[[str | None], tuple[str, ...]]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ProtocolBehavior:
+    job_builder: FamilyJobBuilder
     implemented: bool = True
     default_image_pipeline: ImagePipelineConfig = field(
         default_factory=lambda: ImagePipelineConfig(
@@ -32,9 +30,6 @@ class ProtocolBehavior:
     supported_protocol_variants: tuple[str, ...] = ()
     supported_paper_modes: tuple[PaperMode, ...] = ()
     supported_paper_modes_resolver: PaperModeResolver | None = None
-    advance_paper_builder: ManualMotionBuilder | None = None
-    retract_paper_builder: ManualMotionBuilder | None = None
-    job_builder: FamilyJobBuilder | None = None
     # What a job carries of these: "speed", "feed", "darkness" (the level from 1
     # to 5 itself), "heat" and "density" (the model's values for that level).
     # None leaves the controls to the vendor manifest.
@@ -109,47 +104,6 @@ class PrintJobRequest:
 
 
 @dataclass(frozen=True)
-class SplitWritePlan:
-    commands: tuple[bytes, ...]
-    bulk_payload: bytes
-    trailing_commands: tuple[bytes, ...]
-
-
-@dataclass(frozen=True)
 class ProtocolDefinition:
     spec: ProtocolSpec
     behavior: ProtocolBehavior
-
-
-def split_prefixed_bulk_stream(
-    data: bytes,
-    protocol_family: ProtocolFamily | str,
-    trailing_packets: tuple[bytes, ...] = (),
-) -> SplitWritePlan:
-    family = ProtocolFamily.from_value(protocol_family)
-    if not family.uses_prefixed_packets:
-        return SplitWritePlan((data,), b"", ())
-    commands: list[bytes] = []
-    trailing_commands: list[bytes] = []
-    offset = 0
-
-    while True:
-        packet_len = prefixed_packet_length(data, offset, family)
-        if packet_len is None:
-            break
-        commands.append(data[offset : offset + packet_len])
-        offset += packet_len
-
-    if offset == len(data):
-        return SplitWritePlan(tuple(commands), b"", tuple(trailing_commands))
-
-    tail = len(data)
-    for packet in trailing_packets:
-        if data.endswith(packet) and tail - len(packet) >= offset:
-            trailing_commands.insert(0, packet)
-            tail -= len(packet)
-
-    bulk_payload = data[offset:tail]
-    if not commands and not trailing_commands:
-        return SplitWritePlan((data,), b"", ())
-    return SplitWritePlan(tuple(commands), bulk_payload, tuple(trailing_commands))

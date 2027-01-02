@@ -134,7 +134,7 @@ class ClassicReceiveHubTests(unittest.TestCase):
         self.writer.sendall(b"A")
         self.assertEqual(hub.wait(first, timeout=0.1, claim_passive=True), b"A")
 
-        second = hub.register_passive(lambda payload: payload.endswith(b"B"))
+        second = hub.register_passive_waiter(lambda payload: payload.endswith(b"B"))
         self.writer.sendall(b"B")
         self.assertEqual(hub.wait(second, timeout=0.1, claim_passive=True), b"B")
 

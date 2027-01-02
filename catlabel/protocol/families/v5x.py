@@ -5,37 +5,23 @@ import hmac
 
 from ...raster import PixelFormat
 from ..encoding import pack_line
-from ..family import ProtocolFamily
-from ..packet import make_packet, prefixed_packet_length, prefixed_packet_opcode
+from ..packet import make_packet
 from ..plan import ProtocolPlan
 from ..steps import ProtocolStep, ProtocolWriteChannel
 from ..types import ImageEncoding, ImagePipelineConfig, PaperMode
-from .base import PrintJobRequest, ProtocolBehavior, SplitWritePlan
+from .base import PrintJobRequest, ProtocolBehavior
 
 
 def _hex_bytes(value: str) -> bytes:
     return bytes.fromhex(value)
 
 
-V5X_SERVICE_UUID = "0000ae30-0000-1000-8000-00805f9b34fb"
-V5X_BULK_DATA_UUID = "0000ae03-0000-1000-8000-00805f9b34fb"
-V5X_NOTIFY_UUID = "0000ae02-0000-1000-8000-00805f9b34fb"
-
 # Fixed packets and notify markers used by the V5X BLE workflow.
 V5X_GET_SERIAL_PACKET = _hex_bytes("2221A70000000000")
 V5X_CONNECT_INIT_PACKET = _hex_bytes("2221B10001000000FF")
 V5X_STATUS_POLL_PACKET = _hex_bytes("2221A300020000000000")
 V5X_FINALIZE_PACKET = _hex_bytes("2221AD000100000000")
-V5X_NOTIFY_GET_SERIAL_ACK = _hex_bytes("2221A7000000")
-V5X_NOTIFY_START_READY = _hex_bytes("2221AA0000")
-V5X_NOTIFY_START_PRINT_OK = _hex_bytes("2221A9000000")
-V5X_NOTIFY_TRIGGER_STATUS_POLL = _hex_bytes("2221B20000")
-V5X_NOTIFY_IDLE_GET_SERIAL = _hex_bytes("2221A60000")
 
-_MANUAL_MOTION_PAYLOAD = bytes([0x05, 0x00])
-V5X_LABEL_MODE_SUFFIX = _hex_bytes("30010000")
-V5X_GRAY_MODE_SUFFIX = _hex_bytes("30020000")
-V5X_STANDARD_MODE_SUFFIX = _hex_bytes("30000000")
 V5X_GRAY_MODE = 0x02
 V5X_GRAY_LABEL_MODE = 0x03
 # Firmware blackening 1-5 maps to different density bytes for dot and gray
@@ -83,22 +69,6 @@ def _gray_payload(raster) -> bytes:
     raise ValueError("V5X gray jobs require GRAY4 or GRAY8 raster data")
 
 
-def advance_paper_cmd(
-    _dpi: int,
-    protocol_family: ProtocolFamily,
-    _protocol_variant: str | None = None,
-) -> bytes:
-    return make_packet(0xA3, _MANUAL_MOTION_PAYLOAD, protocol_family)
-
-
-def retract_paper_cmd(
-    _dpi: int,
-    protocol_family: ProtocolFamily,
-    _protocol_variant: str | None = None,
-) -> bytes:
-    return make_packet(0xA4, _MANUAL_MOTION_PAYLOAD, protocol_family)
-
-
 def _density_payload(request: PrintJobRequest) -> bytes:
     level = max(1, min(5, request.blackening))
     table = (
@@ -130,31 +100,6 @@ def _start_print_packet(height: int, request: PrintJobRequest) -> bytes:
         header
         + height.to_bytes(2, "little")
         + bytes([0x30, _start_print_mode(request), 0x00, 0x00])
-    )
-
-
-def split_print_stream(data: bytes) -> SplitWritePlan:
-    """Split framed V5X controls from an opaque post-A9 raster stream."""
-
-    commands: list[bytes] = []
-    offset = 0
-    while offset < len(data):
-        packet_length = prefixed_packet_length(data, offset, ProtocolFamily.V5X)
-        if packet_length is None:
-            raise ValueError("Incomplete V5X command before raster")
-        packet = data[offset : offset + packet_length]
-        commands.append(packet)
-        offset += packet_length
-        if prefixed_packet_opcode(packet, ProtocolFamily.V5X) == 0xA9:
-            if not data[offset:].endswith(V5X_FINALIZE_PACKET):
-                raise ValueError("V5X raster is missing its finalizer")
-            return SplitWritePlan(
-                commands=tuple(commands),
-                bulk_payload=data[offset : -len(V5X_FINALIZE_PACKET)],
-                trailing_commands=(V5X_FINALIZE_PACKET,),
-            )
-    return SplitWritePlan(
-        commands=tuple(commands), bulk_payload=b"", trailing_commands=()
     )
 
 
@@ -237,8 +182,6 @@ BEHAVIOR = ProtocolBehavior(
         ImageEncoding.V5X_DOT: (PixelFormat.BW1,),
         ImageEncoding.V5X_GRAY: (PixelFormat.GRAY4, PixelFormat.GRAY8),
     },
-    advance_paper_builder=advance_paper_cmd,
-    retract_paper_builder=retract_paper_cmd,
     job_builder=build_job,
     print_controls=("darkness",),
 )

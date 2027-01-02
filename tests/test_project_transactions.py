@@ -22,6 +22,7 @@ from sqlmodel import Session, SQLModel, select
 from catlabel.api import routes_project as routes
 from catlabel.core import database
 from catlabel.core.models import Category, Project
+from catlabel.services import projects
 
 
 def category(
@@ -159,7 +160,7 @@ class ProjectTransactionTests(unittest.TestCase):
         event.listen(self.engine, "before_cursor_execute", hold_first_write)
         try:
             with (
-                patch.object(routes, "_project_write_lock", lock),
+                patch.object(projects, "_project_write_lock", lock),
                 ThreadPoolExecutor(max_workers=2) as executor,
             ):
                 first = executor.submit(route_status, first_action)
@@ -549,10 +550,10 @@ class ProjectTransactionTests(unittest.TestCase):
 
     def test_depth_and_node_limits_precede_writes(self) -> None:
         tree = project()
-        for _ in range(routes.MAX_TREE_DEPTH + 1):
+        for _ in range(projects.MAX_TREE_DEPTH + 1):
             tree = category("nested", [tree])
         self.assertEqual(self.import_tree(tree).status_code, 400)
-        with patch.object(routes, "MAX_TREE_NODES", 2):
+        with patch.object(projects, "MAX_TREE_NODES", 2):
             self.assertEqual(
                 self.import_tree(
                     category(children=[project("A"), project("B")])
@@ -561,7 +562,7 @@ class ProjectTransactionTests(unittest.TestCase):
             )
         self.assertEqual(self.counts(), (0, 0))
         tree = project()
-        for _ in range(routes.MAX_TREE_DEPTH):
+        for _ in range(projects.MAX_TREE_DEPTH):
             tree = category("nested", [tree])
         self.assertEqual(self.import_tree(tree).status_code, 200)
         self.assertEqual(self.counts(), (64, 1))
@@ -661,14 +662,14 @@ class ProjectTransactionTests(unittest.TestCase):
         parent = self.seed_category("parent")
         child = self.seed_category("child", parent)
         self.seed_category("grandchild", child)
-        with patch.object(routes, "MAX_TREE_NODES", 2):
+        with patch.object(projects, "MAX_TREE_NODES", 2):
             self.assertEqual(
                 self.client.get(f"/api/export?category_id={parent}").status_code, 400
             )
             self.assertEqual(
                 self.client.delete(f"/api/categories/{parent}").status_code, 400
             )
-        with patch.object(routes, "MAX_TREE_DEPTH", 1):
+        with patch.object(projects, "MAX_TREE_DEPTH", 1):
             self.assertEqual(
                 self.client.get(f"/api/export?category_id={parent}").status_code, 400
             )

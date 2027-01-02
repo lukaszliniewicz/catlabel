@@ -4,8 +4,6 @@ import unittest
 
 from catlabel.printing.runtime.funny_lx import FunnyLxRuntimeController
 from catlabel.protocol import ImageEncoding, ImagePipelineConfig, ProtocolFamily
-from catlabel.protocol._builders import _build_job
-from catlabel.protocol.commands import advance_paper_cmd, retract_paper_cmd
 from catlabel.protocol.families import get_protocol_behavior
 from catlabel.protocol.families.base import PrintJobRequest
 from catlabel.protocol.families.funny_lx import (
@@ -17,6 +15,7 @@ from catlabel.protocol.families.funny_lx import (
 )
 from catlabel.protocol.steps import ProtocolStep
 from catlabel.raster import PixelFormat, RasterBuffer, RasterSet
+from tests.protocol_jobs import build_job
 from tests.runtime_session_fake import RuntimeSessionFake
 
 
@@ -158,19 +157,6 @@ class FunnyLxRecipeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.standard[0], b"\x5a\x04\x00\x01\x00\x00")
         self.assertEqual(len(session.standard), 2)
 
-    def test_funny_lx_exposes_no_manual_motion_and_rejects_requests(self) -> None:
-        behavior = get_protocol_behavior(ProtocolFamily.FUNNY_LX)
-        self.assertIsNone(behavior.advance_paper_builder)
-        self.assertIsNone(behavior.retract_paper_builder)
-        with self.assertRaisesRegex(
-            ValueError, "does not use prefixed command packets"
-        ):
-            advance_paper_cmd(203, ProtocolFamily.FUNNY_LX)
-        with self.assertRaisesRegex(
-            ValueError, "does not use prefixed command packets"
-        ):
-            retract_paper_cmd(203, ProtocolFamily.FUNNY_LX)
-
 
 class V5GRecipeAdmissionTests(unittest.TestCase):
     def test_v5g_admits_only_bw1_dot_recipes_and_keeps_other_gray_families(
@@ -203,7 +189,7 @@ class V5GRecipeAdmissionTests(unittest.TestCase):
             encoding=ImageEncoding.V5G_GRAY,
         )
         with self.assertRaisesRegex(ValueError, "does not support image encoding"):
-            _build_job(
+            build_job(
                 pixels=[0] * 8,
                 width=8,
                 is_text=False,

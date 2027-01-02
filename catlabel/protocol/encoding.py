@@ -18,7 +18,7 @@ def encode_run(color: int, count: int) -> list[int]:
     return out
 
 
-def rle_encode_line(line: list[int]) -> list[int]:
+def rle_encode_line(line: Sequence[int]) -> list[int]:
     """RLE-encode a 1-bit pixel line (0/1 values)."""
     if not line:
         return []
@@ -57,19 +57,18 @@ def pack_line(line: Sequence[int], lsb_first: bool) -> bytes:
 
 
 def build_line_packets(
-    pixels: list[int],
+    pixels: Sequence[int],
     width: int,
     speed: int,
     image_encoding: ImageEncoding,
     lsb_first: bool,
     protocol_family: ProtocolFamily | str,
-    line_feed_every: int,
+    *,
+    repeat_speed: bool = True,
 ) -> bytes:
-    """Build data packets for all lines of a raster image."""
-    if width % 8 != 0:
-        raise ValueError("Width must be divisible by 8")
+    """Build a data packet per line, and repeat the speed every 200 lines."""
     height = len(pixels) // width
-    width_bytes = width // 8
+    width_bytes = (width + 7) // 8
     out = bytearray()
     for row in range(height):
         line = pixels[row * width : (row + 1) * width]
@@ -87,6 +86,6 @@ def build_line_packets(
             raise ValueError(
                 f"Unsupported legacy image encoding: {image_encoding.value}"
             )
-        if line_feed_every and (row + 1) % line_feed_every == 0:
+        if repeat_speed and (row + 1) % 200 == 0:
             out += make_packet(0xBD, bytes([speed & 0xFF]), protocol_family)
     return bytes(out)

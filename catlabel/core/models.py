@@ -63,16 +63,6 @@ class Settings(SQLModel, table=True):
     intended_media_type: str = "unknown"
 
 
-class Address(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    alias: str
-    name: str
-    street: str
-    zip: str
-    city: str
-    country: str
-
-
 class AIConfig(SQLModel, table=True):
     id: int | None = Field(default=1, primary_key=True)
     provider: str = "openai"  # 'openai', 'gemini', 'vertex_ai', 'custom'

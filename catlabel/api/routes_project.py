@@ -9,44 +9,14 @@ from ..core.database import engine
 from ..core.resource_limits import MAX_REQUEST_BYTES
 from ..services import projects as project_service
 from ..services.projects import (
-    MAX_TREE_DEPTH,
-    MAX_TREE_NODES,
     CategoryCreate,
     CategoryUpdate,
     ProjectCreate,
     ProjectServiceError,
     ProjectUpdate,
-    _delete_category_recursive,
-    _export_tree,
-    _import_tree,
-    _project_detail,
-    _require_category,
-    _revision_error,
-    _validate_import_tree,
-    _validated_name,
 )
 
 router = APIRouter(tags=["Project"])
-_project_write_lock = project_service._project_write_lock
-
-__all__ = [
-    "router",
-    "ProjectCreate",
-    "ProjectUpdate",
-    "CategoryCreate",
-    "CategoryUpdate",
-    "MAX_TREE_NODES",
-    "MAX_TREE_DEPTH",
-    "_project_write_lock",
-    "_validated_name",
-    "_require_category",
-    "_project_detail",
-    "_revision_error",
-    "_delete_category_recursive",
-    "_export_tree",
-    "_validate_import_tree",
-    "_import_tree",
-]
 
 T = TypeVar("T")
 
@@ -64,7 +34,6 @@ def create_project(project: ProjectCreate):
         project_service.create_project,
         project,
         db_engine=engine,
-        _write_lock=_project_write_lock,
     )
 
 
@@ -84,7 +53,7 @@ def list_project_summaries(
 @router.get("/api/projects/{project_id}")
 def get_project(project_id: int):
     project = _service_result(project_service.get_project, project_id, db_engine=engine)
-    return _project_detail(project)
+    return project_service.project_detail(project)
 
 
 @router.put("/api/projects/{project_id}")
@@ -94,7 +63,6 @@ def update_project(project_id: int, project_update: ProjectUpdate):
         project_id,
         project_update,
         db_engine=engine,
-        _write_lock=_project_write_lock,
     )
 
 
@@ -104,7 +72,6 @@ def delete_project(project_id: int):
         project_service.delete_project,
         project_id,
         db_engine=engine,
-        _write_lock=_project_write_lock,
     )
 
 
@@ -119,7 +86,6 @@ def create_category(cat: CategoryCreate):
         project_service.create_category,
         cat,
         db_engine=engine,
-        _write_lock=_project_write_lock,
     )
 
 
@@ -130,8 +96,6 @@ def update_category(cat_id: int, cat_update: CategoryUpdate):
         cat_id,
         cat_update,
         db_engine=engine,
-        max_tree_nodes=MAX_TREE_NODES,
-        _write_lock=_project_write_lock,
     )
 
 
@@ -141,8 +105,6 @@ def delete_category(cat_id: int):
         project_service.delete_category,
         cat_id,
         db_engine=engine,
-        max_tree_nodes=MAX_TREE_NODES,
-        _write_lock=_project_write_lock,
     )
 
 
@@ -157,8 +119,6 @@ def export_filesystem(
         project_id=project_id,
         db_engine=engine,
         artifacts=services and services.artifacts,
-        max_tree_nodes=MAX_TREE_NODES,
-        max_tree_depth=MAX_TREE_DEPTH,
     )
     return JSONResponse(exported)
 
@@ -182,8 +142,6 @@ def import_filesystem(
             payload,
             target_category_id,
             db_engine=engine,
-            max_tree_nodes=MAX_TREE_NODES,
-            max_tree_depth=MAX_TREE_DEPTH,
         )
     finally:
         file.file.close()

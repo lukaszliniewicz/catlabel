@@ -27,7 +27,6 @@ RUNTIME_MODULES = (
     "PIL",
     "pypdfium2",
     "bleak",
-    "serial",
     "crc8",
 )
 AI_MODULES = ("litellm", "google.cloud.aiplatform")

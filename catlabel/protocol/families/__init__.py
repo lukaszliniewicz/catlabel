@@ -13,8 +13,6 @@ from .base import (
     PrintJobRequest,
     ProtocolBehavior,
     ProtocolDefinition,
-    SplitWritePlan,
-    split_prefixed_bulk_stream,
 )
 from .dck import BEHAVIOR as DCK_BEHAVIOR
 from .eleph_hprt_esc import BEHAVIOR as ELEPH_HPRT_ESC_BEHAVIOR
@@ -103,8 +101,6 @@ __all__ = [
     "PrintJobRequest",
     "ProtocolBehavior",
     "ProtocolDefinition",
-    "SplitWritePlan",
     "get_protocol_behavior",
     "get_protocol_definition",
-    "split_prefixed_bulk_stream",
 ]
