@@ -23,7 +23,6 @@ from ...protocol.families.niimbot_core import (
 from ...protocol.status import PrinterStatusCode
 from ...protocol.types import PixelFormat
 from ...rendering.paper_layout import (
-    LabelLayoutError,
     PaperImageLayout,
     plan_image_layout,
     prepare_paper_images,
@@ -639,6 +638,7 @@ class NiimbotClient(BasePrinterClient):
             render_width_px=int(self.hardware_info.get("width_px") or 96),
             label_width_px=self.hardware_info.get("label_width_px"),
             fill_width=False,
+            is_precut=True,
         )
 
     def _prepare_print_image(self, image: Image.Image) -> Image.Image:
@@ -658,14 +658,8 @@ class NiimbotClient(BasePrinterClient):
     ) -> int:
         planned_labels = super().validate_images(images, split_mode)
         layout = self._layout()
-        widest = max(layout.render_width_px, layout.label_width_px or 0)
-        if split_mode and any(image.width > widest for image in images):
-            raise LabelLayoutError(
-                "Pre-cut labels cannot be printed in strips. Turn strips off, or choose "
-                "a label size for this printer."
-            )
         pixels = 0
-        for width, height in plan_image_layout(images, layout):
+        for width, height in plan_image_layout(images, layout, split_mode=split_mode):
             pixels = validate_image_budget(_whole_bytes(width), height, pixels)
         return planned_labels
 
@@ -774,9 +768,11 @@ class NiimbotClient(BasePrinterClient):
     ) -> bytes | None:
         """Ask for a fact that older firmware may not know."""
         packet = await self.send_command(request_code, data, timeout=1.0)
-        if packet is None or packet.type != reply_code:
+        if packet is None:
             return None
-        return packet.data
+        if packet.type == 0xDB and packet.data and packet.data[0] in _FAULTS:
+            raise self._fault(packet, self._stage)
+        return packet.data if packet.type == reply_code else None
 
     async def _choose_recipe(self) -> PrintRecipe:
         """Let the printer say which model and protocol it has.

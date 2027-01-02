@@ -351,12 +351,30 @@ class NiimbotPrintTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_printer_may_ignore_or_not_know_the_reset(self) -> None:
         for code in (RequestCodeEnum.END_PRINT, RequestCodeEnum.ALLOW_PRINT_CLEAR):
-            for reply in (_NO_REPLY, _UNSUPPORTED, NiimbotPacket(0xF4, b"\x00")):
+            refusal = NiimbotPacket(_ACCEPTED[code], b"\x00")
+            for reply in (_NO_REPLY, _UNSUPPORTED, refusal):
                 with self.subTest(code=code.name, reply=reply.type):
                     printer = _Printer()
                     printer.replies[code] = [reply]
                     await _client(printer).print_images([_label()])
                     self.assertEqual(len(printer.rows), 1)
+
+    async def test_a_fault_reported_to_a_question_is_named(self) -> None:
+        for code in (RequestCodeEnum.CONNECT, RequestCodeEnum.GET_INFO):
+            with self.subTest(code=code.name):
+                printer = _Printer()
+                printer.replies[code] = [NiimbotPacket(0xDB, b"\x02")]
+                with self.assertRaises(PrinterNotReadyError) as raised:
+                    await _client(printer).print_images([_label()])
+                self.assertEqual(
+                    raised.exception.reasons, (PrinterStatusCode.PAPER_OUT,)
+                )
+                self.assertEqual(printer.rows, [])
+                # Firmware that does not know the question may answer with any error.
+                printer = _Printer()
+                printer.replies[code] = [NiimbotPacket(0xDB, b"\x7f")]
+                await _client(printer).print_images([_label()])
+                self.assertEqual(len(printer.rows), 1)
 
     async def test_a_batch_waits_while_the_printer_is_still_printing(self) -> None:
         printer = _Printer()

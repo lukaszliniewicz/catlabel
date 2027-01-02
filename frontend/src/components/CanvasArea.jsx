@@ -5,7 +5,7 @@ import CanvasPagePreview from './CanvasPagePreview';
 import CanvasCapture from './CanvasCapture';
 import useCanvasKeyboard from './useCanvasKeyboard';
 import useCanvasInteractions from './useCanvasInteractions';
-import { labelFit, printWidthPx } from '../domain/labelFit';
+import { isTurned, labelFit, printWidthPx } from '../domain/labelFit';
 import { getPageIndices, getPageItems, getPageLayout } from '../utils/canvasPages';
 
 const WORKSPACE_PAD = 40;
@@ -94,6 +94,8 @@ export default function CanvasArea() {
   const fit = selectedPrinterInfo?.width_px
     ? labelFit({ canvasWidth, canvasHeight, isRotated, splitMode }, selectedPrinterInfo, paperKey) : null;
   const marginPx = fit?.kind === 'margins' ? fit.marginPx : 0;
+  const showsJoins = fit ? fit.kind === 'strips' : splitMode;
+  const runsAlong = fit ? isTurned(isRotated, selectedPrinterInfo, paperKey) : isRotated;
   const visibleRecords = (batchRecords || [{}]).slice(0, 10);
   
   const pages = getPageIndices({ items, pageLayouts, currentPage });
@@ -130,7 +132,7 @@ export default function CanvasArea() {
                 <CanvasPagePreview key={`${rIdx}-${pageIndex}`} pageIndex={pageIndex} pageNumber={pageIdx + 1} pageCount={pages.length}
                   pageItems={pageItems} layout={layout} record={record} isActive={isActive} showControls={showControls}
                   isSelectedForPrint={isSelectedForPrint} rootRef={containerRef}
-                  view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds, selectedItem, stagePos }}
+                  view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode: showsJoins, isRotated: runsAlong, printPx, marginPx, selectedIds, selectedItem, stagePos }}
                   interactions={{ isPanning, trRef, snapLines, selectionBox, setSelectionBox, setStagePos, handleDragMove, handleDragEnd, handleItemPointerDown }}
                   actions={{ setCurrentPage, togglePageForPrint, printPages, deletePage, selectItem }} />
               );

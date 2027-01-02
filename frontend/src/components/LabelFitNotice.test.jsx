@@ -50,6 +50,20 @@ test('offers strips on a roll, and a choice of sizes', () => {
   expect(container.textContent).toContain('Prints as 3 strips');
 });
 
+test('turns strips off where the paper does not allow them', () => {
+  show(d110, { canvasWidth: 320, canvasHeight: 96, splitMode: true });
+  expect(container.textContent).toContain('this printer prints 12 mm. Labels of a fixed size cannot be printed in strips.');
+  click('Turn strips off');
+  expect(useStore.getState().splitMode).toBe(false);
+  expect(container.textContent).toContain('It will shrink to 30%');
+});
+
+test('compares both sides with a sheet', () => {
+  show({ ...roll, width_px: 1616, papers: [{ key: 'folder', width_px: 1616, height_px: 2300 }] }, { canvasWidth: 1616, canvasHeight: 4600 });
+  expect(container.textContent).toContain('The label is 202.2 mm by 575.6 mm, but this paper takes 202.2 mm by 287.8 mm. It will shrink to 50% of its size.');
+  expect(button('Print in strips')).toBeUndefined();
+});
+
 test('explains the margins of a wider label', () => {
   show(d110, { canvasWidth: 240, canvasHeight: 120, isRotated: true });
   expect(container.textContent).toBe('This printer prints 12 mm of the 15 mm label. The shaded edges stay blank.');

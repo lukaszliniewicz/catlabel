@@ -54,6 +54,7 @@ class PaperImageLayout:
     rotation_degrees: int = 0
     fill_width: bool = True
     label_width_px: int | None = None
+    is_precut: bool = False
 
     def __post_init__(self) -> None:
         validate_image_budget(self.render_width_px, 1)
@@ -121,6 +122,11 @@ def _build_image_plan(
         head_width = layout.render_width_px
         has_margins = head_width < rotated_width <= (layout.label_width_px or 0)
         is_split = split_mode and rotated_width > head_width and not has_margins
+        if is_split and layout.is_precut:
+            raise LabelLayoutError(
+                "Pre-cut labels cannot be printed in strips. Turn strips off, or choose "
+                "a label size for this printer."
+            )
         if is_split and layout.render_height_px is not None:
             raise LabelLayoutError(
                 "Labels of a fixed size cannot be printed in strips. Turn strips off, "

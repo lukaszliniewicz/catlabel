@@ -101,9 +101,10 @@ class DocumentEditTests(unittest.TestCase):
             (group["x"], group["y"], group["width"], group["rotation"]),
             (30, 15, 150, 90),
         )
-        self.assertEqual(
-            (group["children"][0]["size"], group["children"][0]["x"]), (30, 7.5)
-        )
+        text = group["children"][0]
+        self.assertEqual((text["size"], text["x"]), (30, 7.5))
+        # Without a width of its own, it was drawn in 100 dots.
+        self.assertEqual(text["width"], 150)
         self.assertEqual(apply_operations(original, [size])["items"], original["items"])
 
 

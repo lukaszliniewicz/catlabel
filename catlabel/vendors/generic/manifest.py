@@ -19,6 +19,8 @@ def _papers(model: Any) -> list[dict]:
             "label": paper.label,
             "paper_mode": paper.paper_mode,
             "width_px": paper.render_width_px,
+            "height_px": paper.render_height_px,
+            "rotation": paper.rotation_degrees,
         }
         for paper in model.paper_presets
     ]

@@ -67,9 +67,11 @@ def seed_default_presets(db_engine: Engine = engine) -> None:
         for stored in session.exec(select(LabelPreset)).all():
             size = (stored.name, stored.width_mm, stored.height_mm)
             if stored.is_rotated and size in _TURNED_PRESETS:
-                session.delete(stored)
-            else:
-                names.add(stored.name)
+                if stored.border == "none" and not stored.split_mode:
+                    session.delete(stored)
+                    continue
+                stored.is_rotated = False  # Somebody has made this one their own.
+            names.add(stored.name)
         for preset in VendorRegistry.get_all_presets():
             if preset["name"] not in names:
                 session.add(LabelPreset(**preset))

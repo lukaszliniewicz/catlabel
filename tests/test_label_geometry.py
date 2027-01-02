@@ -180,6 +180,14 @@ class NiimbotGeometryTests(unittest.TestCase):
             with self.assertRaisesRegex(LabelLayoutError, "Pre-cut labels"):
                 client.validate_images([wide], split_mode=True)
             self.assertEqual(client.validate_images([fits], split_mode=True), 1)
+        d30 = PhomemoClient(
+            SimpleNamespace(address="AA:BB:CC:DD:EE:FF"), _model("D30"), None, None
+        )
+        with _design(240, 40) as wide, _design(96, 320) as fits:
+            with self.assertRaisesRegex(LabelLayoutError, "Pre-cut labels"):
+                d30.validate_images([wide], split_mode=True)
+            self.assertEqual(d30.validate_images([wide]), 1)
+            self.assertEqual(d30.validate_images([fits], split_mode=True), 1)
 
 
 class PresetTests(unittest.TestCase):
@@ -202,6 +210,15 @@ class PresetTests(unittest.TestCase):
                         name=name, width_mm=width_mm, height_mm=height_mm, **old
                     )
                 )
+            session.add(
+                LabelPreset(
+                    name="Phomemo M-Series (40x30mm)",
+                    width_mm=40,
+                    height_mm=30,
+                    border="box",
+                    **old,
+                )
+            )
             session.commit()
 
         for _start in range(2):
@@ -216,6 +233,9 @@ class PresetTests(unittest.TestCase):
                 self.assertTrue(small.is_rotated)
                 self.assertFalse(stored["Pre-cut: Niimbot B1/B21 50x30mm"].is_rotated)
                 self.assertTrue(stored["My own label"].is_rotated)
+                # Somebody has added a border to this one.
+                changed = stored["Phomemo M-Series (40x30mm)"]
+                self.assertEqual((changed.is_rotated, changed.border), (False, "box"))
 
 
 class PlanWarningTests(unittest.TestCase):
@@ -245,12 +265,51 @@ class PlanWarningTests(unittest.TestCase):
 
         (strips,) = _fit_warnings(self._document(105, 148, splitMode=True), m200, None)
         self.assertIn("2 strips", strips)
+        with self.assertRaisesRegex(ValueError, "cannot be printed in strips"):
+            _fit_warnings(self._document(40, 12, splitMode=True), d110, None)
 
     def test_the_chosen_paper_sets_the_printed_width(self) -> None:
-        printer = {"width_px": 1600, "papers": [{"key": "small", "width_px": 400}]}
+        wide = {"key": "wide", "paper_mode": "plain", "width_px": 1600}
+        small = {"key": "small", "paper_mode": "tag", "width_px": 400}
+        printer = {"width_px": 1600, "papers": [wide, small]}
         document = self._document(100, 50)
         self.assertEqual(_fit_warnings(document, printer, None), [])
         self.assertEqual(len(_fit_warnings(document, printer, "small")), 1)
+        self.assertEqual(len(_fit_warnings(document, printer, None, "tag")), 1)
+
+    def test_a_sheet_is_measured_both_ways(self) -> None:
+        printer = _model("APA49_123")
+        sheet = "luck_a4_folder_a5"
+        paper = next(paper for paper in printer["papers"] if paper["key"] == sheet)
+        design = {
+            "width": paper["width_px"],
+            "height": paper["height_px"],
+            "dpi": printer["dpi"],
+            "isRotated": False,
+            "splitMode": False,
+        }
+        self.assertEqual(_fit_warnings(design, printer, sheet), [])
+        longer = {**design, "height": 2 * paper["height_px"]}
+        (shrunk,) = _fit_warnings(longer, printer, sheet)
+        self.assertIn("this paper takes", shrunk)
+        self.assertIn("50% of its size", shrunk)
+        with self.assertRaisesRegex(ValueError, "cannot be printed in strips"):
+            wider = {**design, "width": 4000, "splitMode": True}
+            _fit_warnings(wider, printer, sheet)
+
+    def test_a_paper_that_turns_the_label_is_counted(self) -> None:
+        printer = _model("S001")
+        roll = "yk_snap_catalog_plain_15"
+        document = {
+            "width": 280,
+            "height": printer["width_px"],
+            "dpi": 203,
+            "isRotated": False,
+            "splitMode": False,
+        }
+        self.assertEqual(_fit_warnings(document, printer, roll), [])
+        (shrunk,) = _fit_warnings({**document, "isRotated": True}, printer, roll)
+        self.assertIn("will shrink", shrunk)
 
     def test_a_design_for_another_resolution_is_refused(self) -> None:
         document = self._document(40, 30)

@@ -33,6 +33,10 @@ interface Paper {
   label: string;
   paper_mode: string | null;
   width_px?: number;
+  /** Only for paper of a fixed length. */
+  height_px?: number | null;
+  /** How far this paper turns a label on its way to the head, in degrees. */
+  rotation?: number;
   [metadata: string]: unknown;
 }
 
@@ -219,6 +223,8 @@ const isPrinterCapability = (value: unknown): value is PrinterCapability => (
 const isPaper = (value: unknown): value is Paper => (
   isRecord(value) && isString(value.key) && isString(value.label) && isNullableString(value.paper_mode)
   && hasOptionalField(value, 'width_px', isFiniteNumber)
+  && hasOptionalField(value, 'height_px', isNullableFiniteNumber)
+  && hasOptionalField(value, 'rotation', isFiniteNumber)
 );
 
 const isLabelSize = (value: unknown): value is LabelSize => (

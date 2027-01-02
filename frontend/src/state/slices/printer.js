@@ -45,10 +45,11 @@ export const createPrinterSlice = (set, get) => ({
     try {
       const { models } = await apiJson('/api/printers/supported_models', {}, { validate: isPrinterSupportedModelsResponse });
       const current = new Map(models.map(model => [`manual-${model.model_id}`, model]));
-      set(state => ({ manualPrinters: state.manualPrinters.map(printer => {
-        const model = current.get(printer.address);
+      const refresh = printer => {
+        const model = current.get(printer?.address);
         return model ? { ...printer, ...model, name: `Offline: ${model.name}` } : printer;
-      }) }));
+      };
+      set(state => ({ manualPrinters: state.manualPrinters.map(refresh), selectedPrinterInfo: refresh(state.selectedPrinterInfo) }));
     } catch (error) { console.error('Offline profiles were not refreshed', error); }
   },
   restorePrinterChoice: async () => {

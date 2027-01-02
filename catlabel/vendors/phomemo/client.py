@@ -163,6 +163,7 @@ class PhomemoClient(BasePrinterClient):
         return PaperImageLayout(
             render_width_px=int(self.hardware_info.get("width_px") or 384),
             fill_width=self._family() not in _LABEL_WIDE_FAMILIES,
+            is_precut=self.hardware_info.get("media_type") == "pre-cut",
         )
 
     def _family(self) -> str:

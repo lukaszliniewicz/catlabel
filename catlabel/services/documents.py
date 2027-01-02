@@ -207,6 +207,11 @@ def _scale_element(element: JsonObject, scale: float) -> None:
     """Keep an element's printed size when the document's resolution changes."""
     if scale == 1:
         return
+    # An element without a size is drawn in this many dots at any resolution.
+    if not element.get("width"):
+        element["width"] = 100
+    if not element.get("height") and element.get("type") in {"barcode", "image"}:
+        element["height"] = 50
     for key in _ELEMENT_LENGTHS:
         value = element.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
