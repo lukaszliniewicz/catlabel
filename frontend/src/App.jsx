@@ -3,6 +3,8 @@ import Sidebar from './components/Sidebar';
 import Toolbar from './components/Toolbar';
 import CanvasArea from './components/CanvasArea';
 import PropertiesPanel from './components/PropertiesPanel';
+import DocumentHeader from './components/DocumentHeader';
+import DocumentRecovery from './components/DocumentRecovery';
 import DocumentStatus from './components/DocumentStatus';
 import ProjectSwitchDialog from './components/ProjectSwitchDialog';
 import LazyFeature from './components/LazyFeature';
@@ -116,6 +118,8 @@ function App() {
           <button type="button" aria-expanded={isStatusOpen} onClick={openStatus} className="min-h-10 rounded-sm border border-neutral-400 px-3 text-sm">Status{statusNeedsAttention && <span className="ml-1 text-amber-600" aria-label="Needs attention">●</span>}</button>
           <button type="button" aria-expanded={isPropertiesOpen} onClick={toggleProperties} className="min-h-10 rounded-sm border border-neutral-400 px-3 text-sm">Properties</button>
         </div>}
+        <DocumentHeader />
+        <DocumentRecovery />
         <Toolbar />
         <CanvasArea />
       </div>

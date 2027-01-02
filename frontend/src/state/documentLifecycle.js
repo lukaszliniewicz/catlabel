@@ -20,14 +20,14 @@ export const withDocumentLifecycle = (config) => (set, get, api) => {
     const replacement = options.document === 'replace' || replace;
     const detached = options.document === 'detach';
     if (detached) baseline = null;
-    if (replacement) baseline = options.dirty ? null : documentSnapshot(next);
+    if (replacement) baseline = documentSnapshot(next);
     if (options.savedDocument) baseline = options.savedDocument;
+    if (options.dirty) baseline = null;
     const dirty = !baseline || DOCUMENT_KEYS.some(key => baseline[key] !== next[key]);
     const sessionChanged = replacement || detached;
-    const saveStatus = options.savedDocument ? (dirty ? 'dirty' : 'saved')
-      : replacement || detached ? (dirty ? 'dirty' : 'saved')
-      : changed && next.saveStatus !== 'saving' ? (dirty ? 'dirty' : 'saved')
-      : next.saveStatus;
+    const isCompared = sessionChanged || options.savedDocument || options.dirty
+      || (changed && next.saveStatus !== 'saving');
+    const saveStatus = isCompared ? (dirty ? 'dirty' : 'saved') : next.saveStatus;
     set({ ...patch,
       documentSessionId: (previous.documentSessionId || 0) + Number(sessionChanged),
       documentRevision: (previous.documentRevision || 0) + Number(changed || sessionChanged),

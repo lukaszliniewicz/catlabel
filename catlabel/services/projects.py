@@ -84,8 +84,15 @@ def _validated_canvas_state(canvas_state: dict[str, Any]) -> dict[str, Any]:
         raise ProjectServiceError(400, "Unsupported document version.")
     try:
         return normalize_document(canvas_state)
-    except (RecursionError, TypeError, ValueError, ValidationError) as exc:
-        raise ProjectServiceError(400, "Invalid canonical document.") from exc
+    except (RecursionError, TypeError, ValueError) as exc:
+        reason = str(exc)
+        if isinstance(exc, ValidationError):
+            first = exc.errors()[0]
+            place = ".".join(str(part) for part in first["loc"])
+            reason = f"{first['msg']} ({place})."
+        raise ProjectServiceError(
+            400, f"This design cannot be saved. {reason}"
+        ) from exc
 
 
 def _sync_managed_assets(

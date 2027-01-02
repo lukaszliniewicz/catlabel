@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from sqlmodel import Session, SQLModel, select
 from catlabel.core.models import Category, Project
 from catlabel.services import projects
 from catlabel.services.artifacts import ArtifactPin, ArtifactRecord, ArtifactStore
+from catlabel.services.documents import create_document
 
 
 class ProjectServiceTests(unittest.TestCase):
@@ -49,6 +51,45 @@ class ProjectServiceTests(unittest.TestCase):
             session.add(record)
             session.commit()
         return artifact_id
+
+    def save(self, **changes: Any) -> dict[str, Any]:
+        document = create_document(50, 30) | changes
+        saved = projects.create_project(
+            projects.ProjectCreate(name="Labels", canvas_state=document),
+            db_engine=self.engine,
+        )
+        return json.loads(saved.canvas_state_json)
+
+    def test_a_batch_too_large_to_print_at_once_can_be_saved(self) -> None:
+        records = [{"name": str(number)} for number in range(1000)]
+        saved = self.save(batchRecords=records, printCopies=5, width=4000, height=4000)
+        self.assertEqual(saved["batchRecords"], records)
+
+    def test_a_refused_design_says_why(self) -> None:
+        for changes, reason in (
+            ({"batchRecords": [{}] * 1001}, "at most 1000 items.*batchRecords"),
+            ({"currentPage": 3}, "Current page must exist"),
+        ):
+            with (
+                self.subTest(reason=reason),
+                self.assertRaisesRegex(
+                    projects.ProjectServiceError, f"cannot be saved.*{reason}"
+                ) as refused,
+            ):
+                self.save(**changes)
+            self.assertEqual(refused.exception.status_code, 400)
+
+    def test_copied_groups_with_repeated_ids_can_be_saved(self) -> None:
+        text = {"id": "text", "type": "text", "text": "Tea", "pageIndex": 0}
+        group = {"type": "group", "pageIndex": 0, "children": [text]}
+        copies = [copy.deepcopy(group) | {"id": name} for name in ("one", "two")]
+        items = self.save(items=copies)["items"]
+        self.assertEqual([item["id"] for item in items], ["one", "two"])
+        children = [item["children"][0] for item in items]
+        self.assertEqual([child["text"] for child in children], ["Tea", "Tea"])
+        self.assertEqual(len({child["id"] for child in children}), 2)
+        with self.assertRaisesRegex(projects.ProjectServiceError, "must be unique"):
+            self.save(items=[text, text])
 
     def asset_state(self, artifact_id: str) -> dict[str, Any]:
         return {

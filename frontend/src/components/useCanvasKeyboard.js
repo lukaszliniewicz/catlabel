@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { ignoreCanvasShortcut } from '../utils/canvasShortcuts';
+import { ignoreCanvasShortcut, shortcutLetter } from '../utils/canvasShortcuts';
 
 export default function useCanvasKeyboard() {
   const [isPanning, setIsPanning] = useState(false);
@@ -9,10 +9,11 @@ export default function useCanvasKeyboard() {
       if (ignoreCanvasShortcut(event)) return;
       if (event.code === 'Space') { event.preventDefault(); setIsPanning(true); }
       const { selectedIds, deleteSelectedItems, moveSelectedItems, undo, redo } = useStore.getState();
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      const letter = shortcutLetter(event);
+      if (letter === 'z') {
         event.preventDefault(); if (event.shiftKey) redo(); else undo(); return;
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; }
+      if (letter === 'y') { event.preventDefault(); redo(); return; }
       if (!selectedIds.length) return;
       if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelectedItems(); }
       const step = event.shiftKey ? 10 : 1;

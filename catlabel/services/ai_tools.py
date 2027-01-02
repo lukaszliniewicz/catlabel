@@ -740,6 +740,7 @@ def tool_load_project(args, canvas_state, cw, ch):
     canvas_state.setdefault("__actions__", []).append(
         {
             "action": "loaded_project_id",
+            "name": proj.name,
             "project_id": proj.id,
             "revision": proj.revision,
         }
@@ -777,7 +778,8 @@ def tool_save_project(args, canvas_state, cw, ch):
     canvas_state["__project_revision__"] = proj.revision
     canvas_state.setdefault("__actions__", []).append(
         {
-            "action": "loaded_project_id",
+            "action": "saved_project_id",
+            "name": proj.name,
             "project_id": proj.id,
             "revision": proj.revision,
         }
@@ -834,7 +836,8 @@ def tool_update_project(args, canvas_state, cw, ch):
     canvas_state["__project_revision__"] = proj.revision
     canvas_state.setdefault("__actions__", []).append(
         {
-            "action": "loaded_project_id",
+            "action": "saved_project_id",
+            "name": proj.name,
             "project_id": proj.id,
             "revision": proj.revision,
         }
@@ -929,6 +932,7 @@ def tool_clear_canvas(args, canvas_state, cw, ch):
     ]
     canvas_state.pop("__project_id__", None)
     canvas_state.pop("__project_revision__", None)
+    canvas_state.setdefault("__actions__", []).append({"action": "detached_project"})
     return "Canvas cleared and reset to WYSIWYG mode."
 
 
@@ -942,6 +946,35 @@ def tool_trigger_ui_action(args, canvas_state, cw, ch):
     return "Confirmation required: Review the labels, copies and printer, then use Print in the app. The assistant has not sent a print job."
 
 
+# Tools that change the design. The others read, save or ask.
+_DESIGN_TOOLS = frozenset(
+    {
+        "add_barcode_or_qrcode",
+        "add_text_element",
+        "apply_preset",
+        "apply_template",
+        "clear_canvas",
+        "set_batch_records",
+        "set_canvas_dimensions",
+        "set_canvas_orientation",
+        "set_page_layout",
+    }
+)
+
+
+def _design(canvas_state: dict) -> str:
+    """Describe the design as it is stored, where 1 and true are different."""
+    stored = {k: v for k, v in canvas_state.items() if not k.startswith("__")}
+    return json.dumps(stored, sort_keys=True)
+
+
 def execute_tool(name: str, args: dict, canvas_state: dict) -> str:
     cw, ch = _canvas_size(canvas_state)
-    return ToolRegistry.execute(name, args, canvas_state, cw, ch)
+    before = _design(canvas_state) if name in _DESIGN_TOOLS else None
+    result = ToolRegistry.execute(name, args, canvas_state, cw, ch)
+    if before is not None and before != _design(canvas_state):
+        # The editor shows a design as unsaved if it changed after opening or saving.
+        for action in canvas_state.get("__actions__", []):
+            if action["action"] in {"loaded_project_id", "saved_project_id"}:
+                action["edited"] = True
+    return result

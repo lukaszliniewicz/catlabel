@@ -131,6 +131,37 @@ describe('editor store correctness', () => {
     expect(useStore.getState()).toMatchObject({ currentDpi: 203, canvasWidth: 406, canvasHeight: 203 });
   });
 
+  test('choosing a printer leaves an untouched design untouched', async () => {
+    const info = { address: 'printer', dpi: 300, media_type: 'pre-cut', model_id: 'd110', width_px: 384 };
+    vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new Error('No saved settings'));
+    useStore.getState().hydrateCanvasState({ width: 384, height: 384, items: [] }, { resetHistory: true });
+    await useStore.getState().setSelectedPrinter('printer', info);
+    expect(useStore.getState()).toMatchObject({ currentDpi: 300, canvasWidth: 472, isDocumentDirty: false, saveStatus: 'saved', canUndo: false });
+
+    openProject({ id: 42, revision: 1, canvas_state: { dpi: 300, width: 600, height: 300, items: [],
+      pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: { id: 'title_subtitle', params: { title: 'Tea' } } }] } });
+    const { pageLayouts } = useStore.getState();
+    await useStore.getState().setSelectedPrinter('other', { ...info, address: 'other' });
+    expect(useStore.getState().pageLayouts).toBe(pageLayouts);
+    expect(useStore.getState()).toMatchObject({ isDocumentDirty: false, currentProjectId: 42 });
+    await useStore.getState().setSelectedPrinter('coarse', { ...info, address: 'coarse', dpi: 203 });
+    expect(useStore.getState()).toMatchObject({ canvasWidth: 406, isDocumentDirty: true });
+  });
+
+  test('choosing a printer of the same size keeps what undo took out', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new Error('No saved settings'));
+    useStore.getState().hydrateCanvasState({ width: 384, height: 384, items: [] }, { resetHistory: true });
+    useStore.getState().addItem({ id: 'kept', type: 'text', text: 'Tea' });
+    vi.advanceTimersByTime(450);
+    useStore.getState().undo();
+    await useStore.getState().setSelectedPrinter('printer', { address: 'printer', dpi: 203, media_type: 'continuous', width_px: 384 });
+    vi.advanceTimersByTime(450);
+    useStore.getState().redo();
+    expect(useStore.getState().items).toMatchObject([{ id: 'kept' }]);
+    vi.useRealTimers();
+  });
+
   test('AI setters accept React-style functional updaters', () => {
     useStore.setState({ aiMessages: [], aiSessionUsage: { tokens: 1 } });
     useStore.getState().setAiMessages((messages) => [...messages, { role: 'user', content: 'hello' }]);

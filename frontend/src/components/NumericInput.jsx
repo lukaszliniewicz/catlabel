@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '../store';
+import { shortcutLetter } from '../utils/canvasShortcuts';
 
 /** Browsers report a click on the field's own small arrows without a typing action. */
 const isTyping = event => Boolean(event.nativeEvent.inputType) && event.nativeEvent.inputType !== 'insertReplacementText';
@@ -35,7 +36,7 @@ export function NumberField({ value, onCommit, onStep, onLeave, min = -Infinity,
     onChange={event => (isTyping(event) ? setDraft : commit)(event.target.value)}
     onBlur={() => { commitDraft.current(); onLeave?.(); }}
     onKeyDown={event => {
-      if (event.key === 'Enter') commitDraft.current();
+      if (event.key === 'Enter' || shortcutLetter(event) === 's') commitDraft.current();
       else if (event.key === 'Escape' && draft !== null) { event.stopPropagation(); setDraft(null); }
       else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();

@@ -97,6 +97,65 @@ class EditorTests(EditorTestCase):
         self.page.keyboard.press("Escape")
         expect(size).to_have_value(f"{before + 0.5:g}")
 
+    def test_what_the_editor_makes_can_be_saved_and_opened_again(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="QR Code", exact=True).click()
+        page.get_by_role("button", name="Text: Text").press("Shift+Space")
+        page.get_by_role("button", name="Group", exact=True).click()
+        page.get_by_role("tab", name="Canvas and printer").click()
+        page.get_by_role("button", name="Duplicate page").click()
+        page.get_by_role("tab", name="Batch data").click()
+        page.get_by_role("button", name="Import CSV").click()
+        dialog = page.get_by_role("dialog", name="Import batch data")
+        rows = "name\n" + "".join(f"Jam {number}\n" for number in range(1000))
+        dialog.locator("input[type=file]").set_input_files(
+            {"name": "jam.csv", "mimeType": "text/csv", "buffer": rows.encode()}
+        )
+        expect(dialog.get_by_role("status")).to_contain_text("1,000 rows")
+        dialog.get_by_role("button", name="Apply").click()
+
+        header = page.locator("header")
+        expect(header).to_contain_text("Unsaved changes")
+        page.keyboard.press("ControlOrMeta+s")
+        naming = page.get_by_role("dialog", name="Save design")
+        naming.get_by_label("Name").fill("Jam")
+        naming.get_by_role("button", name="Save").click()
+        expect(naming).to_be_hidden()
+        expect(header.get_by_role("heading")).to_have_text("Jam")
+        expect(header.get_by_role("status")).to_have_text("Saved")
+
+        page.reload()
+        expect(header.get_by_role("heading")).to_have_text("Untitled design")
+        page.get_by_role("treeitem", name="Jam").get_by_text("Jam").click()
+        expect(header.get_by_role("heading")).to_have_text("Jam")
+        expect(header.get_by_role("status")).to_have_text("Saved")
+        groups = page.evaluate(
+            """async () => {
+                const load = async path => (await fetch(path, { headers: { 'X-CatLabel-Client': '1' } })).json();
+                const { projects: [{ id }] } = await load('/api/projects/summaries');
+                const project = await load(`/api/projects/${id}`);
+                return project.canvas_state.items.map(item => item.children.map(child => child.id));
+            }"""
+        )
+        self.assertEqual([len(group) for group in groups], [2, 2])
+        self.assertEqual(len({child for group in groups for child in group}), 4)
+
+    def test_work_left_unsaved_is_offered_and_new_work_is_kept_too(self) -> None:
+        page = self.page
+        page.on("dialog", lambda dialog: dialog.accept())
+        for name in ("Add Text", "QR Code"):
+            page.get_by_role("button", name=name, exact=True).click()
+            page.reload()
+            expect(page.get_by_text("was kept in this browser")).to_be_visible()
+        expect(page.get_by_text("1 more will be offered after this")).to_be_visible()
+        page.get_by_role("button", name="Recover", exact=True).click()
+        expect(page.locator("header")).to_contain_text("Unsaved changes")
+        expect(page.get_by_role("button", name="Text: Text")).to_be_hidden()
+        expect(page.get_by_text("was kept in this browser")).to_be_visible()
+        page.get_by_role("button", name="Discard", exact=True).click()
+        expect(page.get_by_text("was kept in this browser")).to_be_hidden()
+
 
 if __name__ == "__main__":
     unittest.main()

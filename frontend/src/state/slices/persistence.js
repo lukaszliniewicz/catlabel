@@ -17,10 +17,15 @@ export const createPersistenceSlice = (set, get) => ({
     if (!pending) return false;
     return get().loadProject(pending.summary, pending);
   },
-  setCurrentProjectId: (id, revision = null) => set({
+  /** Continue as the project that the assistant saved this design to.
+   * If it changed the design afterwards, no state in the editor is the saved one. */
+  adoptSavedProject: (id, revision, isSaved) => set({
     currentProjectId: id,
     currentProjectRevision: Number.isInteger(revision) && revision > 0 ? revision : null
-  }),
+  }, false, { history: 'skip', ...(isSaved ? { savedDocument: documentSnapshot(get()) } : { dirty: true }) }),
+  /** Keep the design, but no longer as the saved project it came from. */
+  detachProject: () => set({ currentProjectId: null, currentProjectRevision: null }, false,
+    { history: 'skip', document: 'detach' }),
   fetchProjects: async () => {
     try {
       const loadSummaries = async () => {
@@ -85,9 +90,7 @@ export const createPersistenceSlice = (set, get) => ({
       }
       const deletedProjects = new Set(get().projects.filter(project => descendants.has(project.category_id)).map(project => project.id));
       await apiFetch(`/api/categories/${id}`, { method: 'DELETE' });
-      if (deletedProjects.has(get().currentProjectId)) {
-        set({ currentProjectId: null, currentProjectRevision: null }, false, { history: 'skip', document: 'detach' });
-      }
+      if (deletedProjects.has(get().currentProjectId)) get().detachProject();
       get().fetchProjects();
       return true;
     } catch (e) {
@@ -117,7 +120,9 @@ export const createPersistenceSlice = (set, get) => ({
       if (!isObjectPayload(data) || data.id === undefined) throw new Error('The saved project response is malformed.');
       if (!Number.isInteger(data.revision) || data.revision < 1) throw new Error('The saved project revision is missing.');
       if (get().documentSessionId === session) {
-        set({ currentProjectId: data.id, currentProjectRevision: data.revision }, false,
+        // Show the name at once, before the list is fetched again.
+        const project = { id: data.id, name, category_id: categoryId, revision: data.revision };
+        set({ currentProjectId: data.id, currentProjectRevision: data.revision, projects: [...get().projects, project] }, false,
           { history: 'skip', savedDocument: snapshot });
       }
       get().fetchProjects();
@@ -186,9 +191,7 @@ export const createPersistenceSlice = (set, get) => ({
     try {
       await apiFetch(`/api/projects/${id}`, { method: 'DELETE' });
       get().fetchProjects();
-      if (get().currentProjectId === id) {
-        set({ currentProjectId: null, currentProjectRevision: null }, false, { history: 'skip', document: 'detach' });
-      }
+      if (get().currentProjectId === id) get().detachProject();
       return true;
     } catch (e) {
       console.error(e);
@@ -221,7 +224,8 @@ export const createPersistenceSlice = (set, get) => ({
       get().hydrateCanvasState(proj.canvas_state, {
         currentProjectId: proj.id,
         currentProjectRevision: proj.revision ?? null,
-        resetHistory: true
+        resetHistory: true,
+        dirty: proj.isSaved === false
       });
     } catch (error) {
       if (requestId !== projectLoadRequestId) return;
