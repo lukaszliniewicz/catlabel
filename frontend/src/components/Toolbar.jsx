@@ -4,6 +4,7 @@ import useMediaImport from './useMediaImport';
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
+import { currentZoom, nextZoom } from '../domain/zoom';
 import { apiFetch } from '../utils/apiClient';
 import {
   Type, Calendar, Smile, Image as ImageIcon,
@@ -43,11 +44,12 @@ const ToolButton = ({ icon: Icon, label, onClick, accept, onFileChange, active =
 export default function Toolbar() {
   const mediaImport = useMediaImport();
   const {
-    addItem,
+    insertItem,
     clearCanvas,
     canvasWidth,
     canvasHeight,
-    zoomScale,
+    zoom,
+    isFitted,
     setZoomScale,
     selectedId,
     selectedIds,
@@ -61,8 +63,8 @@ export default function Toolbar() {
     canRedo,
     toggleProperties
   } = useStore(useShallow((state) => ({
-    addItem: state.addItem, clearCanvas: state.clearCanvas, canvasWidth: state.canvasWidth,
-    canvasHeight: state.canvasHeight, zoomScale: state.zoomScale, setZoomScale: state.setZoomScale,
+    insertItem: state.insertItem, clearCanvas: state.clearCanvas, canvasWidth: state.canvasWidth,
+    canvasHeight: state.canvasHeight, zoom: currentZoom(state), isFitted: state.zoomScale === null, setZoomScale: state.setZoomScale,
     selectedId: state.selectedId, selectedIds: state.selectedIds, moveItemZ: state.moveItemZ,
     groupSelected: state.groupSelected, ungroupSelected: state.ungroupSelected, items: state.items,
     undo: state.undo, redo: state.redo, canUndo: state.canUndo, canRedo: state.canRedo,
@@ -110,12 +112,9 @@ export default function Toolbar() {
 
   const handleAddText = () => {
     const defaultFont = useStore.getState().settings.default_font || 'RobotoCondensed.ttf';
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'text',
       text: 'Text',
-      x: 0,
-      y: 50,
       size: 24,
       weight: 700,
       font: defaultFont,
@@ -128,12 +127,9 @@ export default function Toolbar() {
   };
 
   const handleAddHtml = (htmlContent) => {
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'html',
       html: htmlContent,
-      x: 0,
-      y: 0,
       width: canvasWidth,
       height: canvasHeight
     });
@@ -141,12 +137,9 @@ export default function Toolbar() {
   };
 
   const handleAddIcon = (base64Png) => {
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'image',
       src: base64Png,
-      x: 0,
-      y: 0,
       width: 100,
       height: 100
     });
@@ -154,25 +147,19 @@ export default function Toolbar() {
   };
 
   const handleAddBarcode = () => {
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'barcode',
       data: '123456789',
       barcode_type: 'code128',
-      x: 50,
-      y: 100,
       width: 200,
       height: 50
     });
   };
 
   const handleAddShape = (shapeType) => {
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'shape',
       shapeType,
-      x: 50,
-      y: 50,
       width: 100,
       height: shapeType === 'line' ? 4 : 100,
       fill: 'black',
@@ -228,8 +215,13 @@ export default function Toolbar() {
 
       {/* Group: View & Arrange */}
       <div className="flex items-center gap-1">
-        <ToolButton icon={ZoomIn} label="Zoom in" onClick={() => setZoomScale(zoomScale + 0.25)} />
-        <ToolButton icon={ZoomOut} label="Zoom out" onClick={() => setZoomScale(zoomScale - 0.25)} />
+        <ToolButton icon={ZoomOut} label="Zoom out" onClick={() => setZoomScale(nextZoom(zoom, -1))} />
+        <button type="button" aria-pressed={isFitted} onClick={() => setZoomScale(null)} title="Show the whole label"
+          aria-label={`Show the whole label, now at ${Math.round(zoom * 100)}%`}
+          className="min-w-13 rounded py-2 text-center text-sm tabular-nums text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800">
+          {Math.round(zoom * 100)}%
+        </button>
+        <ToolButton icon={ZoomIn} label="Zoom in" onClick={() => setZoomScale(nextZoom(zoom, 1))} />
         <div className="w-px h-4 bg-neutral-200 dark:bg-neutral-800 mx-1" />
         <ToolButton icon={MoveUp} label="Bring forward" onClick={() => moveItemZ('up')} />
         <ToolButton icon={MoveDown} label="Send backward" onClick={() => moveItemZ('down')} />
@@ -248,12 +240,9 @@ export default function Toolbar() {
         <ToolButton
           icon={QrCode}
           label="QR code"
-          onClick={() => addItem({
-            id: Date.now().toString(),
+          onClick={() => insertItem({
             type: 'qrcode',
             data: 'https://example.com',
-            x: 50,
-            y: 100,
             width: 120,
             height: 120
           })}

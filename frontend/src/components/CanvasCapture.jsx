@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { serializeCanvasDocument } from '../domain/document';
 import { newId } from '../utils/newId';
 import HeadlessPage from './HeadlessPage';
 
-export default function CanvasCapture() {
+function CanvasCapture() {
   const pending = useRef(null);
   const [request, setRequest] = useState(null);
   useEffect(() => {
@@ -37,3 +37,6 @@ export default function CanvasCapture() {
       onReady={data => finish(request.id, data)} onError={error => finish(request.id, null, error)} />
   </div>;
 }
+
+// A capture starts again when its callbacks change, so nothing outside may redraw this.
+export default memo(CanvasCapture);

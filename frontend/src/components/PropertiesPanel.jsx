@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import TemplateSettings from './properties/TemplateSettings';
 import ElementSettings from './properties/ElementSettings';
+import SelectionSettings from './properties/SelectionSettings';
 import CanvasObjectList from './properties/CanvasObjectList';
 import CanvasSettings from './properties/CanvasSettings';
 import PrinterSettings from './properties/PrinterSettings';
@@ -18,9 +19,12 @@ const AIAssistant = React.lazy(() => import('./AIAssistant'));
 const IconPicker = React.lazy(() => import('./IconPicker'));
 
 export default function PropertiesPanel() {
-  const { items, selectedId, updateItem, settings, selectedPrinterInfo, splitMode, setSplitMode, pageLayouts, currentPage, setHtmlContent, updateTemplateParams, ejectTemplate, isPropertiesOpen, toggleProperties } = useStore(useShallow(state => ({
+  const { items, selectedId, selectedCount, activeTab, setActiveTab, updateItem, settings, selectedPrinterInfo, splitMode, setSplitMode, pageLayouts, currentPage, setHtmlContent, updateTemplateParams, ejectTemplate, isPropertiesOpen, toggleProperties } = useStore(useShallow(state => ({
     items: state.items,
     selectedId: state.selectedId,
+    selectedCount: state.selectedIds.length,
+    activeTab: state.propertiesTab,
+    setActiveTab: state.setPropertiesTab,
     updateItem: state.updateItem,
     settings: state.settings,
     selectedPrinterInfo: state.selectedPrinterInfo,
@@ -43,20 +47,12 @@ export default function PropertiesPanel() {
   const [panelWidth, setPanelWidth] = useState(360);
   const resize = useRef(null);
 
-  // Tab State
-  const [activeTab, setActiveTab] = useState('canvas');
   const tabId = useId();
   const [templateIconField, setTemplateIconField] = useState(null);
   
   const currentLayout = pageLayouts.find(l => l.pageIndex === currentPage) || { htmlContent: '', activeTemplate: null };
   const activeTemplate = currentLayout.activeTemplate;
   const htmlContent = currentLayout.htmlContent;
-
-  const [previousSelection, setPreviousSelection] = useState(selectedId);
-  if (previousSelection !== selectedId) {
-    setPreviousSelection(selectedId);
-    if (selectedItem) setActiveTab('element');
-  }
 
   // Refresh untouched defaults while retaining unsaved or failed draft edits.
   const [settingsDraft, setSettingsDraft] = useState({ source: settings, value: settings });
@@ -177,7 +173,7 @@ export default function PropertiesPanel() {
         {activeTab === 'element' && (
           <>
             <CanvasObjectList />
-            {!selectedItem ? (
+            {selectedCount > 1 ? <SelectionSettings count={selectedCount} /> : !selectedItem ? (
               <TemplateSettings layout={currentLayout} onEject={ejectTemplate} onChangeParams={updateTemplateParams}
                 onPickIcon={field => setTemplateIconField({ field, session: documentSessionId, revision: documentRevision, page: currentPage, template: activeTemplate.id })} onFormat={() => handleFormatHtml('designMode')} onChangeHtml={setHtmlContent} />
             ) : selectedItem && (

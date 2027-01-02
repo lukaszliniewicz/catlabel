@@ -1,12 +1,11 @@
 import React from 'react';
 import { useStore } from '../store';
-import { fillLabel, itemBounds } from '../domain/geometry';
-import { WORKSPACE_PAD } from './useCanvasInteractions';
+import { WORKSPACE_PAD, boundsOf, fillLabel } from '../domain/geometry';
 import {
   AlignLeft, AlignCenter, AlignRight,
-  AlignStartVertical, AlignCenterVertical, AlignEndVertical,
+  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   Bold, Italic, Maximize, BoxSelect, WrapText, ArrowRightToLine,
-  Trash2
+  Copy, Trash2
 } from 'lucide-react';
 
 const ToolbarButton = ({ icon: Icon, onClick, active, title, className = '' }) => (
@@ -18,6 +17,7 @@ const ToolbarButton = ({ icon: Icon, onClick, active, title, className = '' }) =
     }}
     title={title}
     aria-label={title}
+    aria-pressed={active}
     className={`p-1.5 rounded transition-colors ${
       active
         ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400'
@@ -28,97 +28,71 @@ const ToolbarButton = ({ icon: Icon, onClick, active, title, className = '' }) =
   </button>
 );
 
-const HoverMenuGroup = ({ currentIcon: Icon, title, children }) => (
-  <div className="relative group flex items-center" onMouseDown={(e) => e.stopPropagation()}>
-    <button
-      type="button"
-      className="p-1.5 text-neutral-600 dark:text-neutral-400 cursor-default group-hover:text-neutral-900 dark:group-hover:text-white transition-colors"
-      title={title}
-      aria-label={title}
-      aria-haspopup="menu"
-    >
-      <Icon size={16} strokeWidth={2.5} />
-    </button>
-    <div className="absolute bottom-full left-1/2 z-50 hidden -translate-x-1/2 group-hover:block group-focus-within:block pb-2" role="menu">
-      <div className="flex gap-1 rounded-lg border border-neutral-200 bg-white p-1 shadow-xl dark:border-neutral-700 dark:bg-neutral-800">
-        {children}
-      </div>
-    </div>
-  </div>
-);
+const Divider = () => <div className="mx-1 h-5 w-px bg-neutral-200 dark:bg-neutral-700" />;
 
-export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHeight }) {
+const ACROSS = [['left', 'Align left', AlignLeft], ['center', 'Align centre', AlignCenter], ['right', 'Align right', AlignRight]];
+const DOWN = [['top', 'Align top', AlignStartHorizontal], ['middle', 'Align middle', AlignCenterHorizontal], ['bottom', 'Align bottom', AlignEndHorizontal]];
+
+function TextTools({ item, update }) {
+  return <>
+    {ACROSS.map(([align, title, icon]) =>
+      <ToolbarButton key={align} icon={icon} title={title} active={(item.align || 'center') === align} onClick={() => update({ align })} />)}
+    <Divider />
+    {DOWN.map(([verticalAlign, title, icon]) =>
+      <ToolbarButton key={verticalAlign} icon={icon} title={title} active={(item.verticalAlign || 'middle') === verticalAlign} onClick={() => update({ verticalAlign })} />)}
+    <Divider />
+    <ToolbarButton icon={Bold} active={item.weight >= 700} onClick={() => update({ weight: item.weight >= 700 ? 400 : 700 })} title="Bold" />
+    <ToolbarButton icon={Italic} active={Boolean(item.italic)} onClick={() => update({ italic: !item.italic })} title="Italic" />
+    <ToolbarButton
+      icon={item.no_wrap ? ArrowRightToLine : WrapText}
+      active={Boolean(item.no_wrap)}
+      onClick={() => update({ no_wrap: !item.no_wrap })}
+      title={item.no_wrap ? 'Wrap words' : 'Keep on one line'}
+    />
+    <ToolbarButton icon={BoxSelect} active={Boolean(item.fit_to_width)} onClick={() => update({ fit_to_width: !item.fit_to_width })} title="Fit the text to its box" />
+    <Divider />
+  </>;
+}
+
+/** Offer the most common changes below the selected elements, clear of the handle that turns them. */
+export default function FloatingToolbar({ items, zoomScale, canvasWidth, canvasHeight }) {
   const updateItem = useStore((state) => state.updateItem);
-  const deleteItem = useStore((state) => state.deleteItem);
+  const deleteSelectedItems = useStore((state) => state.deleteSelectedItems);
+  const duplicateSelected = useStore((state) => state.duplicateSelected);
 
-  if (!item || item.type === 'cut_line_indicator') return null;
+  const [item] = items;
+  if (items.length === 1 && item.type === 'cut_line_indicator') return null;
+  const single = items.length === 1 ? item : null;
+  const isText = single?.type === 'text';
 
-  const isText = item.type === 'text';
-
-  const handleFillLabel = () => {
+  const fill = () => {
     const filled = fillLabel(item, canvasWidth, canvasHeight);
     updateItem(item.id, isText ? { ...filled, align: 'center', verticalAlign: 'middle', fit_to_width: true } : filled);
   };
 
-  const HAlignIcon = item.align === 'left' ? AlignLeft : item.align === 'right' ? AlignRight : AlignCenter;
-  const VAlignIcon = item.verticalAlign === 'top' ? AlignStartVertical : item.verticalAlign === 'bottom' ? AlignEndVertical : AlignCenterVertical;
-
-  const bounds = itemBounds(item);
-  const topPos = ((bounds.y + WORKSPACE_PAD) * zoomScale) - 48;
-  const leftPos = (bounds.x + WORKSPACE_PAD) * zoomScale;
-
+  const bounds = boundsOf(items);
+  const middle = (bounds.x + bounds.width / 2 + WORKSPACE_PAD) * zoomScale;
   return (
     <div
-      className="absolute z-20 flex items-center gap-1 p-1 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg shadow-xl"
+      role="group"
+      aria-label={single ? 'Selected object' : 'Selected objects'}
+      className="absolute z-20 flex w-max max-w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-sm border border-neutral-300 bg-white p-1 shadow-md dark:border-neutral-700 dark:bg-neutral-800"
       style={{
-        top: Math.max(-10, topPos),
-        left: Math.max(0, leftPos),
-        transform: 'translateY(-10px)'
+        top: (bounds.y + bounds.height + WORKSPACE_PAD) * zoomScale + 14,
+        // Stay within the page, or centred on it if that is narrower than the toolbar.
+        left: `clamp(min(50%, 15rem), ${middle}px, max(50%, 100% - 15rem))`
       }}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      {isText && (
-        <>
-          <HoverMenuGroup currentIcon={HAlignIcon} title="Horizontal alignment">
-            <ToolbarButton icon={AlignLeft} active={item.align === 'left'} onClick={() => updateItem(item.id, { align: 'left' })} title="Align left" />
-            <ToolbarButton icon={AlignCenter} active={item.align === 'center' || !item.align} onClick={() => updateItem(item.id, { align: 'center' })} title="Align centre" />
-            <ToolbarButton icon={AlignRight} active={item.align === 'right'} onClick={() => updateItem(item.id, { align: 'right' })} title="Align right" />
-          </HoverMenuGroup>
-
-          <HoverMenuGroup currentIcon={VAlignIcon} title="Vertical alignment">
-            <ToolbarButton icon={AlignStartVertical} active={item.verticalAlign === 'top'} onClick={() => updateItem(item.id, { verticalAlign: 'top' })} title="Align top" />
-            <ToolbarButton icon={AlignCenterVertical} active={item.verticalAlign === 'middle' || !item.verticalAlign} onClick={() => updateItem(item.id, { verticalAlign: 'middle' })} title="Align middle" />
-            <ToolbarButton icon={AlignEndVertical} active={item.verticalAlign === 'bottom'} onClick={() => updateItem(item.id, { verticalAlign: 'bottom' })} title="Align bottom" />
-          </HoverMenuGroup>
-
-          <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
-
-          <ToolbarButton icon={Bold} active={item.weight >= 700} onClick={() => updateItem(item.id, { weight: item.weight >= 700 ? 400 : 700 })} title="Bold" />
-          <ToolbarButton icon={Italic} active={item.italic} onClick={() => updateItem(item.id, { italic: !item.italic })} title="Italic" />
-          <ToolbarButton
-            icon={item.no_wrap ? ArrowRightToLine : WrapText}
-            active={item.no_wrap}
-            onClick={() => updateItem(item.id, { no_wrap: !item.no_wrap })}
-            title={item.no_wrap ? 'Wrap words' : 'Keep on one line'}
-          />
-
-          <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
-
-          <ToolbarButton icon={BoxSelect} active={item.fit_to_width} onClick={() => updateItem(item.id, { fit_to_width: !item.fit_to_width })} title="Auto-scale font to fit box" />
-        </>
-      )}
-
-      <ToolbarButton icon={Maximize} active={false} onClick={handleFillLabel} title="Fill the whole label" />
-
-      <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
-
+      {isText && <TextTools item={item} update={(changes) => updateItem(item.id, changes)} />}
+      {single && <ToolbarButton icon={Maximize} onClick={fill} title="Fill the whole label" />}
+      <ToolbarButton icon={Copy} onClick={duplicateSelected} title="Duplicate (Ctrl+D)" />
       <ToolbarButton
         icon={Trash2}
-        active={false}
-        onClick={() => deleteItem(item.id)}
-        title="Delete item"
-        className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
+        onClick={deleteSelectedItems}
+        title="Delete"
+        className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-900/30"
       />
     </div>
   );

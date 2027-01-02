@@ -7,7 +7,7 @@ import PrinterModelDialog from '../PrinterModelDialog';
 import { darknessName, shownDarkness } from '../../domain/printer';
 
 export default function PrinterSettings() {
-  const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, printerProfileSave, updatePrinterProfile, savePrinterProfile, dither, setDither, canvasWidth, canvasHeight, setCanvasGeometry, getMmToPx, getPxToMm, isRotated } = useStore(useShallow(state => ({
+  const { selectedPrinter, selectedPrinterInfo, printerProfile, savedPrinterProfile, printerProfileSave, updatePrinterProfile, savePrinterProfile, dither, setDither } = useStore(useShallow(state => ({
     selectedPrinter: state.selectedPrinter,
     selectedPrinterInfo: state.selectedPrinterInfo,
     printerProfile: state.printerProfile,
@@ -17,12 +17,6 @@ export default function PrinterSettings() {
     savePrinterProfile: state.savePrinterProfile,
     dither: state.dither,
     setDither: state.setDither,
-    canvasWidth: state.canvasWidth,
-    canvasHeight: state.canvasHeight,
-    setCanvasGeometry: state.setCanvasGeometry,
-    getMmToPx: state.getMmToPx,
-    getPxToMm: state.getPxToMm,
-    isRotated: state.isRotated,
   })));
   const tabId = useId();
   const [isChoosingModel, setIsChoosingModel] = useState(false);
@@ -94,29 +88,6 @@ export default function PrinterSettings() {
           Dithering (best for photos)
         </label>
       </div>
-
-      {pInfo.media_type === 'continuous' && pInfo.protocol_family?.includes('p12') && (
-        <div className="mb-4 p-3 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm">
-          <label className={labelClass}>Adjust tape length</label>
-          <div className="flex items-center gap-2 mt-2">
-            <button
-              onClick={() => setCanvasGeometry(Math.max(getMmToPx(5), canvasWidth - getMmToPx(5)), canvasHeight, isRotated)}
-              className="w-8 h-8 flex items-center justify-center bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors rounded-sm text-lg font-bold dark:text-white"
-            >
-              -
-            </button>
-            <span className="flex-1 text-center text-xs font-bold dark:text-neutral-300">
-              {parseFloat(getPxToMm(canvasWidth)).toFixed(0)} mm
-            </span>
-            <button
-              onClick={() => setCanvasGeometry(canvasWidth + getMmToPx(5), canvasHeight, isRotated)}
-              className="w-8 h-8 flex items-center justify-center bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors rounded-sm text-lg font-bold dark:text-white"
-            >
-              +
-            </button>
-          </div>
-        </div>
-      )}
 
       {caps.density?.available && (
         <div>

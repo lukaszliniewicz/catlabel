@@ -1,3 +1,5 @@
+import { limitZoom } from '../../domain/zoom';
+
 const readOnboardingComplete = () => {
   try { return typeof window !== 'undefined' && localStorage.getItem('catlabel_onboarding_completed_v1') === '1'; }
   catch { return false; }
@@ -15,12 +17,19 @@ export const createUiSlice = (set) => ({
     catch { apiError = 'Setup is complete for this session. Browser storage is unavailable, so the welcome screen may return after restart.'; }
     set({ onboardingComplete: true, showOnboarding: false, ...(apiError ? { apiError } : {}) });
   },
-  zoomScale: 1,
+  /** The chosen zoom, or null to show the whole label. */
+  zoomScale: null,
+  viewSize: { width: 0, height: 0 },
+  setViewSize: (width, height) => set(state => state.viewSize.width === width && state.viewSize.height === height ? state : { viewSize: { width, height } }),
   showAiConfig: false,
   setShowAiConfig: (val) => set({ showAiConfig: val }),
   apiError: '',
   clearApiError: () => set({ apiError: '' }),
-  setZoomScale: (scale) => set({ zoomScale: Math.max(0.1, Math.min(5, scale)) }),
+  setZoomScale: (scale) => set({ zoomScale: scale === null ? null : limitZoom(scale) }),
+  propertiesTab: 'canvas',
+  setPropertiesTab: (tab) => set({ propertiesTab: tab }),
+  /** Follow the selection, but leave the data and the assistant open while they are in use. */
+  showElementSettings: () => set(state => state.propertiesTab === 'canvas' ? { propertiesTab: 'element' } : state),
   isNarrowLayout: initiallyNarrow,
   setLayoutViewport: (narrow) => set(state => state.isNarrowLayout === narrow ? state : {
     isNarrowLayout: narrow, isSidebarCollapsed: narrow, isPropertiesOpen: !narrow

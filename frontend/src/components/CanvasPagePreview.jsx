@@ -4,17 +4,16 @@ import { useStore } from '../store';
 import CanvasItemNode from './CanvasItemNode';
 import FloatingToolbar from './FloatingToolbar';
 import HtmlLabel from './HtmlLabel';
-import { WORKSPACE_PAD } from './useCanvasInteractions';
-import { isLine, keepsShape } from '../domain/geometry';
+import { WORKSPACE_PAD, boundsOf, isCutOff, isLine, keepsShape, localBox } from '../domain/geometry';
 
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const ENDS = ['middle-left', 'middle-right'];
-const ALL_HANDLES = [...CORNERS, ...ENDS, 'top-center', 'bottom-center'];
+const MIDDLES = [...ENDS, 'top-center', 'bottom-center'];
 // Fingers need more room than a mouse pointer.
 const HANDLE_PX = globalThis.matchMedia?.('(pointer: coarse)').matches ? 18 : 9;
 
 export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pageItems, layout, record, isActive, showControls, isSelectedForPrint, rootRef, view, interactions, actions }) {
-  const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds, selectedItem } = view;
+  const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds } = view;
   const { isPanning, trRef, snapLines, selectionBox, handleDragStart, handleDragMove, handleDragEnd, handleItemPointerDown, handleItemClick, handleEmptyPointerDown, handleEmptyClick } = interactions;
   const { setCurrentPage, togglePageForPrint, printPages, deletePage } = actions;
   const previewRef = useRef(null);
@@ -22,8 +21,19 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const isInteractive = isActive && showControls;
   const renderContent = visible || isInteractive;
+  const stageWidth = (canvasWidth + WORKSPACE_PAD * 2) * zoomScale;
+  const stageHeight = (canvasHeight + WORKSPACE_PAD * 2) * zoomScale;
   const selected = pageItems.filter(item => selectedIds.includes(item.id));
   const hasFixedShape = selected.some(keepsShape);
+  const handlesFor = () => {
+    if (selected.some(keepsShape)) return CORNERS;
+    if (selected.every(isLine)) return ENDS;
+    const box = selected.length === 1 ? localBox(selected[0]) : boundsOf(selected);
+    // A short side has no room for three handles. The one in the middle does more, as it also widens text.
+    const hasRoom = Math.min(box.width, box.height) * zoomScale > 4 * HANDLE_PX;
+    return hasRoom ? [...CORNERS, ...MIDDLES] : MIDDLES;
+  };
+  const cutOff = showControls ? pageItems.filter(item => isCutOff(item, canvasWidth, canvasHeight)).length : 0;
   const onEmptySpot = handler => event => { if (event.target === event.target.getStage() || event.target.hasName('bg-rect')) handler(event, pageIndex); };
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined' || !previewRef.current) return;
@@ -35,7 +45,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
   }, [rootRef]);
   return (
     <div ref={previewRef} className="flex flex-col items-center gap-2 relative">
-      <div className="flex items-center justify-between w-full px-2 mb-2">
+      <div className="flex min-w-72 flex-wrap items-center justify-between gap-x-4 px-2 mb-2" style={{ width: stageWidth }}>
         <div className="flex items-center gap-2">
           {(showControls && pageCount > 1) && (
             <label className="flex min-h-11 min-w-11 items-center justify-center">
@@ -53,6 +63,10 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
             Label {pageNumber}
           </button> : <span className="text-sm text-neutral-600 dark:text-neutral-300">Label {pageNumber}</span>}
         </div>
+        {cutOff > 0 && <p role="status" className="text-sm text-neutral-800 dark:text-neutral-200">
+          {cutOff === 1 ? 'One object does' : `${cutOff} objects do`} not fit.{' '}
+          <button type="button" className="min-h-11 font-medium underline underline-offset-2" onClick={() => useStore.getState().fitPage(pageIndex)}>Fit everything on the label</button>
+        </p>}
         {showControls && (
           <div className="flex gap-3">
             <button type="button"
@@ -81,11 +95,11 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
         )}
       </div>
 
-      <div
+      <div data-label-page
         className={`relative transition-[box-shadow,opacity] duration-300 bg-white shadow-md ${isActive ? 'ring-1 ring-blue-400' : 'opacity-60 hover:opacity-100 cursor-pointer'}`}
         style={{
-          width: (canvasWidth + WORKSPACE_PAD * 2) * zoomScale,
-          height: (canvasHeight + WORKSPACE_PAD * 2) * zoomScale,
+          width: stageWidth,
+          height: stageHeight,
           transformOrigin: 'top left'
         }}
         onClick={() => {
@@ -98,8 +112,8 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
         <div
           style={{
             position: 'relative',
-            width: (canvasWidth + WORKSPACE_PAD * 2) * zoomScale,
-            height: (canvasHeight + WORKSPACE_PAD * 2) * zoomScale
+            width: stageWidth,
+            height: stageHeight
           }}
         >
           {/* BASE HTML LAYER */}
@@ -133,8 +147,8 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
           <div style={{ position: 'absolute', inset: 0, zIndex: 2 }}>
           <Stage
             listening={isInteractive}
-            width={(canvasWidth + WORKSPACE_PAD * 2) * zoomScale}
-            height={(canvasHeight + WORKSPACE_PAD * 2) * zoomScale}
+            width={stageWidth}
+            height={stageHeight}
             scale={{ x: zoomScale, y: zoomScale }}
             onPointerDown={onEmptySpot(handleEmptyPointerDown)}
             onPointerClick={onEmptySpot(handleEmptyClick)}
@@ -276,7 +290,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                     anchorStroke="#2563eb"
                     anchorFill="#ffffff"
                     anchorStrokeWidth={2}
-                    enabledAnchors={hasFixedShape ? CORNERS : selected.every(isLine) ? ENDS : ALL_HANDLES}
+                    enabledAnchors={handlesFor()}
                     shiftBehavior={hasFixedShape ? 'none' : 'default'}
                     flipEnabled={false}
                     boundBoxFunc={(oldBox, newBox) => {
@@ -291,9 +305,9 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
           </div>
         </div>
         </> : <div className="flex h-full items-center justify-center p-4 text-xs text-neutral-500">Preview loads when visible.</div>}
-        {isInteractive && selectedItem && selectedIds.length === 1 && !isPanning && (
+        {isInteractive && selected.length > 0 && !isPanning && (
           <FloatingToolbar
-            item={selectedItem}
+            items={selected}
             zoomScale={zoomScale}
             canvasWidth={canvasWidth}
             canvasHeight={canvasHeight}

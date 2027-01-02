@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { applyVars, processHtmlDynamicElements } from '../utils/rendering';
 import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 import { useStore } from '../store';
@@ -22,7 +22,7 @@ export default function HtmlLabel({
   const containerRef = useRef(null);
   const defaultFont = useStore((state) => state.settings?.default_font) || 'Arial';
   const fontFamily = defaultFont.split('.')[0];
-  const processedHtml = sanitizeLabelHtml(applyVars(html || '', record));
+  const processedHtml = useMemo(() => sanitizeLabelHtml(applyVars(html || '', record)), [html, record]);
   const borderThickness = Math.max(1, Number(canvasBorderThickness) || 4);
   const [isReady, setIsReady] = useState(false);
 

@@ -55,18 +55,13 @@ export default function IconPicker({ onClose, onSelect }) {
       const maxX = Math.min(24, bbox.x + bbox.width + pad);
       const maxY = Math.min(24, bbox.y + bbox.height + pad);
 
-      const cropW = maxX - minX;
-      const cropH = maxY - minY;
+      // Every place for an icon is square, and a flat icon would be stretched to fill it.
+      const side = Math.max(maxX - minX, maxY - minY);
+      svgElement.setAttribute('viewBox', `${(minX + maxX - side) / 2} ${(minY + maxY - side) / 2} ${side} ${side}`);
 
-      svgElement.setAttribute('viewBox', `${minX} ${minY} ${cropW} ${cropH}`);
-      
-      const TARGET_RES = 800;
-      const scale = TARGET_RES / Math.max(cropW, cropH);
-      const finalW = cropW * scale;
-      const finalH = cropH * scale;
-
-      svgElement.setAttribute('width', finalW);
-      svgElement.setAttribute('height', finalH);
+      const size = 800;
+      svgElement.setAttribute('width', size);
+      svgElement.setAttribute('height', size);
 
       const svgData = new XMLSerializer().serializeToString(svgElement);
       
@@ -74,13 +69,13 @@ export default function IconPicker({ onClose, onSelect }) {
       img.onload = () => {
         if (cancelled) return;
         const finalCanvas = document.createElement("canvas");
-        finalCanvas.width = finalW;
-        finalCanvas.height = finalH;
+        finalCanvas.width = size;
+        finalCanvas.height = size;
         const finalCtx = finalCanvas.getContext("2d");
         
         finalCtx.fillStyle = 'white';
-        finalCtx.fillRect(0, 0, finalW, finalH);
-        finalCtx.drawImage(img, 0, 0, finalW, finalH);
+        finalCtx.fillRect(0, 0, size, size);
+        finalCtx.drawImage(img, 0, 0, size, size);
         
         onSelect(finalCanvas.toDataURL("image/png"));
       };

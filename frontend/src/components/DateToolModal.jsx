@@ -5,8 +5,8 @@ import Dialog, { Field } from './Dialog';
 import { inputClass, primaryButton, secondaryButton } from './styles';
 
 export default function DateToolModal({ onClose }) {
-  const { addItem, canvasWidth, settings } = useStore(useShallow((state) => ({
-    addItem: state.addItem, canvasWidth: state.canvasWidth, settings: state.settings
+  const { insertItem, canvasWidth, settings } = useStore(useShallow((state) => ({
+    insertItem: state.insertItem, canvasWidth: state.canvasWidth, settings: state.settings
   })));
   const [mode, setMode] = useState('today');
   const [offsetDays, setOffsetDays] = useState(1);
@@ -36,12 +36,9 @@ export default function DateToolModal({ onClose }) {
     const dateText = generateDateString();
     const defaultFont = settings.default_font || 'RobotoCondensed.ttf';
     
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'text',
       text: dateText,
-      x: 0,
-      y: 50,
       size: 32,
       weight: 700,
       font: defaultFont,

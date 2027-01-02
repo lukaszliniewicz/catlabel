@@ -160,8 +160,9 @@ not currently implemented.
 ## What you can make
 
 - **Visual labels:** text, QR codes, barcodes, icons, images and shapes; drag,
-  resize, align, group and reorder elements. Millimetre controls help keep the
-  design matched to the paper. Upload your own fonts and import PDF pages.
+  resize, align, group and reorder elements. Shift-click or draw a box to select
+  several. Ctrl+C, X, V, D and A work as usual, and Alt drags without snapping.
+  Millimetre controls help keep the design matched to the paper. Upload your own fonts and import PDF pages.
 - **Reusable layouts:** shipping/address labels, price tags, inventory/IT asset
   labels and date tools, with saved projects, folders and JSON export/import.
 - **Batch labels:** put `{{ product_name }}` or `{{ sku }}` in text, codes or

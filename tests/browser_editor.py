@@ -102,7 +102,7 @@ class EditorTests(EditorTestCase):
         page.get_by_role("button", name="Add text").click()
         page.get_by_role("button", name="QR code", exact=True).click()
         page.get_by_role("button", name="Text: Text").press("Shift+Space")
-        page.get_by_role("button", name="Group", exact=True).click()
+        page.get_by_label("Group", exact=True).click()
         page.get_by_role("tab", name="Canvas and printer").click()
         page.get_by_role("button", name="Duplicate page").click()
         page.get_by_role("tab", name="Batch data").click()

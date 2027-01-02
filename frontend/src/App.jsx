@@ -2,6 +2,7 @@ import React, { lazy, useEffect, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import Toolbar from './components/Toolbar';
 import CanvasArea from './components/CanvasArea';
+import CanvasCapture from './components/CanvasCapture';
 import PropertiesPanel from './components/PropertiesPanel';
 import DocumentHeader from './components/DocumentHeader';
 import DocumentRecovery from './components/DocumentRecovery';
@@ -124,6 +125,7 @@ function App() {
         <CanvasArea />
       </div>
       <PropertiesPanel />
+      <CanvasCapture />
       <DocumentStatus open={isStatusOpen} onClose={() => setIsStatusOpen(false)} onAttentionChange={setStatusNeedsAttention} />
       {pendingProjectLoad && <ProjectSwitchDialog />}
       {apiError && (

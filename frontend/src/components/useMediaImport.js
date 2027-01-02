@@ -115,6 +115,7 @@ export default function useMediaImport() {
       task.current = null;
       // Commit all pages once, after every decode succeeds and ownership is checked.
       useStore.getState().addItems(imported);
+      useStore.getState().showElementSettings();
       setStatus({ busy: false, message: `${imported.length} image${imported.length === 1 ? '' : 's'} imported.`, error: '' });
     } catch (error) {
       if (task.current === active) setStatus({ busy: false, message: '', error: error?.message || 'Import failed. Nothing was added.' });

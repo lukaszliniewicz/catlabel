@@ -21,6 +21,11 @@ pages. Copy elements with `cloneItem`, which gives a group's contents new IDs to
 Elements are measured, resized, scaled and centred only in `domain/geometry.ts`. A
 design may give sizes in percent of the label. They become printer dots when it is
 opened, so the editor calculates with numbers alone.
+Toolbar buttons add elements with `insertItem`, which makes them fit the label and puts
+them in the middle.
+
+`domain/zoom.ts` works out the zoom. It follows the window (`zoomScale` is null) until
+somebody chooses one, and again when another design is opened.
 
 `DocumentRecovery` keeps unsaved work in browser storage, under a key of its own for
 each visit, so tabs never overwrite each other. Work that an earlier visit or another
