@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import io
 import json
 import tempfile
@@ -634,10 +633,10 @@ class ProjectTransactionTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 if mode == "oversize":
                     with (
-                        patch.object(routes, "MAX_UPLOAD_BYTES", 1),
+                        patch.object(routes, "MAX_REQUEST_BYTES", 1),
                         self.assertRaises(HTTPException) as error,
                     ):
-                        asyncio.run(routes.import_filesystem(file))
+                        routes.import_filesystem(file)
                     self.assertEqual(error.exception.status_code, 413)
                 elif mode == "database":
                     with (
@@ -646,14 +645,14 @@ class ProjectTransactionTests(unittest.TestCase):
                         ),
                         self.assertRaises(HTTPException),
                     ):
-                        asyncio.run(routes.import_filesystem(file))
+                        routes.import_filesystem(file)
                 elif mode == "invalid":
                     with self.assertRaises(HTTPException) as error:
-                        asyncio.run(routes.import_filesystem(file))
+                        routes.import_filesystem(file)
                     self.assertEqual(error.exception.status_code, 400)
                 else:
                     self.assertEqual(
-                        asyncio.run(routes.import_filesystem(file)),
+                        routes.import_filesystem(file),
                         {"status": "success"},
                     )
                 self.assertTrue(file.file.closed)

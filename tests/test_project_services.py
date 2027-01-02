@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import copy
 import json
 import subprocess
@@ -12,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 from typing import Any
+from unittest.mock import patch
 
 from sqlalchemy import Engine, create_engine
 from sqlmodel import Session, SQLModel, select
@@ -541,6 +543,110 @@ class ProjectServiceTests(unittest.TestCase):
             self.assertEqual(session.exec(select(Category)).all(), [])
             self.assertEqual(session.exec(select(Project)).all(), [])
             self.assertEqual(session.exec(select(ArtifactPin)).all(), [])
+
+    def store_with_picture(self) -> tuple[ArtifactStore, str]:
+        store = ArtifactStore(self.engine, Path(self.tempdir.name) / "artifacts")
+        self.addCleanup(store.close)
+        picture = store.put_bytes(b"picture", mime_type="image/png", kind="asset")
+        return store, picture["id"]
+
+    def test_an_export_can_be_imported_when_its_pictures_are_gone(self) -> None:
+        store, picture = self.store_with_picture()
+        folder = projects.create_category(
+            projects.CategoryCreate(name="Shop"), db_engine=self.engine
+        )
+        assert folder.id is not None
+        saved = projects.create_project(
+            projects.ProjectCreate(
+                name="Logo", canvas_state=self.asset_state(picture), category_id=1
+            ),
+            db_engine=self.engine,
+        )
+        of_folder = projects.export_filesystem(
+            folder.id, db_engine=self.engine, artifacts=store
+        )
+        of_project = projects.export_filesystem(
+            project_id=saved.id, db_engine=self.engine, artifacts=store
+        )
+        self.assertEqual(of_folder["data"]["children"], [of_project["data"]])
+        self.assertIn(
+            picture, projects.get_project(1, db_engine=self.engine).canvas_state_json
+        )
+
+        projects.delete_category(folder.id, db_engine=self.engine)
+        with patch("catlabel.services.artifacts.time.time", return_value=4e9):
+            self.assertEqual(store.reap(), 1)
+        projects.import_filesystem(of_folder, None, db_engine=self.engine)
+        imported = projects.list_projects(db_engine=self.engine)[0]
+        picture_data = base64.b64encode(b"picture").decode()
+        self.assertIn(
+            f"data:image/png;base64,{picture_data}",
+            json.dumps(imported["canvas_state"]),
+        )
+
+    def test_an_export_that_could_not_be_imported_again_is_refused(self) -> None:
+        store, picture = self.store_with_picture()
+        state = self.asset_state(picture)
+        state["items"] *= 3
+        projects.create_project(
+            projects.ProjectCreate(name="Logo 標籤", canvas_state=state),
+            db_engine=self.engine,
+        )
+
+        def export() -> int:
+            tree = projects.export_filesystem(db_engine=self.engine, artifacts=store)
+            file = json.dumps(tree["data"], ensure_ascii=False, separators=(",", ":"))
+            return len(file.encode())
+
+        # Long names count as well.
+        names = sum(projects._node_bytes(name) for name in ("Root", "Logo 標籤"))
+        size = len(json.dumps(state)) + 3 * len(base64.b64encode(b"picture")) + names
+        with patch.object(projects, "MAX_EXPORT_BYTES", size):
+            self.assertLessEqual(export(), size)
+        with (
+            patch.object(projects, "MAX_EXPORT_BYTES", size - 1),
+            self.assertRaisesRegex(
+                projects.ProjectServiceError, "Export smaller folders"
+            ) as refused,
+        ):
+            export()
+        self.assertEqual(refused.exception.status_code, 413)
+
+        next((Path(self.tempdir.name) / "artifacts").glob("*.blob")).unlink()
+        with self.assertRaisesRegex(
+            projects.ProjectServiceError, "“Logo 標籤” is missing"
+        ):
+            export()
+
+    def test_a_picture_that_was_removed_and_saved_can_be_put_back(self) -> None:
+        store, picture = self.store_with_picture()
+        with_picture = self.asset_state(picture)
+        project_id = projects.create_project(
+            projects.ProjectCreate(name="Logo", canvas_state=with_picture),
+            db_engine=self.engine,
+        ).id
+        assert project_id is not None
+        last_week = time.time() - 6 * 86_400
+        with Session(self.engine) as session:
+            record = session.get(ArtifactRecord, picture)
+            assert record is not None
+            record.expires_at = last_week
+            session.add(record)
+            session.commit()
+
+        for revision, state in ((1, {"items": []}), (2, with_picture)):
+            projects.update_project(
+                project_id,
+                projects.ProjectUpdate(canvas_state=state, expected_revision=revision),
+                db_engine=self.engine,
+            )
+            self.assertEqual(store.reap(), 0)
+
+        projects.delete_project(project_id, db_engine=self.engine)
+        for days, removed in ((6, 0), (8, 1)):
+            later = time.time() + days * 86_400
+            with patch("catlabel.services.artifacts.time.time", return_value=later):
+                self.assertEqual(store.reap(), removed, f"after {days} days")
 
     def test_project_and_category_deletion_release_asset_pins(self) -> None:
         direct_artifact_id = self.seed_artifact()

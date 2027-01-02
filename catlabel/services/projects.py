@@ -9,18 +9,22 @@ from typing import Annotated, Any, cast
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, update
+from sqlalchemy import delete, func, update
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
 from ..core.models import Category, Project
-from .artifacts import ArtifactPin, ArtifactRecord
+from ..core.resource_limits import MAX_REQUEST_BYTES
+from .artifacts import ArtifactError, ArtifactPin, ArtifactRecord, ArtifactStore
 from .documents import normalize_document
+from .embedded_data import MANAGED_PICTURE, embed_pictures, managed_pictures
 
 MAX_TREE_NODES = 10_000
 MAX_TREE_DEPTH = 64
 _project_write_lock = RLock()
-_MANAGED_ASSET_PREFIX = "catlabel://artifacts/"
+_UNUSED_PICTURE_SECONDS = 7 * 86_400
+# An import arrives as a form, which adds a little to the file.
+MAX_EXPORT_BYTES = MAX_REQUEST_BYTES - 65_536
 
 
 class ProjectServiceError(Exception):
@@ -101,35 +105,18 @@ def _sync_managed_assets(
     if project.id is None:
         raise ProjectServiceError(400, "Project must be saved before pinning assets.")
 
-    pending: list[object] = [canvas_state.get("items", [])]
     artifact_ids: dict[str, None] = {}
-    while pending:
-        element = pending.pop()
-        if isinstance(element, list):
-            pending.extend(cast(list[object], element))
-            continue
-        if not isinstance(element, dict):
-            continue
-
-        typed_element = cast(dict[str, Any], element)
-        src = typed_element.get("src")
-        if isinstance(src, str) and src.startswith(_MANAGED_ASSET_PREFIX):
-            raw_id = src[len(_MANAGED_ASSET_PREFIX) :]
-            try:
-                artifact_id = str(UUID(raw_id))
-            except (AttributeError, TypeError, ValueError) as exc:
-                raise ProjectServiceError(
-                    400, "Managed asset reference is invalid."
-                ) from exc
-            if artifact_id != raw_id:
-                raise ProjectServiceError(400, "Managed asset reference is invalid.")
-            artifact_ids[artifact_id] = None
-
-        children = typed_element.get("children")
-        if isinstance(children, dict):
-            pending.append(cast(dict[str, Any], children))
-        elif isinstance(children, list):
-            pending.append(cast(list[object], children))
+    for element in managed_pictures(canvas_state.get("items")):
+        raw_id = element["src"].removeprefix(MANAGED_PICTURE)
+        try:
+            artifact_id = str(UUID(raw_id))
+        except ValueError as exc:
+            raise ProjectServiceError(
+                400, "Managed asset reference is invalid."
+            ) from exc
+        if artifact_id != raw_id:
+            raise ProjectServiceError(400, "Managed asset reference is invalid.")
+        artifact_ids[artifact_id] = None
 
     ids = list(artifact_ids)
     records: list[ArtifactRecord] = []
@@ -159,11 +146,30 @@ def _sync_managed_assets(
         if record.mime_type != "image/png":
             raise ProjectServiceError(400, "Managed asset must be an image/png.")
 
-    owner = f"design:{project.id}"
+    _pin_pictures(project.id, ids, session)
+
+
+def _pin_pictures(project_id: int, artifact_ids: list[str], session: Session) -> None:
+    """Keep these pictures for a design, and for a week those that it had before.
+
+    Somebody can still undo the change, or import the design from a copy.
+    """
+    owner = f"design:{project_id}"
+    held = select(ArtifactPin.artifact_id).where(col(ArtifactPin.owner) == owner)
+    session.exec(
+        update(ArtifactRecord)
+        .where(col(ArtifactRecord.id).in_(held))
+        .values(
+            expires_at=func.max(
+                col(ArtifactRecord.expires_at), time.time() + _UNUSED_PICTURE_SECONDS
+            )
+        )
+        .execution_options(synchronize_session=False)
+    )
     session.exec(delete(ArtifactPin).where(col(ArtifactPin.owner) == owner))
     session.add_all(
         ArtifactPin(owner=owner, artifact_id=artifact_id, expires_at=None)
-        for artifact_id in ids
+        for artifact_id in artifact_ids
     )
 
 
@@ -266,6 +272,13 @@ def _revision_error(status_code: int, current_revision: int) -> ProjectServiceEr
     )
 
 
+def require_revision(current: int, expected: int | None) -> None:
+    if expected is None:
+        raise _revision_error(428, current)
+    if expected != current:
+        raise _revision_error(409, current)
+
+
 def update_project(
     project_id: int,
     project_update: ProjectUpdate,
@@ -278,10 +291,8 @@ def update_project(
         if db_project is None:
             raise ProjectServiceError(404, "Project not found")
         expected_revision = project_update.expected_revision
-        if expected_revision is None:
-            raise _revision_error(428, db_project.revision)
-        if expected_revision != db_project.revision:
-            raise _revision_error(409, db_project.revision)
+        require_revision(db_project.revision, expected_revision)
+        assert expected_revision is not None
 
         provided_fields = project_update.model_fields_set
         values: dict[str, Any] = {}
@@ -329,12 +340,7 @@ def delete_project(
         db_project = session.get(Project, project_id)
         if db_project is None:
             raise ProjectServiceError(404, "Project not found")
-        assert db_project.id is not None
-        session.exec(
-            delete(ArtifactPin).where(
-                col(ArtifactPin.owner) == f"design:{db_project.id}"
-            )
-        )
+        _pin_pictures(project_id, [], session)
         session.delete(db_project)
         session.commit()
         return {"status": "deleted"}
@@ -454,11 +460,7 @@ def _delete_category_recursive(
             select(Project).where(Project.category_id == category.id)
         ).all():
             assert project.id is not None
-            session.exec(
-                delete(ArtifactPin).where(
-                    col(ArtifactPin.owner) == f"design:{project.id}"
-                )
-            )
+            _pin_pictures(project.id, [], session)
             session.delete(project)
         session.delete(category)
 
@@ -476,13 +478,60 @@ def delete_category(
         return {"status": "deleted"}
 
 
+def _node_bytes(name: str) -> int:
+    """Return the most that a node takes up in an export besides its contents."""
+    return len(json.dumps(name)) + len('{"type":"category","name":,"children":[]},')
+
+
+class _Exporter:
+    """Turns saved designs into nodes of one file that can be imported again."""
+
+    def __init__(self, artifacts: ArtifactStore | None, max_bytes: int) -> None:
+        self._artifacts = artifacts
+        self._bytes_left = max_bytes
+
+    def take(self, size: int) -> None:
+        """Count what goes into the file. Names and what surrounds them count too."""
+        self._bytes_left -= size
+        if self._bytes_left < 0:
+            raise ProjectServiceError(
+                413,
+                f"This export would be larger than {MAX_REQUEST_BYTES // 1024**2} MB, "
+                "which is the most that can be imported again. Export smaller folders "
+                "or single projects instead.",
+            )
+
+    def _read(self, artifact_id: str) -> bytes:
+        if self._artifacts is None:
+            raise ProjectServiceError(503, "Stored pictures are not ready yet.")
+        size = self._artifacts.get(artifact_id)["size_bytes"]
+        self.take((size + 2) // 3 * 4)
+        return self._artifacts.read_bytes(artifact_id)
+
+    def project(self, project: Project) -> dict[str, Any]:
+        self.take(len(project.canvas_state_json) + _node_bytes(project.name))
+        canvas_state = json.loads(project.canvas_state_json)
+        try:
+            embed_pictures(canvas_state.get("items"), self._read)
+        except ArtifactError as exc:
+            raise ProjectServiceError(
+                409,
+                f"A picture of the project “{project.name}” is missing or damaged. "
+                "Open the project, remove or replace the picture, save it, and export "
+                "again.",
+            ) from exc
+        return {"type": "project", "name": project.name, "canvas_state": canvas_state}
+
+
 def _export_tree(
     category_id: int | None,
     session: Session,
     *,
+    exporter: _Exporter | None = None,
     max_tree_nodes: int = MAX_TREE_NODES,
     max_tree_depth: int = MAX_TREE_DEPTH,
 ) -> dict[str, Any]:
+    exporter = exporter or _Exporter(None, MAX_EXPORT_BYTES)
     visited: set[int] = set()
     node_count = 0
 
@@ -500,6 +549,7 @@ def _export_tree(
             if category is None:
                 raise ProjectServiceError(404, "Category not found")
             name = category.name
+        exporter.take(_node_bytes(name))
         children: list[dict[str, Any]] = []
         for category in session.exec(
             select(Category).where(Category.parent_id == current_id)
@@ -511,13 +561,7 @@ def _export_tree(
             node_count += 1
             if depth + 1 > max_tree_depth or node_count > max_tree_nodes:
                 raise ProjectServiceError(400, "Category tree exceeds export limits.")
-            children.append(
-                {
-                    "type": "project",
-                    "name": project.name,
-                    "canvas_state": json.loads(project.canvas_state_json),
-                }
-            )
+            children.append(exporter.project(project))
         return {"type": "category", "name": name, "children": children}
 
     result = export_node(category_id, 0)
@@ -535,20 +579,29 @@ def _export_tree(
 def export_filesystem(
     category_id: int | None = None,
     *,
+    project_id: int | None = None,
     db_engine: Engine,
+    artifacts: ArtifactStore | None = None,
     max_tree_nodes: int = MAX_TREE_NODES,
     max_tree_depth: int = MAX_TREE_DEPTH,
 ) -> dict[str, Any]:
+    """Export one project, a folder or everything, with its pictures inside."""
+    exporter = _Exporter(artifacts, MAX_EXPORT_BYTES)
     with Session(db_engine) as session:
-        return {
-            "catlabel_export_version": "1.0",
-            "data": _export_tree(
+        if project_id is not None:
+            project = session.get(Project, project_id)
+            if project is None:
+                raise ProjectServiceError(404, "Project not found")
+            data = exporter.project(project)
+        else:
+            data = _export_tree(
                 category_id,
                 session,
+                exporter=exporter,
                 max_tree_nodes=max_tree_nodes,
                 max_tree_depth=max_tree_depth,
-            ),
-        }
+            )
+    return {"catlabel_export_version": "1.0", "data": data}
 
 
 def _validate_import_tree(

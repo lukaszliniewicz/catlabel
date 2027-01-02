@@ -371,6 +371,34 @@ class PrintJobCoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(unprinted["error"]["details"]["status_code"], 503)
         self.assertFalse(unprinted["error"]["details"]["delivery_uncertain"])
         self.assertTrue(unprinted["error"]["retryable"])
+        self.assertTrue(unprinted["error"]["retry_with_new_key"])
+
+    async def test_jobs_are_listed_newest_first_with_what_they_printed(self) -> None:
+        async def print_it(manifest, before_delivery):
+            await before_delivery()
+            return {"success": True, "count": 1, "delivery": "submitted"}
+
+        coordinator = self.coordinator(print_it)
+        started = []
+        for number in range(5):
+            label = {"design_name": f"Tea {number}", "label_count": number}
+            plan = coordinator.create_plan(label, [])
+            job = await coordinator.start(
+                plan["id"], plan["plan_hash"], f"key-{number}", "credential-1"
+            )
+            await self.wait_for_state(coordinator, job["id"], "submitted")
+            started.append(job["id"])
+        first = coordinator.jobs_list("credential-1", limit=3)
+        rest = coordinator.jobs_list("credential-1", after_id=first["next_after_id"])
+        listed = first["jobs"] + rest["jobs"]
+        self.assertEqual([job["id"] for job in listed], started[::-1])
+        self.assertEqual(
+            [(job["design_name"], job["label_count"]) for job in listed[:2]],
+            [("Tea 4", 4), ("Tea 3", 3)],
+        )
+        self.assertIsNone(rest["next_after_id"])
+        with self.assertRaises(JobError):
+            coordinator.jobs_list("credential-2", after_id=started[0])
 
     async def test_a_job_that_may_have_printed_is_never_offered_for_a_retry(
         self,

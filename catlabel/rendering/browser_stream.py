@@ -47,6 +47,10 @@ _FRAME_PAYLOAD_SCRIPT = "() => window.__CATLABEL_RENDER_FRAME__?.payload"
 _ACK_FRAME_SCRIPT = "(index) => window.__CATLABEL_ACK_RENDER_FRAME__(index)"
 
 
+class RenderError(RuntimeError):
+    """A label could not be drawn. The message says why, for people."""
+
+
 def _close_images(images: list[Image.Image]) -> None:
     for image in images:
         with suppress(Exception):
@@ -108,7 +112,7 @@ async def collect_streamed_images(
             metadata = cast(dict[str, object], raw_metadata)
             error = metadata.get("error")
             if error is not None:
-                raise RuntimeError(f"Frontend renderer failed: {error}")
+                raise RenderError(f"The label could not be drawn. {error}")
             done = _read_boolean(metadata.get("done"), name="completion")
             has_frame = _read_boolean(metadata.get("hasFrame"), name="frame")
 

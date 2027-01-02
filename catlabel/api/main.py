@@ -7,7 +7,7 @@ from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -17,7 +17,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from ..core.database import create_db_and_tables, engine
-from ..core.models import Address, Font, LabelPreset, Project, Settings
+from ..core.models import Font, LabelPreset, Project
 from ..core.paths import (
     APPLICATION_ROOT,
     DATA_DIRECTORY,
@@ -43,6 +43,7 @@ from .routes_harness import router as harness_router
 from .routes_prepared_print import router as prepared_print_router
 from .routes_print import router as print_router
 from .routes_project import router as project_router
+from .routes_settings import router as settings_router
 from .security import LocalSecurityMiddleware
 
 logger = logging.getLogger(__name__)
@@ -130,6 +131,37 @@ def release_identity() -> dict[str, str | int] | None:
     }
 
 
+async def _start_mcp(
+    app: FastAPI, services: HarnessServices, stack: AsyncExitStack
+) -> None:
+    """Serve MCP next to the editor, which also has to work when MCP cannot start."""
+    from ..mcp.auth import CredentialError, credential_path, load_credential
+    from ..mcp.configuration import generate_connection_files
+
+    port = security_settings.port
+    try:
+        from ..mcp.integration import build_mcp
+
+        credential = load_credential(credential_path(DATA_DIRECTORY), create=True)
+        registry, asgi = build_mcp(services, credential, port)
+        await stack.enter_async_context(registry.server.session_manager.run())
+    except Exception as error:
+        logger.exception("MCP could not start. The editor works without it.")
+        known = isinstance(error, CredentialError)
+        app.state.mcp_error = str(error) if known else "The log of CatLabel says why."
+        return
+    services.principal = credential.principal
+    app.state.mcp_asgi = asgi
+    app.state.mcp_registry = registry
+    if os.environ.get("CATLABEL_ACCEPTANCE_PROBE") == "1":
+        return
+    try:
+        app.state.mcp_config_path = generate_connection_files(DATA_DIRECTORY, port)
+    except Exception:
+        app.state.mcp_configuration_error = True
+        logger.warning("Failed to generate private MCP client configuration.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.mcp_asgi = None
@@ -137,6 +169,7 @@ async def lifespan(app: FastAPI):
     app.state.mcp_port = security_settings.port
     app.state.mcp_config_path = None
     app.state.mcp_configuration_error = False
+    app.state.mcp_error = None
     with RuntimeLease(DATA_DIRECTORY):
         prepared_print_store = PreparedPrintStore()
         app.state.prepared_print_store = prepared_print_store
@@ -157,39 +190,14 @@ async def lifespan(app: FastAPI):
             try:
                 async with AsyncExitStack() as stack:
                     if os.environ.get("CATLABEL_MCP_ENABLED") == "1":
-                        from ..mcp.auth import credential_path, load_credential
-                        from ..mcp.integration import build_mcp
-
-                        credential = load_credential(
-                            credential_path(DATA_DIRECTORY), create=True
-                        )
-                        services.principal = credential.principal
-                        registry, asgi = build_mcp(
-                            services, credential, security_settings.port
-                        )
-                        await stack.enter_async_context(
-                            registry.server.session_manager.run()
-                        )
-                        app.state.mcp_asgi = asgi
-                        app.state.mcp_registry = registry
-                        if os.environ.get("CATLABEL_ACCEPTANCE_PROBE") != "1":
-                            from ..mcp.configuration import generate_connection_files
-
-                            try:
-                                app.state.mcp_config_path = generate_connection_files(
-                                    DATA_DIRECTORY, security_settings.port
-                                )
-                            except Exception:
-                                app.state.mcp_configuration_error = True
-                                logger.warning(
-                                    "Failed to generate private MCP client configuration."
-                                )
+                        await _start_mcp(app, services, stack)
                     yield
             finally:
                 app.state.mcp_asgi = None
                 app.state.mcp_registry = None
                 app.state.mcp_config_path = None
                 app.state.mcp_configuration_error = False
+                app.state.mcp_error = None
                 await services.jobs.close()
                 artifacts.close()
                 app.state.harness_services = None
@@ -250,6 +258,7 @@ if os.environ.get("CATLABEL_MCP_ENABLED") == "1":
 app.include_router(print_router)
 app.include_router(prepared_print_router)
 app.include_router(project_router)
+app.include_router(settings_router)
 app.include_router(ai_router)
 app.include_router(harness_router)
 
@@ -293,85 +302,9 @@ def health_check():
     return {"status": "ok", "release": identity}
 
 
-class PresetCreate(BaseModel):
-    name: str
-    description: str | None = None
-    media_type: str = "any"
-    width_mm: float
-    height_mm: float
-    is_rotated: bool = False
-    split_mode: bool = False
-    border: str = "none"
-
-
-@app.get("/api/presets")
-def list_presets():
-    with Session(engine) as session:
-        return session.exec(select(LabelPreset).order_by(LabelPreset.name)).all()
-
-
-@app.post("/api/presets")
-def create_preset(preset: PresetCreate):
-    with Session(engine) as session:
-        payload = (
-            preset.model_dump() if hasattr(preset, "model_dump") else preset.dict()
-        )
-        db_preset = LabelPreset(**payload)
-        session.add(db_preset)
-        session.commit()
-        session.refresh(db_preset)
-        return db_preset
-
-
-@app.delete("/api/presets/{preset_id}")
-def delete_preset(preset_id: int):
-    with Session(engine) as session:
-        db_preset = session.get(LabelPreset, preset_id)
-        if db_preset:
-            session.delete(db_preset)
-            session.commit()
-        return {"status": "ok"}
-
-
 @app.get("/api/agent/context")
 def get_agent_context():
     return build_agent_context(engine)
-
-
-@app.get("/api/settings")
-def get_settings():
-    with Session(engine) as session:
-        settings = session.get(Settings, 1)
-        if not settings:
-            settings = Settings(default_font="RobotoCondensed.ttf")
-            session.add(settings)
-            session.commit()
-            session.refresh(settings)
-        elif not settings.default_font:
-            settings.default_font = "RobotoCondensed.ttf"
-            session.add(settings)
-            session.commit()
-            session.refresh(settings)
-        return settings
-
-
-@app.post("/api/settings")
-def update_settings(new_settings: Settings):
-    with Session(engine) as session:
-        settings = session.get(Settings, 1)
-        if not settings:
-            settings = Settings()
-        settings.paper_width_mm = new_settings.paper_width_mm
-        settings.print_width_mm = new_settings.print_width_mm
-        settings.default_dpi = new_settings.default_dpi
-        settings.speed = new_settings.speed
-        settings.energy = new_settings.energy
-        settings.feed_lines = new_settings.feed_lines
-        settings.default_font = new_settings.default_font
-        settings.intended_media_type = new_settings.intended_media_type
-        session.add(settings)
-        session.commit()
-        return settings
 
 
 @app.post("/api/fonts")
@@ -403,31 +336,6 @@ def list_fonts():
         return session.exec(select(Font)).all()
 
 
-@app.get("/api/addresses")
-def get_addresses():
-    with Session(engine) as session:
-        return session.exec(select(Address)).all()
-
-
-@app.post("/api/addresses")
-def create_address(address: Address):
-    with Session(engine) as session:
-        session.add(address)
-        session.commit()
-        session.refresh(address)
-        return address
-
-
-@app.delete("/api/addresses/{address_id}")
-def delete_address(address_id: int):
-    with Session(engine) as session:
-        db_address = session.get(Address, address_id)
-        if db_address:
-            session.delete(db_address)
-            session.commit()
-        return {"status": "deleted"}
-
-
 class TemplateGenerateRequest(BaseModel):
     template_id: str
     width: int
@@ -455,8 +363,13 @@ def generate_template(req: TemplateGenerateRequest):
 
 
 @app.post("/api/pdf/convert")
-async def convert_pdf(request: Request, file: Annotated[UploadFile, File()]):
-    return {"images": await run_until_disconnect(request, convert_uploaded_pdf(file))}
+async def convert_pdf(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    dpi: Annotated[float, Query(ge=72, le=600)] = 203,
+):
+    images = await run_until_disconnect(request, convert_uploaded_pdf(file, dpi=dpi))
+    return {"images": images}
 
 
 class FrontendFiles(StaticFiles):

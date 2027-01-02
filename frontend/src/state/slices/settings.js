@@ -62,9 +62,23 @@ export const createSettingsSlice = (set, get) => ({
         })
       });
       await state.fetchPresets();
+      return true;
     } catch (e) {
       console.error("Failed to save preset", e);
       set({ apiError: errorMessage(e, 'Failed to save the preset.') });
+      return false;
+    }
+  },
+  deletePreset: async (id) => {
+    try {
+      await apiFetch(`/api/presets/${id}`, { method: 'DELETE' });
+      set(state => ({ labelPresets: state.labelPresets.filter(preset => preset.id !== id) }));
+      await get().fetchPresets();
+      return true;
+    } catch (e) {
+      console.error('Failed to delete preset', e);
+      set({ apiError: errorMessage(e, 'Failed to delete the preset.') });
+      return false;
     }
   },
   fetchAddresses: async () => {
@@ -143,15 +157,17 @@ export const createSettingsSlice = (set, get) => ({
     forgetMeasurements();
     set((state) => ({ fontsVersion: state.fontsVersion + 1 }), false, REMEASURED);
   },
+  /** Upload a font file and return its name, or nothing if that failed. */
   uploadFont: async (file) => {
     const formData = new FormData();
     formData.append("file", file);
     try {
-      await apiFetch('/api/fonts', {
-        method: 'POST',
-        body: formData
+      const font = await apiJson('/api/fonts', { method: 'POST', body: formData }, {
+        validate: (data) => isObjectPayload(data) && typeof data.name === 'string',
+        validationMessage: 'The uploaded font could not be confirmed.'
       });
-      await get().fetchFonts();
+      // Without the new list, the font is stored but cannot be shown yet.
+      return await get().fetchFonts() ? font.name : undefined;
     } catch (e) {
       console.error("Failed to upload font", e);
       set({ apiError: errorMessage(e, 'Failed to upload the font file.') });

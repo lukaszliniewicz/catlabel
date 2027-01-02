@@ -1,27 +1,24 @@
-import React from 'react';
-import { Star } from 'lucide-react';
+import React, { useState } from 'react';
+import { Star, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
+import ConfirmActionDialog from './ConfirmActionDialog';
 import Dialog from './Dialog';
 import { suitsPrinter } from '../domain/labelFit';
 import { headingClass } from './styles';
 
-function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect }) {
+function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect, onDelete }) {
   const disabled = ((printerMediaType === 'pre-cut' && p.media_type === 'continuous') || (printerMediaType === 'continuous' && p.media_type === 'pre-cut'));
   const isActive = activePresetId === p.id;
 
   const scale = Math.min(140 / p.width_mm, 50 / p.height_mm);
 
-  return (
+  return <div className="relative">
     <button
       type="button"
-      onClick={() => {
-        if (!disabled) {
-          onSelect(p);
-        }
-      }}
+      onClick={() => onSelect(p)}
       disabled={disabled}
-      className={`flex flex-col items-center p-3 rounded-lg border text-left transition-all relative overflow-hidden ${
+      className={`flex h-full w-full flex-col items-center p-3 rounded-lg border text-left transition-all relative overflow-hidden ${
         isActive
           ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 shadow-xs ring-1 ring-blue-500'
           : disabled
@@ -56,16 +53,18 @@ function PresetCard({ p, recommended, activePresetId, printerMediaType, onSelect
         <div className="text-xs text-neutral-500 mt-1">{p.width_mm} × {p.height_mm} mm</div>
       </div>
     </button>
-  );
+    {p.built_in === false && <button type="button" aria-label={`Delete ${p.name}`} title="Delete this preset" onClick={() => onDelete(p)}
+      className="absolute left-0 top-0 grid size-11 place-items-center text-neutral-600 hover:text-red-700 dark:text-neutral-300 dark:hover:text-red-300"><Trash2 size={14} /></button>}
+  </div>;
 }
 
-function PresetSection({ title, presets, recommended = false, activePresetId, printerMediaType, onSelect }) {
+function PresetSection({ title, presets, ...card }) {
   if (presets.length === 0) return null;
   return (
     <div className="mb-6">
       <h3 className={`${headingClass} mb-3`}>{title}</h3>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {presets.map((p) => <PresetCard key={p.id} p={p} recommended={recommended} activePresetId={activePresetId} printerMediaType={printerMediaType} onSelect={onSelect} />)}
+        {presets.map((p) => <PresetCard key={p.id} p={p} {...card} />)}
       </div>
     </div>
   );
@@ -77,6 +76,7 @@ export default function PresetPickerModal({ onClose }) {
     paperKey: state.printerProfile?.paper_preset
   })));
   const activePreset = useStore((state) => state.getActivePreset());
+  const [deletion, setDeletion] = useState(null);
 
   const isOwnBrand = (p) => p.name.toLowerCase().includes((selectedPrinterInfo?.vendor || '').toLowerCase());
   const recommendedPresets = labelPresets
@@ -91,10 +91,22 @@ export default function PresetPickerModal({ onClose }) {
     onClose();
   };
 
+  const confirmDelete = async () => {
+    setDeletion({ ...deletion, busy: true, error: '' });
+    const { deletePreset, clearApiError } = useStore.getState();
+    if (await deletePreset(deletion.preset.id)) { setDeletion(null); return; }
+    setDeletion({ ...deletion, busy: false, error: useStore.getState().apiError || 'The preset could not be deleted.' });
+    clearApiError();
+  };
+  const card = { activePresetId: activePreset?.id, printerMediaType: selectedPrinterInfo?.media_type, onSelect: handleSelect,
+    onDelete: preset => setDeletion({ preset, busy: false, error: '' }) };
+
   return <Dialog title="Choose a label size" width="max-w-3xl" onClose={onClose}>
-    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Suits your printer" presets={recommendedPresets} recommended />
-    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Continuous roll" presets={continuousPresets} />
-    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Pre-cut labels" presets={precutPresets} />
-    <PresetSection activePresetId={activePreset?.id} printerMediaType={selectedPrinterInfo?.media_type} onSelect={handleSelect} title="Any paper" presets={universalPresets} />
+    <PresetSection {...card} title="Suits your printer" presets={recommendedPresets} recommended />
+    <PresetSection {...card} title="Continuous roll" presets={continuousPresets} />
+    <PresetSection {...card} title="Pre-cut labels" presets={precutPresets} />
+    <PresetSection {...card} title="Any paper" presets={universalPresets} />
+    {deletion && <ConfirmActionDialog title={`Delete ${deletion.preset.name}?`} message="This label size leaves the list. Your designs stay as they are."
+      actionLabel="Delete preset" busy={deletion.busy} error={deletion.error} onConfirm={confirmDelete} onClose={() => setDeletion(null)} />}
   </Dialog>;
 }

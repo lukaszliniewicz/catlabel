@@ -13,12 +13,15 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, cast
 
-from sqlalchemy import delete, func, or_
+from sqlalchemy import delete, func, or_, update
 from sqlalchemy.engine import Engine
 from sqlmodel import Field, Session, SQLModel, col, select
 
 _DEFAULT_QUOTA_BYTES = 1024 * 1024 * 1024
 _BUSY_TIMEOUT_MS = 5_000
+# What is younger than this may be part of something that is still being made.
+_NEW_SECONDS = 600
+PREVIEW_OWNER = "preview:"
 _STARTUP_CLEANUP_LIMIT = 1_000
 _UUID_PATTERN = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 _ARTIFACT_FILE_RE = re.compile(rf"({_UUID_PATTERN})\.blob\Z")
@@ -151,6 +154,9 @@ class ArtifactStore:
             for data in items
         ]
         added = sum(record.size_bytes for record in records)
+        # Nothing is dropped for files that would not fit even then.
+        if not self._has_room(added) and self._has_room(added - self._unused_bytes()):
+            self._drop_unused()
         with Session(self._engine) as session:
             _set_busy_timeout(session)
             self._check_quota(session, added)
@@ -174,13 +180,67 @@ class ArtifactStore:
             raise
         return [self._metadata(record) for record in records]
 
+    def _has_room(self, added: int) -> bool:
+        with Session(self._engine) as session:
+            _set_busy_timeout(session)
+            used = session.exec(select(func.sum(ArtifactRecord.size_bytes))).one() or 0
+        return used + added <= self._quota_bytes
+
     def _check_quota(self, session: Session, added: int) -> None:
         used = session.exec(select(func.sum(ArtifactRecord.size_bytes))).one() or 0
         if used + added > self._quota_bytes:
             raise ArtifactError(
                 "artifact_quota_exceeded",
-                "Managed artifact storage quota would be exceeded.",
+                f"The {self._quota_bytes // 1024**2} MB that CatLabel keeps for "
+                "pictures and previews are full. Delete designs with pictures that "
+                "nobody needs, or try again in ten minutes, when older previews go.",
             )
+
+    def _unused_bytes(self) -> int:
+        """Say how much _drop_unused would free."""
+        now = time.time()
+        needed = select(ArtifactPin.artifact_id).where(
+            col(ArtifactPin.artifact_id) == ArtifactRecord.id,
+            or_(
+                col(ArtifactPin.expires_at).is_(None), col(ArtifactPin.expires_at) > now
+            ),
+            or_(
+                ~col(ArtifactPin.owner).startswith(PREVIEW_OWNER),
+                col(ArtifactRecord.created_at) >= now - _NEW_SECONDS,
+            ),
+        )
+        unused = select(func.sum(ArtifactRecord.size_bytes)).where(
+            or_(
+                col(ArtifactRecord.created_at) < now - _NEW_SECONDS,
+                col(ArtifactRecord.expires_at) <= now,
+            ),
+            ~needed.exists(),
+        )
+        with Session(self._engine) as session:
+            _set_busy_timeout(session)
+            return session.exec(unused).one() or 0
+
+    def _drop_unused(self) -> None:
+        """Delete all that is not new and that no design or print needs."""
+        old = select(ArtifactRecord.id).where(
+            col(ArtifactRecord.created_at) < time.time() - _NEW_SECONDS
+        )
+        with self._lock, Session(self._engine) as session:
+            _set_busy_timeout(session)
+            session.exec(
+                delete(ArtifactPin).where(
+                    col(ArtifactPin.owner).startswith(PREVIEW_OWNER),
+                    col(ArtifactPin.artifact_id).in_(old),
+                )
+            )
+            session.exec(
+                update(ArtifactRecord)
+                .where(col(ArtifactRecord.id).in_(old))
+                .values(expires_at=0)
+                .execution_options(synchronize_session=False)
+            )
+            session.commit()
+        self.reap()
 
     def read_bytes(self, artifact_id: str) -> bytes:
         """Read one artifact and reject missing or hash-mismatched content."""

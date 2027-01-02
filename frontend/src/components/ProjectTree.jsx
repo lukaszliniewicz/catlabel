@@ -1,14 +1,19 @@
 import React, { useState, useMemo, useId, useRef } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { apiFetch, apiJson, isObjectPayload } from '../utils/apiClient';
+import limits from '../../../catlabel/data/resource_limits.json';
+import { apiBlob, apiFetch } from '../utils/apiClient';
 import ConfirmActionDialog from './ConfirmActionDialog';
+import MoveToFolderDialog from './MoveToFolderDialog';
 import ProjectActionsDialog from './ProjectActionsDialog';
 import FileUploadButton from './FileUploadButton';
 import {
-  Folder, FolderOpen, FileText, Layers, MoreVertical,
-  Download, Upload, Plus, Trash, Edit2, Save, Play
+  Folder, FolderInput, FolderOpen, FileText, MoreVertical,
+  Copy, Download, Upload, Plus, Trash, Edit2, Save, Play
 } from 'lucide-react';
+
+// The form around a file takes a little room of its own.
+const MAX_IMPORT_BYTES = limits.max_request_bytes - 65_536;
 
 // --- Inline Edit Component ---
 const InlineEdit = ({ initialValue, onSave, onCancel }) => {
@@ -54,18 +59,32 @@ const InlineEdit = ({ initialValue, onSave, onCancel }) => {
   );
 };
 
+const moveDropped = (event, folderId, onMove) => {
+  const data = event.dataTransfer.getData('application/catlabel-node');
+  if (!data) return; // Something from outside, such as a file.
+  const dragged = JSON.parse(data);
+  const isItself = dragged.type === 'category' && dragged.id === folderId;
+  if (!isItself && dragged.parent_id !== folderId) onMove(dragged, folderId);
+};
+
+const MenuItem = ({ icon: Icon, children, isDanger = false, ...button }) => <button type="button" {...button}
+  className={`flex min-h-11 items-center gap-2 px-3 py-2 text-left text-xs ${isDanger ? 'text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20' : 'hover:bg-neutral-100 dark:text-white dark:hover:bg-neutral-800'}`}>
+  <Icon size={12} /> {children}
+</button>;
+const MenuRule = () => <div className="my-1 h-px shrink-0 bg-neutral-100 dark:bg-neutral-800" />;
+
 // --- Recursive Tree Node Component ---
 const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) => {
   const nodeId = useId();
   const nodeKey = `${node.type}-${node.id}`;
   const {
     currentProjectId, loadProject, updateProject, deleteProject,
-    createCategory, updateCategory, deleteCategory, saveProject
+    createCategory, updateCategory, deleteCategory, saveProject, duplicateProject
   } = useStore(useShallow((state) => ({
     currentProjectId: state.currentProjectId, loadProject: state.loadProject,
     updateProject: state.updateProject, deleteProject: state.deleteProject,
     createCategory: state.createCategory, updateCategory: state.updateCategory,
-    deleteCategory: state.deleteCategory, saveProject: state.saveProject
+    deleteCategory: state.deleteCategory, saveProject: state.saveProject, duplicateProject: state.duplicateProject
   })));
 
   const [isOpen, setIsOpen] = useState(false);
@@ -76,38 +95,27 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
   const [isDragOver, setIsDragOver] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [isMoving, setIsMoving] = useState(false);
   const actionTrigger = useRef(null);
 
   const isFolder = node.type === 'category';
   const isLoaded = !isFolder && currentProjectId === node.id;
-  const isBatch = !isFolder && (
-    (node.canvas_state?.batchRecords?.length > 1) ||
-    (node.canvas_state?.items?.some(i => i.pageIndex > 0))
-  );
+  const parentId = (isFolder ? node.parent_id : node.category_id) ?? null;
 
   const handleExport = async () => {
     setMenuOpen(false);
     setActionError('');
     try {
-      let data;
-      let name;
-      if (isFolder) {
-        data = await apiJson(`/api/export?category_id=${node.id}`, {}, { validate: isObjectPayload });
-        name = `${node.name}_export`;
-      } else {
-        const project = await apiJson(`/api/projects/${node.id}`, {}, { validate: isObjectPayload });
-        if (project.id !== node.id || !isObjectPayload(project.canvas_state)) throw new Error('The saved project document is missing or malformed.');
-        data = { catlabel_export_version: '1.0', data: { type: 'project', name: project.name, canvas_state: project.canvas_state } };
-        name = project.name;
-      }
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const source = isFolder ? `category_id=${node.id}` : `project_id=${node.id}`;
+      const file = await apiBlob(`/api/export?${source}`, {}, { timeoutMs: 120_000 });
+      const url = URL.createObjectURL(file);
       try {
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${name}.json`;
+        link.download = `${node.name}.json`;
         link.click();
       } finally { setTimeout(() => URL.revokeObjectURL(url), 0); }
-    } catch (error) { setActionError(`Export failed: ${error.message || 'The saved project could not be retrieved.'}`); }
+    } catch (error) { setActionError(`Export failed. ${error.message || 'The saved project could not be read.'}`); }
   };
 
   const requestConfirmation = type => {
@@ -136,15 +144,13 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
 
   const handleDragStart = (e) => {
     e.stopPropagation();
-    e.dataTransfer.setData('application/catlabel-node', JSON.stringify({ id: node.id, type: node.type, parent_id: node.parent_id || node.category_id || null }));
+    e.dataTransfer.setData('application/catlabel-node', JSON.stringify({ id: node.id, type: node.type, parent_id: parentId }));
   };
 
   const handleDragOver = (e) => {
-    if (isFolder) {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragOver(true);
-    }
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(isFolder);
   };
 
   const handleDragLeave = (e) => {
@@ -152,18 +158,12 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
     setIsDragOver(false);
   };
 
+  // A folder takes what is dropped on it. On a project, it goes to the folder of that project.
   const handleDrop = (e) => {
-    if (isFolder) {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragOver(false);
-      try {
-        const dragged = JSON.parse(e.dataTransfer.getData('application/catlabel-node'));
-        if (dragged.id === node.id && dragged.type === node.type) return;
-        if (dragged.parent_id === node.id) return;
-        onMove(dragged, node.id);
-      } catch (_error) {}
-    }
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    moveDropped(e, isFolder ? node.id : parentId, onMove);
   };
 
   return (
@@ -225,7 +225,7 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
           {isFolder ? (
             isOpen ? <FolderOpen size={14} className="text-blue-500 shrink-0" /> : <Folder size={14} className="text-blue-500 shrink-0" />
           ) : (
-            isBatch ? <Layers size={14} className="text-purple-500 shrink-0" /> : <FileText size={14} className="text-neutral-500 shrink-0" />
+            <FileText size={14} className="text-neutral-500 shrink-0" />
           )}
           {isEditing ? (
             <InlineEdit
@@ -257,9 +257,9 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
               }
 
               const rect = e.currentTarget.getBoundingClientRect();
-              const menuWidth = 192;
+              const menuWidth = 240;
               const viewportPadding = 8;
-              const estimatedMenuHeight = isFolder ? 390 : 325;
+              const estimatedMenuHeight = 420;
               const availableBelow = window.innerHeight - rect.bottom - viewportPadding;
               const availableAbove = rect.top - viewportPadding;
               const renderAbove = availableBelow < estimatedMenuHeight && availableAbove > availableBelow;
@@ -282,48 +282,26 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
           </button>
 
           {menuOpen && <ProjectActionsDialog name={node.name} coordinates={menuCoords} onClose={() => setMenuOpen(false)} returnFocusRef={actionTrigger}>
-                {isFolder && (
-                  <>
-                    <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'category' }); }}>
-                      <Folder size={12} /> New Subfolder
-                    </button>
-                    <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'project' }); }}>
-                      <Save size={12} /> Save current here
-                    </button>
-                    <FileUploadButton label="Import package here" accept=".json" className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onChange={event => { setMenuOpen(false); setIsOpen(true); onImport(event, node.id); }}><Upload size={12} /> Import here</FileUploadButton>
-                    <div className="h-px bg-neutral-100 dark:bg-neutral-800 my-1"></div>
-                  </>
-                )}
-
-                {!isFolder && (
-                  <>
-                    <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={() => { setMenuOpen(false); loadProject(node); }}>
-                      <Play size={12} /> Load to Canvas
-                    </button>
-                    <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={() => requestConfirmation('overwrite')}>
-                      <Save size={12} /> Overwrite with Current
-                    </button>
-                    <div className="h-px bg-neutral-100 dark:bg-neutral-800 my-1"></div>
-                  </>
-                )}
-
-                <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={() => { setMenuOpen(false); setIsEditing(true); }}>
-                  <Edit2 size={12} /> Rename
-                </button>
-
-                <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onClick={handleExport}>
-                  <Download size={12} /> Export JSON
-                </button>
-
-                <div className="h-px bg-neutral-100 dark:bg-neutral-800 my-1"></div>
-
-                <button className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 text-left" onClick={() => requestConfirmation('delete')}>
-                  <Trash size={12} /> Delete
-                </button>
+            {isFolder ? <>
+              <MenuItem icon={Folder} onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'category' }); }}>New subfolder</MenuItem>
+              <MenuItem icon={Save} onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'project' }); }}>Save current design here</MenuItem>
+              <FileUploadButton label="Import package here" accept=".json" className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onChange={event => { setMenuOpen(false); setIsOpen(true); onImport(event, node.id); }}><Upload size={12} /> Import here</FileUploadButton>
+            </> : <>
+              <MenuItem icon={Play} onClick={() => { setMenuOpen(false); loadProject(node); }}>Open</MenuItem>
+              <MenuItem icon={Save} onClick={() => requestConfirmation('overwrite')}>Overwrite with current design</MenuItem>
+              <MenuItem icon={Copy} onClick={() => { setMenuOpen(false); duplicateProject(node); }}>Duplicate</MenuItem>
+            </>}
+            <MenuRule />
+            <MenuItem icon={Edit2} onClick={() => { setMenuOpen(false); setIsEditing(true); }}>Rename</MenuItem>
+            <MenuItem icon={FolderInput} onClick={() => { setMenuOpen(false); setIsMoving(true); }}>Move to…</MenuItem>
+            <MenuItem icon={Download} onClick={handleExport}>Export</MenuItem>
+            <MenuRule />
+            <MenuItem icon={Trash} isDanger onClick={() => requestConfirmation('delete')}>Delete</MenuItem>
           </ProjectActionsDialog>}
         </div>
       </div>
 
+      {isMoving && <MoveToFolderDialog node={node} onMove={onMove} onClose={() => setIsMoving(false)} />}
       {actionError && <p role="alert" className="px-2 py-2 text-xs text-red-800 dark:text-red-300">{actionError}</p>}
       {confirmation && <ConfirmActionDialog title={confirmation.type === 'overwrite' ? `Overwrite ${node.name}?` : `Delete ${node.name}?`}
         message={confirmation.type === 'overwrite' ? 'Replace this saved project with the current canvas. Its previous document will be lost.' : isFolder ? 'Delete this folder and all its saved projects and subfolders. This cannot be undone. Your current canvas stays in the editor.' : 'Delete this saved project. This cannot be undone. Your current canvas stays in the editor.'}
@@ -355,7 +333,7 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
   );
 };
 
-export default function ProjectTree() {
+function ProjectTree() {
   const [importError, setImportError] = useState('');
   const [isImporting, setIsImporting] = useState(false);
   const { projects, categories, createCategory, saveProject } = useStore(useShallow((state) => ({
@@ -411,6 +389,10 @@ export default function ProjectTree() {
     if (!file) return;
 
     if (isImporting) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      setImportError(`This file is larger than ${limits.max_request_bytes / 1024 ** 2} MB, the most that can be imported.`);
+      return;
+    }
     setImportError(''); setIsImporting(true);
     const formData = new FormData();
     formData.append("file", file);
@@ -419,32 +401,24 @@ export default function ProjectTree() {
     if (targetCategoryId) url += `?target_category_id=${targetCategoryId}`;
 
     try {
-      await apiFetch(url, { method: 'POST', body: formData });
+      await apiFetch(url, { method: 'POST', body: formData }, { timeoutMs: 120_000 });
       await useStore.getState().fetchProjects();
     } catch (err) {
       console.error(err);
       setImportError(err.message || 'The project package could not be imported.');
     } finally { setIsImporting(false); }
-    e.target.value = '';
   };
 
-  const handleMove = (dragged, targetCategoryId) => {
-    if (dragged.type === 'category') {
-      useStore.getState().updateCategory(dragged.id, undefined, targetCategoryId);
-    } else {
-      useStore.getState().updateProject(dragged.id, undefined, targetCategoryId);
-    }
+  const handleMove = ({ id, type }, folderId) => {
+    const { updateCategory, updateProject } = useStore.getState();
+    return type === 'category' ? updateCategory(id, undefined, folderId) : updateProject(id, undefined, folderId);
   };
 
   const handleRootDrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
     setIsRootDragOver(false);
-    try {
-      const dragged = JSON.parse(e.dataTransfer.getData('application/catlabel-node'));
-      if (dragged.parent_id === null) return;
-      handleMove(dragged, null);
-    } catch (_error) {}
+    moveDropped(e, null, handleMove);
   };
 
   return (
@@ -498,3 +472,6 @@ export default function ProjectTree() {
     </div>
   );
 }
+
+// A list of hundreds of projects should not be drawn again at every change on the label.
+export default React.memo(ProjectTree);

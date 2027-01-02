@@ -15,6 +15,15 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 
+class CredentialError(RuntimeError):
+    """The credential file cannot be used. The message is for the person at the app."""
+
+    def __init__(self, path: Path, problem: str) -> None:
+        super().__init__(
+            f"{path} {problem}. Delete it and start CatLabel again to get a new one."
+        )
+
+
 @dataclass(frozen=True)
 class Credential:
     principal: str
@@ -39,19 +48,22 @@ def load_credential(path: Path, *, create: bool = False) -> Credential:
                 stream.flush()
                 os.fsync(stream.fileno())
     if path.is_symlink() or not path.is_file():
-        raise RuntimeError("MCP credential is missing or not a regular private file.")
+        raise CredentialError(path, "is missing or is not a regular file")
     if os.name != "nt" and stat.S_IMODE(path.stat().st_mode) & 0o077:
-        raise RuntimeError("MCP credential permissions must be owner-only (chmod 600).")
-    raw: object = json.loads(path.read_text(encoding="utf-8"))
+        raise CredentialError(path, "can be read by other users of this computer")
+    try:
+        raw: object = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raw = None
     if not isinstance(raw, dict):
-        raise RuntimeError("Invalid MCP credential file.")
+        raise CredentialError(path, "is damaged")
     value = cast(dict[str, object], raw)
     if (
         not isinstance(value.get("principal"), str)
         or not isinstance(value.get("token"), str)
         or len(cast(str, value["token"])) < 32
     ):
-        raise RuntimeError("Invalid MCP credential file.")
+        raise CredentialError(path, "is damaged")
     return Credential(
         principal=cast(str, value["principal"]), token=cast(str, value["token"])
     )

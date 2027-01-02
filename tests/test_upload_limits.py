@@ -80,10 +80,27 @@ class FakePdfPage:
         self.close_calls += 1
 
 
+# One form field whose stored appearance is a black box. PDFium repairs the missing index.
+_FILLED_FORM = b"""%PDF-1.7
+1 0 obj <</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>>> endobj
+2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Annots[4 0 R]>> endobj
+4 0 obj <</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V(Tea)/F 4/Rect[20 20 80 80]
+/P 3 0 R/AP<</N 5 0 R>>>> endobj
+5 0 obj <</Type/XObject/Subtype/Form/BBox[0 0 60 60]/Length 21>> stream
+0 g 0 0 60 60 re f   
+endstream endobj
+trailer <</Root 1 0 R>>
+"""
+
+
 class FakePdfDocument:
     def __init__(self, pages: list[FakePdfPage]) -> None:
         self.pages = pages
         self.close_calls = 0
+
+    def init_forms(self) -> bool:
+        return False
 
     def __len__(self) -> int:
         return len(self.pages)
@@ -308,7 +325,6 @@ class UploadLimitsTests(unittest.IsolatedAsyncioTestCase):
 
         images = await uploads.convert_uploaded_pdf(uploaded)
 
-        self.assertEqual(uploads._PDF_SCALE, 203 / 72)
         self.assertEqual(len(images), 1)
         self.assertTrue(images[0].startswith("data:image/png;base64,"))
         png_bytes = base64.b64decode(images[0].split(",", 1)[1])
@@ -317,6 +333,18 @@ class UploadLimitsTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(png_bytes), uploads.MAX_IMAGE_BYTES)
         self.assertEqual(uploaded.read_sizes, [uploads.MAX_UPLOAD_BYTES + 1])
         self.assertEqual(uploaded.close_calls, 1)
+
+    async def test_a_pdf_page_keeps_its_size_at_the_resolution_of_the_printer(self):
+        pdf = TrackingUploadFile("sample.pdf", _single_page_pdf(72.0, 36.0))
+        picture = (await uploads.convert_uploaded_pdf(pdf, dpi=300))[0]
+        with PILImage.open(BytesIO(base64.b64decode(picture.split(",", 1)[1]))) as page:
+            self.assertEqual(page.size, (300, 150))
+
+    async def test_what_somebody_typed_into_a_pdf_form_is_imported(self) -> None:
+        pdf = TrackingUploadFile("customs.pdf", _FILLED_FORM)
+        picture = (await uploads.convert_uploaded_pdf(pdf, dpi=72))[0]
+        with PILImage.open(BytesIO(base64.b64decode(picture.split(",", 1)[1]))) as page:
+            self.assertEqual(page.convert("L").getpixel((50, 50)), 0)
 
     async def test_valid_multipage_pdf_preserves_scaled_pixels_and_order(self) -> None:
         first_page = FakePdfPage((1.1, 2.1))
@@ -346,8 +374,8 @@ class UploadLimitsTests(unittest.IsolatedAsyncioTestCase):
                     ],
                     [(255, 255, 255)] * (image.width * image.height),
                 )
-        self.assertEqual(first_page.render_scales, [uploads._PDF_SCALE])
-        self.assertEqual(second_page.render_scales, [uploads._PDF_SCALE])
+        self.assertEqual(first_page.render_scales, [203 / 72])
+        self.assertEqual(second_page.render_scales, [203 / 72])
         self.assertEqual([first_page.close_calls, second_page.close_calls], [2, 2])
         self.assertEqual(document.close_calls, 1)
         self.assertEqual(uploaded.close_calls, 1)

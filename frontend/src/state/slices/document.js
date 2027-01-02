@@ -1,7 +1,8 @@
 import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates } from '../../domain/normalization';
 import { cloneItem } from '../../domain/items';
-import { arrangeItems, boundsOf, fitItems, itemBounds, outOfGroup, placeItem, scaleItem } from '../../domain/geometry';
-import { getPageItems, normalizePageIndex } from '../../utils/canvasPages';
+import limits from '../../../../catlabel/data/resource_limits.json';
+import { arrangeItems, boundsOf, centreItem, fitItems, itemBounds, outOfGroup, placeItem, scaleItem } from '../../domain/geometry';
+import { getPageIndices, getPageItems, normalizePageIndex } from '../../utils/canvasPages';
 import { newId } from '../../utils/newId';
 import { restoreStep } from '../history';
 
@@ -262,10 +263,37 @@ export const createDocumentSlice = (set, get) => ({
     addItem({ ...placeItem(element, canvasWidth, canvasHeight, getPageItems(items, currentPage)), id: newId() });
     showElementSettings();
   },
-  addItems: (items) => set((state) => {
-    const last = items.at(-1);
-    return last ? { items: [...state.items, ...items], selectedId: last.id, selectedIds: [last.id] } : state;
-  }),
+  /** Add pictures, such as the pages of a PDF, each on a label of its own. The first one goes on the given label.
+   * Say whether the label was too small for their real size. */
+  addPictures: (pictures, pageIndex) => {
+    const state = get();
+    const pages = getPageIndices(state);
+    if (pages.length + pictures.length - 1 > limits.max_print_jobs || state.items.length + pictures.length > limits.max_canvas_entries) {
+      throw new Error(`A design can have up to ${limits.max_print_jobs} labels. Import fewer pages at a time.`);
+    }
+    const first = pages.includes(pageIndex) ? pageIndex : state.currentPage;
+    // New labels follow the last one. Where the numbers end, they fill the gaps before it.
+    const unused = Array.from({ length: limits.max_print_jobs }, (_, index) => index).filter((index) => !pages.includes(index));
+    const following = unused.filter((index) => index > pages.at(-1));
+    const added = following.length >= pictures.length - 1 ? following : unused;
+    const { canvasWidth, canvasHeight } = state;
+    let isReduced = false;
+    const items = pictures.map(({ width, height, ...picture }, index) => {
+      const fit = Math.min(canvasWidth / width, canvasHeight / height);
+      // A page that is a dot too large stays as it is, because every change of size blurs its codes.
+      const scale = fit < 0.99 ? fit : 1;
+      isReduced ||= scale < 1;
+      const item = { id: newId(), type: 'image', ...picture, width: width * scale, height: height * scale,
+        pageIndex: index ? added[index - 1] : first };
+      return { ...item, ...centreItem(item, canvasWidth, canvasHeight) };
+    });
+    set({
+      items: [...state.items, ...items],
+      pageLayouts: [...state.pageLayouts, ...items.slice(1).map((item) => ({ pageIndex: item.pageIndex, htmlContent: '', activeTemplate: null }))],
+      currentPage: first, selectedId: items[0].id, selectedIds: [items[0].id]
+    });
+    return isReduced;
+  },
   clipboard: { items: [], dpi: 203 },
   copySelected: () => set((state) => {
     const items = state.items.filter((item) => state.selectedIds.includes(item.id));

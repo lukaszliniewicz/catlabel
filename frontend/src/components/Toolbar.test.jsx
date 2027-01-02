@@ -25,7 +25,7 @@ beforeEach(() => {
     set src(value) { this.source = value; if (value) images.push(this); }
     get src() { return this.source; }
   });
-  useStore.setState({ ...original, items: [], selectedId: null, selectedIds: [], canvasWidth: 100, currentPage: 2 }, true);
+  useStore.setState({ ...original, items: [], selectedId: null, selectedIds: [], canvasWidth: 100, canvasHeight: 60, currentDpi: 300, currentPage: 2 }, true);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => {
@@ -41,7 +41,7 @@ const choose = async (kind, file = new File(['fixture'], kind === 'pdf' ? 'fixtu
 };
 const load = async index => act(() => images[index].onload?.());
 
-test('PDF pages commit atomically on the captured page after all images decode', async () => {
+test('each page of a PDF gets a label of its own, together and once all could be read', async () => {
   const json = vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png, png] });
   await mount(); const revision = useStore.getState().documentRevision;
   await choose('pdf');
@@ -49,11 +49,17 @@ test('PDF pages commit atomically on the captured page after all images decode',
   expect(useStore.getState().items).toEqual([]);
   await load(0); expect(useStore.getState().items).toEqual([]);
   await load(1);
-  expect(useStore.getState().items).toMatchObject([{ pageIndex: 2, width: 100, height: 50, y: 0 }, { pageIndex: 2, width: 100, height: 50, y: 60 }]);
+  expect(useStore.getState().items).toMatchObject([
+    { name: 'fixture.pdf, page 1', pageIndex: 2, x: 0, y: 5, width: 100, height: 50 },
+    { name: 'fixture.pdf, page 2', pageIndex: 3, x: 0, y: 5, width: 100, height: 50 }
+  ]);
+  expect(useStore.getState().pageLayouts.map(layout => layout.pageIndex)).toContain(3);
+  expect(useStore.getState().currentPage).toBe(2);
   expect(useStore.getState().documentRevision).toBe(revision + 1);
   expect(new Set(useStore.getState().items.map(item => item.id)).size).toBe(2);
   expect(images.every(image => image.src === '')).toBe(true);
-  expect(container.textContent).toContain('2 images imported.');
+  expect(container.textContent).toContain('2 pages added, each on a label of its own, and reduced to fit.');
+  expect(json.mock.calls[0][0]).toBe('/api/pdf/convert?dpi=300');
   expect(json.mock.calls[0][2].timeoutMs).toBe(120_000);
   const validate = json.mock.calls[0][2].validate;
   expect(validate({ images: [png] })).toBe(true);
@@ -78,18 +84,60 @@ test('a different document cancels pending conversion and rejects a noncooperati
   expect(json.mock.calls[0][1].signal.aborted).toBe(true);
   await act(() => resolve({ images: [png] }));
   expect(useStore.getState().items).toEqual([]); expect(images).toEqual([]);
-  expect(container.querySelector('[role="alert"]').textContent).toContain('design changed');
+  expect(container.querySelector('[role="alert"]').textContent).toContain('Another design was opened');
 });
 
-test.each(['edit', 'page'])('an intervening %s cancels image preparation and preserves the current state', async kind => {
+test('work on the design goes on during an import, and the picture goes to the label where it began', async () => {
+  useStore.setState({ canvasWidth: 400, canvasHeight: 300, pageLayouts: [0, 1, 2].map(pageIndex => ({ pageIndex })) });
   await mount(); await choose('image'); await act(() => readers[0].complete());
-  const late = images[0].onload;
-  await act(() => kind === 'edit' ? useStore.getState().addItem({ id: 'keep', type: 'text', text: 'Keep this' }) : useStore.setState({ currentPage: 3 }));
-  expect(images[0].src).toBe('');
-  await act(() => late());
-  expect(useStore.getState().items.length).toBe(kind === 'edit' ? 1 : 0);
-  if (kind === 'edit') expect(useStore.getState().items[0].id).toBe('keep');
-  expect(container.querySelector('[role="alert"]').textContent).toContain('design changed');
+  await act(() => { useStore.getState().addItem({ id: 'kept', type: 'text', text: 'Keep this' }); useStore.getState().setCurrentPage(0); });
+  await load(0);
+  expect(useStore.getState().items).toMatchObject([{ id: 'kept' }, { name: 'fixture.png', pageIndex: 2, x: 100, y: 100, width: 200, height: 100 }]);
+  expect(useStore.getState().currentPage).toBe(2);
+  expect(container.querySelector('[role=status]').textContent).toBe('fixture.png added.');
+});
+
+test('a picture goes to the label in view if its own was deleted meanwhile', async () => {
+  useStore.setState({ pageLayouts: [0, 1, 2].map(pageIndex => ({ pageIndex })) });
+  await mount(); await choose('image'); await act(() => readers[0].complete());
+  await act(() => useStore.getState().deletePage(2)); await load(0);
+  expect(useStore.getState().items).toMatchObject([{ pageIndex: 1 }]);
+});
+
+test('a picture stays with its label when one before it was deleted', async () => {
+  useStore.setState({ currentPage: 1, pageLayouts: [0, 1, 2].map(pageIndex => ({ pageIndex })) });
+  await mount(); await choose('image'); await act(() => readers[0].complete());
+  await act(() => useStore.getState().deletePage(0)); await load(0);
+  expect(useStore.getState().items).toMatchObject([{ pageIndex: 0 }]);
+});
+
+test('PDF pages keep their real size if the resolution changes during the import', async () => {
+  vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png] });
+  useStore.setState({ currentDpi: 200, canvasWidth: 900, canvasHeight: 900 });
+  await mount(); await choose('pdf');
+  await act(() => useStore.setState({ currentDpi: 300 })); await load(0);
+  expect(useStore.getState().items).toMatchObject([{ width: 300, height: 150 }]);
+});
+
+test('an import that is too large for the design says so and allows another one', async () => {
+  useStore.setState({ currentPage: 0, pageLayouts: Array.from({ length: 499 }, (_, pageIndex) => ({ pageIndex })) });
+  vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png, png, png] });
+  await mount(); await choose('pdf'); await load(0); await load(1); await load(2);
+  expect(container.querySelector('[role="alert"]').textContent).toContain('up to 500 labels');
+  expect(container.querySelector('[aria-label="Upload image"]').disabled).toBe(false);
+  expect(useStore.getState().items).toEqual([]);
+});
+
+test('new labels never get a number that cannot be saved', () => {
+  useStore.setState({ currentPage: 0, pageLayouts: [0, 499].map(pageIndex => ({ pageIndex })) });
+  useStore.getState().addPictures([1, 2, 3].map(() => ({ src: png, width: 10, height: 10 })), 499);
+  expect(useStore.getState().items.map(item => item.pageIndex)).toEqual([499, 1, 2]);
+});
+
+test('a page that is one dot larger than the label is not scaled', () => {
+  useStore.setState({ canvasWidth: 812, canvasHeight: 1218 });
+  expect(useStore.getState().addPictures([{ src: png, width: 813, height: 1219 }], 2)).toBe(false);
+  expect(useStore.getState().items).toMatchObject([{ width: 813, height: 1219 }]);
 });
 
 test('explicit cancellation aborts reading, releases busy state and permits another import', async () => {

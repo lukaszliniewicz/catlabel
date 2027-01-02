@@ -155,18 +155,6 @@
           "default": null,
           "title": "Font"
         },
-        "icon": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Icon"
-        },
         "size": {
           "anyOf": [
             {
@@ -180,9 +168,14 @@
           "default": null,
           "title": "Size"
         },
-        "barcodeType": {
+        "barcode_type": {
           "anyOf": [
             {
+              "enum": [
+                "code128",
+                "code39",
+                "ean13"
+              ],
               "type": "string"
             },
             {
@@ -190,7 +183,7 @@
             }
           ],
           "default": null,
-          "title": "Barcodetype"
+          "title": "Barcode Type"
         },
         "shapeType": {
           "anyOf": [

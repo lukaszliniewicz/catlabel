@@ -33,7 +33,6 @@ function SidebarButton({ icon: Icon, label, onClick, primary = false, collapsed,
 
 export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttention = false }) {
   const {
-    items,
     selectedPrinter,
     setSelectedPrinter,
     theme,
@@ -45,15 +44,13 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
     isPrinting,
     printPages,
     selectedPagesForPrint,
-    manualPrinters,
-    pageLayouts,
-    currentPage
+    manualPrinters
   } = useStore(useShallow((state) => ({
-    items: state.items, selectedPrinter: state.selectedPrinter, setSelectedPrinter: state.setSelectedPrinter,
+    selectedPrinter: state.selectedPrinter, setSelectedPrinter: state.setSelectedPrinter,
     theme: state.theme, setTheme: state.setTheme, isSidebarCollapsed: state.isSidebarCollapsed,
     toggleSidebar: state.toggleSidebar, printCopies: state.printCopies, setPrintCopies: state.setPrintCopies,
     isPrinting: state.isPrinting, printPages: state.printPages, selectedPagesForPrint: state.selectedPagesForPrint,
-    manualPrinters: state.manualPrinters, pageLayouts: state.pageLayouts, currentPage: state.currentPage
+    manualPrinters: state.manualPrinters
   })));
 
   const printers = useStore(state => state.printerScan.devices);
@@ -69,7 +66,7 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
   const [showPresetPicker, setShowPresetPicker] = useState(false);
   const activePreset = useStore((state) => state.getActivePreset());
 
-  const pageIndices = getPageIndices({ items, pageLayouts, currentPage });
+  const pageIndices = useStore(useShallow(getPageIndices));
   const pageCount = pageIndices.length;
 
   const handlePrintCollapsed = () => {

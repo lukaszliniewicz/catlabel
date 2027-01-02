@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,6 +76,7 @@ class HarnessBridgeDisabledTests(unittest.IsolatedAsyncioTestCase):
                 "url": None,
                 "opencode_config_path": None,
                 "configuration_error": False,
+                "error": None,
             },
         )
         self.assertEqual(tools.status_code, 200)
@@ -151,6 +153,9 @@ class HarnessBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.engine.dispose()
         self.temporary.cleanup()
 
+    def _read(self, response: httpx2.Response) -> Any:
+        return json.loads(response.json()["content"][0]["text"])
+
     async def _call(self, name: str, arguments: dict[str, Any]):
         return await self.client.post(
             f"/api/harness/tools/{name}", json={"arguments": arguments}
@@ -184,13 +189,14 @@ class HarnessBridgeTests(unittest.IsolatedAsyncioTestCase):
                 "url": "http://127.0.0.1:18261/mcp/",
                 "opencode_config_path": str(self.root / "mcp-opencode-18261.json"),
                 "configuration_error": True,
+                "error": None,
             },
         )
 
     async def test_create_apply_and_get_use_the_same_saved_registry(self) -> None:
         created = await self._call("catlabel_design_create", {"name": "Bridge"})
         self.assertEqual(created.status_code, 200)
-        design = created.json()["structuredContent"]["data"]
+        design = self._read(created)
         self.assertEqual(design["revision"], 1)
 
         applied = await self._call(
@@ -202,13 +208,13 @@ class HarnessBridgeTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(applied.status_code, 200)
-        updated = applied.json()["structuredContent"]["data"]
+        updated = self._read(applied)
         self.assertEqual(updated["revision"], 2)
-        self.assertEqual(len(updated["canvas_state"]["pageLayouts"]), 2)
+        self.assertEqual((updated["pages"], updated["added_pages"]), (2, [1]))
 
         fetched = await self._call("catlabel_design_get", {"design_id": design["id"]})
         self.assertEqual(fetched.status_code, 200)
-        self.assertEqual(fetched.json()["structuredContent"]["data"]["revision"], 2)
+        self.assertEqual(self._read(fetched)["revision"], 2)
 
     async def test_unknown_and_invalid_calls_are_rejected_without_internal_errors(
         self,
@@ -219,8 +225,9 @@ class HarnessBridgeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(unknown.status_code, 404)
         self.assertEqual(invalid.status_code, 400)
-        self.assertEqual(invalid.json(), {"detail": "Invalid tool request."})
+        self.assertEqual(
+            invalid.json(), {"detail": "Invalid tool request. name: Field required"}
+        )
         self.assertEqual(tool_error.status_code, 200)
         self.assertTrue(tool_error.json()["isError"])
-        self.assertIn("content", tool_error.json())
-        self.assertIn("structuredContent", tool_error.json())
+        self.assertEqual(self._read(tool_error)["error"]["code"], "not_found")

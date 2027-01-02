@@ -267,7 +267,7 @@ class BrowserStreamTests(unittest.IsolatedAsyncioTestCase):
         for error in ("canvas failed", ""):
             with self.subTest(error=error):
                 page = FakeStreamPage([_frame(0, _png_data_url())], error=error)
-                with self.assertRaisesRegex(RuntimeError, "Frontend renderer failed"):
+                with self.assertRaisesRegex(RuntimeError, "could not be drawn"):
                     await self._collect(page)
                 self.assertEqual(page.payload_transfers, 0)
                 self.assertEqual(page.acknowledged, [])

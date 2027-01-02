@@ -13,10 +13,10 @@ const context = () => ({ registerTool: vi.fn(), unregisterTool: vi.fn() });
 beforeEach(() => vi.clearAllMocks());
 
 describe('site tools share the MCP registry', () => {
-  it('registers the supplied schema and returns image and structured results intact', async () => {
+  it('registers the supplied schema and returns results intact', async () => {
     const bridge = context();
     const onChange = vi.fn();
-    const result = { content: [{ type: 'image', data: 'png-bytes', mimeType: 'image/png' }], structuredContent: { ok: true } };
+    const result = { content: [{ type: 'image', data: 'png-bytes', mimeType: 'image/png' }] };
     apiJson.mockResolvedValueOnce({ enabled: true, tools: [tool] }).mockResolvedValueOnce(result);
     const registration = await registerSiteTools(bridge, { onChange });
     const registered = bridge.registerTool.mock.calls[0][0];
@@ -29,6 +29,15 @@ describe('site tools share the MCP registry', () => {
     registration.dispose();
     registration.dispose();
     expect(bridge.unregisterTool).toHaveBeenCalledExactlyOnceWith(tool.name);
+  });
+
+  it('asks before a print, and not before each edit', async () => {
+    const bridge = context();
+    const edit = { ...tool, name: 'catlabel_design_apply', annotations: { destructiveHint: true, openWorldHint: false } };
+    const print = { ...tool, name: 'catlabel_print_start', annotations: { destructiveHint: true, openWorldHint: true } };
+    apiJson.mockResolvedValue({ enabled: true, tools: [edit, print] });
+    await registerSiteTools(bridge);
+    expect(bridge.registerTool.mock.calls.map(([registered]) => registered.annotations.consequentialHint)).toEqual([false, true]);
   });
 
   it('does not register tools for a disabled installation', async () => {
@@ -58,7 +67,7 @@ describe('site tools share the MCP registry', () => {
   it('preserves tool errors without reporting a successful document change', async () => {
     const bridge = context();
     const onChange = vi.fn();
-    const error = { isError: true, structuredContent: { ok: false, error: { code: 'revision_conflict' } } };
+    const error = { isError: true, content: [{ type: 'text', text: '{"error":{"code":"revision_conflict"}}' }] };
     apiJson.mockResolvedValueOnce({ enabled: true, tools: [tool] }).mockResolvedValueOnce(error);
     await registerSiteTools(bridge, { onChange });
     expect(await bridge.registerTool.mock.calls[0][0].execute({})).toBe(error);

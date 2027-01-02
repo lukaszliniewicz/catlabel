@@ -385,3 +385,12 @@ test('clearing during a save detaches the old request and leaves a saveable new 
   expect(useStore.getState().items[0].id).toBe('after');
   expect(useStore.getState().apiError).toContain('confirmation was open');
  });
+
+test('a deleted label size is gone even if the list cannot be loaded again', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  useStore.setState({ labelPresets: [{ id: 1, name: 'A6' }, { id: 2, name: 'Spice jar' }] });
+  vi.spyOn(apiClient, 'apiFetch').mockResolvedValue({});
+  vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new Error('The server is away.'));
+  expect(await useStore.getState().deletePreset(2)).toBe(true);
+  expect(useStore.getState().labelPresets).toEqual([{ id: 1, name: 'A6' }]);
+});

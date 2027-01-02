@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { apiJson, isObjectPayload } from '../utils/apiClient';
+import { getPageIndices } from '../utils/canvasPages';
 import limits from '../../../catlabel/data/resource_limits.json';
-import { newId } from '../utils/newId';
 
-const changedMessage = 'The design changed during import. Nothing was added; choose the file again when ready.';
-const sameDocument = (state, captured) => state.documentSessionId === captured.documentSessionId
-  && state.documentRevision === captured.documentRevision && state.currentPage === captured.currentPage;
+const replacedMessage = 'Another design was opened during the import, so nothing was added. Choose the file again when ready.';
+const isSameDesign = (state, captured) => state.documentSessionId === captured.documentSessionId;
 
 const readFile = (file, signal) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -68,7 +67,7 @@ export default function useMediaImport() {
   useEffect(() => {
     const unsubscribe = useStore.subscribe(state => {
       const active = task.current;
-      if (active && !sameDocument(state, active.captured)) active.controller.abort(new Error(changedMessage));
+      if (active && !isSameDesign(state, active.captured)) active.controller.abort(new Error(replacedMessage));
     });
     return () => {
       unsubscribe();
@@ -88,35 +87,40 @@ export default function useMediaImport() {
     try {
       const sizeLimit = kind === 'pdf' ? limits.max_upload_bytes : limits.max_image_bytes;
       if (file.size > sizeLimit) throw new Error(`The file exceeds the ${sizeLimit / 1024 / 1024} MiB import limit.`);
-      let sources;
+      let sources, dpi = null;
       if (kind === 'pdf') {
         const body = new FormData(); body.append('file', file);
-        const response = await apiJson('/api/pdf/convert', { method: 'POST', body, signal: active.controller.signal }, {
+        // At the resolution of the design, a page has its real size on the label.
+        dpi = Math.min(600, Math.max(72, captured.currentDpi));
+        const response = await apiJson(`/api/pdf/convert?dpi=${dpi}`, { method: 'POST', body, signal: active.controller.signal }, {
           timeoutMs: 120_000, validate: validPdfImages, validationMessage: 'The PDF conversion response was invalid. Nothing was added.'
         });
         sources = response.images;
       } else sources = [await readFile(file, active.controller.signal)];
       if (task.current !== active || active.controller.signal.aborted) throw active.controller.signal.reason || new Error('Import cancelled.');
-      if (captured.items.length + sources.length > limits.max_canvas_entries) throw new Error('Import would exceed the supported canvas item count.');
-      setStatus({ busy: true, message: `Preparing ${sources.length} image${sources.length === 1 ? '' : 's'}…`, error: '' });
-      let y = 0, pixels = 0;
-      const imported = [];
-      for (const source of sources) {
+      const many = sources.length > 1;
+      setStatus({ busy: true, message: many ? `Preparing ${sources.length} pages…` : 'Preparing the picture…', error: '' });
+      let pixels = 0;
+      const pictures = [];
+      for (const [index, source] of sources.entries()) {
         const dimensions = await imageDimensions(source, active.controller.signal);
         pixels += dimensions.width * dimensions.height;
-        if (pixels > limits.max_render_pixels) throw new Error('Imported pages exceed the supported total image pixel budget. Nothing was added.');
-        const width = Math.min(dimensions.width, captured.canvasWidth);
-        const height = width * dimensions.height / dimensions.width;
-        imported.push({ id: newId(), type: 'image', src: source, x: 0, y, width, height, pageIndex: captured.currentPage });
-        y += height + 10;
+        if (pixels > limits.max_render_pixels) throw new Error('These pages are too large to import together. Import fewer pages at a time.');
+        pictures.push({ src: source, name: many ? `${file.name}, page ${index + 1}` : file.name, ...dimensions });
       }
       if (active.controller.signal.aborted) throw active.controller.signal.reason;
-      if (!sameDocument(useStore.getState(), captured)) throw new Error(changedMessage);
-      task.current = null;
-      // Commit all pages once, after every decode succeeds and ownership is checked.
-      useStore.getState().addItems(imported);
+      const design = useStore.getState();
+      if (!isSameDesign(design, captured)) throw new Error(replacedMessage);
+      // Another printer may have changed the resolution since. The pages keep their real size.
+      const scale = dpi ? design.currentDpi / dpi : 1;
+      for (const picture of pictures) { picture.width *= scale; picture.height *= scale; }
+      // Deleting a label gives the ones after it other numbers, so take the one in view then.
+      const isRenumbered = getPageIndices(design).length < getPageIndices(captured).length;
+      // Nothing is added before every page could be read, so that one Undo removes them all.
+      const isReduced = design.addPictures(pictures, isRenumbered ? design.currentPage : captured.currentPage);
       useStore.getState().showElementSettings();
-      setStatus({ busy: false, message: `${imported.length} image${imported.length === 1 ? '' : 's'} imported.`, error: '' });
+      const added = many ? `${pictures.length} pages added, each on a label of its own` : `${file.name} added`;
+      setStatus({ busy: false, message: `${added}${isReduced ? ', and reduced to fit' : ''}.`, error: '' });
     } catch (error) {
       if (task.current === active) setStatus({ busy: false, message: '', error: error?.message || 'Import failed. Nothing was added.' });
     } finally {

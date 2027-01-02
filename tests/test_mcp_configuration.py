@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from catlabel.mcp.auth import credential_path, load_credential
+from catlabel.mcp.auth import CredentialError, credential_path, load_credential
 from catlabel.mcp.configuration import generate_connection_files
 
 
@@ -67,6 +67,39 @@ class MCPConfigurationTests(unittest.TestCase):
             generate_connection_files(self.data, 18261)
 
         self.assertEqual(config.read_bytes(), original)
+
+    def test_a_new_credential_replaces_the_old_token(self) -> None:
+        config = generate_connection_files(self.data, 18261)
+        extended = json.loads(config.read_text(encoding="utf-8"))
+        extended["model"] = "mine"
+        config.write_text(json.dumps(extended), encoding="utf-8")
+        credential_path(self.data).unlink()
+
+        self.assertEqual(generate_connection_files(self.data, 18261), config)
+
+        token = (self.data / "mcp-token.txt").read_text(encoding="ascii")
+        self.assertEqual(token, load_credential(credential_path(self.data)).token)
+        kept = json.loads(config.read_text(encoding="utf-8"))
+        self.assertEqual(kept, extended)
+        self.assertEqual(
+            {path.name for path in self.data.iterdir()},
+            {"mcp-credential.json", "mcp-token.txt", config.name},
+        )
+
+    def test_a_credential_that_cannot_be_used_says_what_to_do(self) -> None:
+        generate_connection_files(self.data, 18261)
+        path = credential_path(self.data)
+        for content in ("", "[]", '{"principal": "a", "token": "short"}'):
+            path.write_text(content, encoding="utf-8")
+            with (
+                self.subTest(content),
+                self.assertRaisesRegex(CredentialError, "is damaged. Delete it"),
+            ):
+                load_credential(path)
+        if os.name != "nt":
+            path.chmod(0o644)
+            with self.assertRaisesRegex(CredentialError, "read by other users"):
+                load_credential(path)
 
     @unittest.skipIf(os.name == "nt", "Requires privileged Windows symlink acceptance")
     def test_symlink_config_is_rejected_without_modifying_its_target(self) -> None:

@@ -2,10 +2,11 @@ import json
 from collections.abc import Callable
 from typing import Annotated, Any, TypeVar
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import JSONResponse
 
 from ..core.database import engine
-from ..core.resource_limits import MAX_UPLOAD_BYTES
+from ..core.resource_limits import MAX_REQUEST_BYTES
 from ..services import projects as project_service
 from ..services.projects import (
     MAX_TREE_DEPTH,
@@ -146,23 +147,29 @@ def delete_category(cat_id: int):
 
 
 @router.get("/api/export")
-def export_filesystem(category_id: int | None = None):
-    return _service_result(
+def export_filesystem(
+    request: Request, category_id: int | None = None, project_id: int | None = None
+):
+    services = getattr(request.app.state, "harness_services", None)
+    exported = _service_result(
         project_service.export_filesystem,
         category_id,
+        project_id=project_id,
         db_engine=engine,
+        artifacts=services and services.artifacts,
         max_tree_nodes=MAX_TREE_NODES,
         max_tree_depth=MAX_TREE_DEPTH,
     )
+    return JSONResponse(exported)
 
 
 @router.post("/api/import")
-async def import_filesystem(
+def import_filesystem(
     file: Annotated[UploadFile, File()], target_category_id: int | None = None
 ):
     try:
-        content = await file.read(MAX_UPLOAD_BYTES + 1)
-        if len(content) > MAX_UPLOAD_BYTES:
+        content = file.file.read(MAX_REQUEST_BYTES + 1)
+        if len(content) > MAX_REQUEST_BYTES:
             raise HTTPException(
                 status_code=413, detail="Import file exceeds upload limit."
             )
@@ -179,4 +186,4 @@ async def import_filesystem(
             max_tree_depth=MAX_TREE_DEPTH,
         )
     finally:
-        await file.close()
+        file.file.close()

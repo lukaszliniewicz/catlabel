@@ -6,372 +6,442 @@ import base64
 import inspect
 import json
 from collections.abc import Callable
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal, TypeVar, cast
 
 from mcp.server import MCPServer
-from mcp.types import (
-    CallToolResult,
-    ImageContent,
-    ResourceLink,
-    TextContent,
-    ToolAnnotations,
-)
-from pydantic import BaseModel
+from mcp.server.mcpserver.exceptions import ResourceNotFoundError
+from mcp.server.mcpserver.tools import Tool
+from mcp.types import CallToolResult, ImageContent, ResourceLink, ToolAnnotations
+from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..services import printers, projects
+from ..services.artifacts import ArtifactError
+from ..services.catalog import CatalogKind, read_catalog
 from ..services.documents import (
+    ELEMENT_FIELDS,
     EditOperation,
     apply_operations,
+    canonical_bytes,
+    check_element,
     create_document,
     normalize_document,
 )
+from ..services.embedded_data import restore_pictures
 from ..services.harness import HarnessServices
+from ..services.harness_views import (
+    describe_design,
+    describe_edit,
+    describe_job,
+    describe_plan,
+    describe_preview,
+    list_job,
+    show_design,
+)
+from .responses import compact_schema, failure, success
 
+JsonObject = dict[str, Any]
+ToolFunction = TypeVar("ToolFunction", bound=Callable[..., Any])
 
-class ToolOutcome(BaseModel):
-    ok: bool
-    data: dict[str, Any] | None = None
-    error: dict[str, Any] | None = None
+MAX_INLINE_IMAGE_BYTES = 1024 * 1024
+MAX_INLINE_EXPORT_BYTES = 20_000
 
+INSTRUCTIONS = """Design labels and print them on a label printer.
+1. catlabel_printers_scan: its dpi, width_mm and default_label decide the design.
+2. catlabel_design_create, then catlabel_design_apply with the last revision.
+3. catlabel_preview_create, and look at the image.
+4. catlabel_print_prepare makes a plan that no longer changes. Read its warnings.
+5. catlabel_print_start prints it. Follow the harness's approval policy.
+"submitted" means that the printer got the data. Nobody knows yet whether it printed, so never repeat an uncertain job by yourself."""
 
-MCPResult = Annotated[CallToolResult, ToolOutcome]
+READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+READ_RADIO = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+ADD = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, open_world_hint=False
+)
+CHANGE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, open_world_hint=False
+)
+PRINT = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=True,
+    idempotent_hint=True,
+    open_world_hint=True,
+)
+
+_FIELDS = "\n".join(
+    f"- {kind}: {', '.join(ELEMENT_FIELDS[kind])}"
+    for kind in ("text", "image", "qrcode", "barcode", "shape", "html", "group")
+)
+APPLY_DESCRIPTION = f"""Change a saved design, all operations together or none. Also renames it, or moves it to a category (0 for none).
+
+Every element takes x, y, width, height and rotation in document pixels, pageIndex, border_style and border_thickness. Besides:
+{_FIELDS}
+An image's src is the uri that catlabel_asset_import returned. {{{{ name }}}} in a text or code is filled from each record of set_batch, and {{{{ $date }}}}, {{{{ $date+7 }}}} and {{{{ $time }}}} on the day of printing."""
 
 
 class Registry:
     def __init__(self, services: HarnessServices) -> None:
         self.services = services
+        self._tools: list[Tool] = []
+        self._add_tools()
         self.server = MCPServer(
             "CatLabel",
             version=__version__,
-            instructions="Scan for the printer first: its dpi, width_mm and default_label decide the design. Create or load a saved design, edit with expected_revision, inspect a PNG preview, prepare a frozen printer plan, then start with a unique idempotency key. Print start has physical effects; use the harness approval policy. Submitted means physical completion is unverified. Never silently retry an uncertain delivery.",
+            instructions=INSTRUCTIONS,
+            tools=self._tools,
         )
-        self._register()
+        self._add_resources()
 
-    async def invoke(
-        self, call: Callable[[], object], *, preview: bool = False, image_index: int = 0
-    ) -> MCPResult:
+    def _tool(
+        self, annotations: ToolAnnotations, description: str | None = None
+    ) -> Callable[[ToolFunction], ToolFunction]:
+        def add(function: ToolFunction) -> ToolFunction:
+            tool = Tool.from_function(
+                function,
+                description=description or inspect.getdoc(function),
+                annotations=annotations,
+                structured_output=False,
+            )
+            tool.parameters = compact_schema(tool.parameters)
+            self._tools.append(tool)
+            return function
+
+        return add
+
+    async def _run(
+        self,
+        call: Callable[[], object],
+        attach: Callable[[JsonObject], list[Any]] = lambda _: [],
+    ) -> CallToolResult:
         try:
             result = call()
             if inspect.isawaitable(result):
                 result = await result
             if isinstance(result, BaseModel):
                 result = result.model_dump()
-            if not isinstance(result, dict):
-                result = {"items": result}
-            data = cast(dict[str, Any], result)
-            blocks: list[Any] = []
-            if preview:
-                data = {k: v for k, v in data.items() if k != "document"}
-                artifacts = data.get("artifacts", [])
-                if artifacts:
-                    if not 0 <= image_index < len(artifacts):
-                        raise ValueError("Preview image index is out of range.")
-                    artifact = artifacts[image_index]
-                    if (
-                        artifact["mime_type"] == "image/png"
-                        and artifact["size_bytes"] <= 1024 * 1024
-                    ):
-                        blocks.append(
-                            ImageContent(
-                                data=base64.b64encode(
-                                    self.services.artifacts.read_bytes(artifact["id"])
-                                ).decode("ascii"),
-                                mime_type="image/png",
-                            )
-                        )
-                    blocks.append(
-                        ResourceLink(
-                            name="Full artifact",
-                            uri="catlabel://artifacts/" + artifact["id"],
-                            mime_type=artifact["mime_type"],
-                            size=artifact["size_bytes"],
-                        )
-                    )
-            structured = ToolOutcome(ok=True, data=data).model_dump(exclude_none=True)
-            blocks.insert(
-                0,
-                TextContent(
-                    text=json.dumps(structured, ensure_ascii=False, allow_nan=False)
-                ),
-            )
-            return CallToolResult(content=blocks, structured_content=structured)
-        except Exception as exc:
-            detail = getattr(exc, "detail", getattr(exc, "details", None))
-            status = getattr(exc, "status_code", None)
-            code = getattr(
-                exc,
-                "code",
-                "revision_conflict"
-                if status == 409 and isinstance(exc, projects.ProjectServiceError)
-                else "invalid_request"
-                if isinstance(exc, (ValueError, KeyError, StopIteration))
-                else "operation_failed",
-            )
-            error = {
-                "code": code,
-                "message": str(exc),
-                "retryable": bool(getattr(exc, "retryable", False)),
-            }
-            if detail is not None:
-                error["details"] = detail
-            structured = ToolOutcome(ok=False, error=error).model_dump(
-                exclude_none=True
-            )
-            return CallToolResult(
-                content=[
-                    TextContent(
-                        text=json.dumps(structured, ensure_ascii=False, default=str)
-                    )
-                ],
-                structured_content=structured,
-                is_error=True,
-            )
+            data = cast(JsonObject, result)
+            return success(data, *attach(data))
+        except Exception as error:
+            return failure(error)
 
-    def _register(self) -> None:
-        server, service = self.server, self.services
-        read = ToolAnnotations(
-            read_only_hint=True,
-            destructive_hint=False,
-            idempotent_hint=True,
-            open_world_hint=False,
+    def _image(self, artifact_id: str) -> list[Any]:
+        artifact = self.services.artifacts.get(artifact_id)
+        link = ResourceLink(
+            name="Full image",
+            uri=artifact["uri"],
+            mime_type=artifact["mime_type"],
+            size=artifact["size_bytes"],
         )
-        write = ToolAnnotations(
-            read_only_hint=False,
-            destructive_hint=False,
-            idempotent_hint=False,
-            open_world_hint=False,
-        )
-        physical = ToolAnnotations(
-            read_only_hint=False,
-            destructive_hint=True,
-            idempotent_hint=True,
-            open_world_hint=True,
-        )
+        if artifact["size_bytes"] > MAX_INLINE_IMAGE_BYTES:
+            return [link]
+        data = self.services.artifacts.read_bytes(artifact_id)
+        encoded = base64.b64encode(data).decode("ascii")
+        return [ImageContent(data=encoded, mime_type="image/png"), link]
 
-        @server.tool(annotations=read)
-        async def catlabel_server_info() -> MCPResult:
-            """Inspect transport, limits and available workflow capabilities."""
-            return await self.invoke(
+    def _export(self, design_id: int) -> JsonObject:
+        exported = self.services.export_design(design_id)
+        content = canonical_bytes(exported)
+        artifact = self.services.artifacts.put_bytes(
+            content, mime_type="application/json", kind="export"
+        )
+        short = len(content) <= MAX_INLINE_EXPORT_BYTES
+        return {
+            "uri": f"catlabel://exports/{artifact['id']}",
+            "size_bytes": len(content),
+            **(
+                {"export": exported}
+                if short
+                else {
+                    "note": "Too large to show. Read the uri as a resource within a "
+                    "day, or ask the user to export the design from the editor."
+                }
+            ),
+        }
+
+    def _add_tools(self) -> None:
+        service = self.services
+        engine = service.engine
+        run, tool = self._run, self._tool
+
+        @tool(READ)
+        async def catlabel_server_info() -> CallToolResult:
+            """Show the version and how long plans, previews and jobs are kept."""
+            return await run(
                 lambda: {
                     "name": "CatLabel",
+                    "version": __version__,
                     "protocols": ["2026-07-28", "2025-11-25"],
-                    "tasks": False,
-                    "transport": "streamable_http",
-                    "retry_window_days": 90,
-                    "physical_completion": "unverified",
-                    "capabilities": [
-                        "design",
-                        "preview",
-                        "export",
-                        "printer",
-                        "print_jobs",
-                    ],
+                    "plan_minutes": 15,
+                    "preview_hours": 24,
+                    "job_days": 90,
                 }
             )
 
-        @server.tool(annotations=read)
+        @tool(READ)
         async def catlabel_catalog_get(
-            kind: Literal["schema", "fonts", "templates", "presets", "models"],
-        ) -> MCPResult:
-            """Inspect canonical schema, fonts, templates, presets or supported models."""
-            return await self.invoke(lambda: service.catalog(kind))
+            kind: CatalogKind, query: str | None = None, id: str | None = None
+        ) -> CallToolResult:
+            """List fonts, label templates, presets of label sizes or printer models.
 
-        @server.tool(annotations=read)
+            query keeps what contains its words. id gives all details of one model or
+            template. schema describes a whole document.
+            """
+
+            def read() -> JsonObject:
+                found = read_catalog(engine, kind, query, id)
+                if kind == "schema":
+                    found["document"] = compact_schema(found["document"])
+                return found
+
+            return await run(read)
+
+        @tool(READ)
         async def catlabel_design_list(
             limit: int = 100, after_id: int = 0
-        ) -> MCPResult:
-            """List compact saved design summaries using a stable cursor."""
-            return await self.invoke(
+        ) -> CallToolResult:
+            """List saved designs. next_after_id continues a long list."""
+            return await run(
                 lambda: projects.list_project_summaries(
-                    limit, after_id, db_engine=service.engine
+                    limit, after_id, db_engine=engine
                 )
             )
 
-        @server.tool(annotations=read)
-        async def catlabel_design_get(design_id: int) -> MCPResult:
-            """Read a saved design and its optimistic revision."""
-            return await self.invoke(lambda: service.get_design(design_id))
+        @tool(READ)
+        async def catlabel_design_get(
+            design_id: int, all_records: bool = False
+        ) -> CallToolResult:
+            """Read a saved design: its revision and its content in document pixels.
 
-        @server.tool(annotations=write)
+            A name that starts with catlabel://embedded/ stands for a picture inside the
+            design, and can be used again in it. batchRecords has the first 20 records.
+            """
+            return await run(
+                lambda: show_design(
+                    service.get_design(design_id), all_records=all_records
+                )
+            )
+
+        @tool(ADD)
         async def catlabel_design_create(
             name: str,
             width_mm: float = 48,
             height_mm: float = 25,
             dpi: float = 203,
             category_id: int | None = None,
-            document: dict[str, Any] | None = None,
+            document: JsonObject | None = None,
             preset_id: int | None = None,
             is_rotated: bool = False,
-        ) -> MCPResult:
-            """Create a saved design from a preset, physical dimensions or a validated document.
+        ) -> CallToolResult:
+            """Create a saved design from a preset, a size or a whole document.
 
             Start pre-cut labels from a preset: it sets size and orientation. Without one,
             use is_rotated when the label reads along the roll, so height_mm spans the print head.
             Give the printer's dpi from catlabel_printers_scan, or a plan cannot be prepared.
             """
 
-            def create() -> dict[str, Any]:
+            def create() -> JsonObject:
+                warnings: list[str] = []
                 if preset_id is not None and document is not None:
                     raise ValueError("Supply preset_id or document, not both.")
                 if document is not None:
-                    value = normalize_document(document)
+                    value = normalize_document(restore_pictures(document))
+                    for element in cast(list[JsonObject], document.get("items") or []):
+                        check_element(element, warnings=warnings)
                 elif preset_id is not None:
                     value = service.document_from_preset(preset_id, dpi)
                 else:
                     value = create_document(
                         width_mm, height_mm, dpi, is_rotated=is_rotated
                     )
-                saved = projects.create_project(
-                    projects.ProjectCreate(
-                        name=name, canvas_state=value, category_id=category_id
-                    ),
-                    db_engine=service.engine,
-                )
-                assert saved.id is not None
-                return service.get_design(saved.id)
+                return _with_warnings(save_copy(name, value, category_id), warnings)
 
-            return await self.invoke(create)
+            return await run(create)
 
-        @server.tool(annotations=write)
+        def save_copy(
+            name: str, document: JsonObject, category_id: int | None
+        ) -> JsonObject:
+            saved = projects.create_project(
+                projects.ProjectCreate(
+                    name=name, canvas_state=document, category_id=category_id or None
+                ),
+                db_engine=engine,
+            )
+            assert saved.id is not None
+            return describe_design(service.get_design(saved.id))
+
+        @tool(CHANGE, APPLY_DESCRIPTION)
         async def catlabel_design_apply(
-            design_id: int, expected_revision: int, operations: list[EditOperation]
-        ) -> MCPResult:
-            """Atomically apply supported element/page/geometry/template/batch edits; reject stale revisions."""
-
-            def apply() -> dict[str, Any]:
-                existing = service.get_design(design_id)
-                document = apply_operations(
-                    existing["canvas_state"],
-                    [op.model_dump(exclude_none=True) for op in operations],
-                )
+            design_id: int,
+            expected_revision: int,
+            operations: list[EditOperation] | None = None,
+            name: str | None = None,
+            category_id: int | None = None,
+        ) -> CallToolResult:
+            def apply() -> JsonObject:
+                before = service.get_design(design_id)
+                # A later revision explains a missing element better than "not found".
+                projects.require_revision(before["revision"], expected_revision)
+                warnings: list[str] = []
+                changes: JsonObject = {}
+                if name is not None:
+                    changes["name"] = name
+                if category_id is not None:
+                    changes["category_id"] = category_id or None
+                if operations:
+                    document = before["canvas_state"]
+                    edits = [op.model_dump(exclude_none=True) for op in operations]
+                    changes["canvas_state"] = apply_operations(
+                        document,
+                        restore_pictures(edits, document),
+                        warnings=warnings,
+                    )
+                if not changes:
+                    raise ValueError("Supply operations, a name or a category_id.")
                 projects.update_project(
                     design_id,
                     projects.ProjectUpdate(
-                        canvas_state=document, expected_revision=expected_revision
+                        **changes, expected_revision=expected_revision
                     ),
-                    db_engine=service.engine,
+                    db_engine=engine,
                 )
-                return service.get_design(design_id)
+                after = service.get_design(design_id)
+                return _with_warnings(describe_edit(before, after), warnings)
 
-            return await self.invoke(apply)
+            return await run(apply)
 
-        @server.tool(annotations=write)
-        async def catlabel_design_copy(design_id: int, name: str) -> MCPResult:
-            """Create a named working copy without altering the original."""
+        @tool(ADD)
+        async def catlabel_design_copy(design_id: int, name: str) -> CallToolResult:
+            """Copy a design under a new name. The original stays as it is."""
 
-            def copy_design() -> dict[str, Any]:
+            def copy_design() -> JsonObject:
                 source = service.get_design(design_id)
-                saved = projects.create_project(
-                    projects.ProjectCreate(
-                        name=name,
-                        canvas_state=normalize_document(source["canvas_state"]),
-                        category_id=source["category_id"],
-                    ),
-                    db_engine=service.engine,
-                )
-                assert saved.id is not None
-                return service.get_design(saved.id)
+                document = normalize_document(source["canvas_state"])
+                return save_copy(name, document, source["category_id"])
 
-            return await self.invoke(copy_design)
+            return await run(copy_design)
 
-        @server.tool(annotations=read)
-        async def catlabel_design_export(design_id: int) -> MCPResult:
-            """Export the saved document as portable CatLabel JSON."""
+        @tool(READ)
+        async def catlabel_design_export(design_id: int) -> CallToolResult:
+            """Export a design with its pictures as JSON that CatLabel can import elsewhere."""
 
-            return await self.invoke(lambda: service.export_design(design_id))
+            def attach(data: JsonObject) -> list[Any]:
+                return [
+                    ResourceLink(
+                        name="Exported design",
+                        uri=data["uri"],
+                        mime_type="application/json",
+                        size=data["size_bytes"],
+                    )
+                ]
 
-        @server.tool(annotations=read)
-        async def catlabel_categories_list() -> MCPResult:
-            """List saved organization categories."""
-            return await self.invoke(
+            return await run(lambda: self._export(design_id), attach)
+
+        @tool(READ)
+        async def catlabel_categories_list() -> CallToolResult:
+            """List the categories of saved designs."""
+            return await run(
                 lambda: {
                     "categories": [
-                        c.model_dump()
-                        for c in projects.list_categories(db_engine=service.engine)
+                        category.model_dump(exclude_none=True)
+                        for category in projects.list_categories(db_engine=engine)
                     ]
                 }
             )
 
-        @server.tool(annotations=write)
+        @tool(CHANGE)
         async def catlabel_category_upsert(
-            name: str, category_id: int | None = None, parent_id: int | None = None
-        ) -> MCPResult:
-            """Create or update a category with cycle validation."""
-            return await self.invoke(
-                lambda: (
-                    projects.create_category(
-                        projects.CategoryCreate(name=name, parent_id=parent_id),
-                        db_engine=service.engine,
-                    )
-                    if category_id is None
-                    else projects.update_category(
-                        category_id,
-                        projects.CategoryUpdate(name=name, parent_id=parent_id),
-                        db_engine=service.engine,
-                    )
-                )
-            )
+            name: str | None = None,
+            category_id: int | None = None,
+            parent_id: int | None = None,
+        ) -> CallToolResult:
+            """Create a category, or change the one with category_id.
 
-        @server.tool(annotations=write)
+            What is left out stays as it is. A parent_id of 0 moves it to the top level.
+            """
+
+            def save() -> object:
+                changes: JsonObject = {}
+                if name is not None:
+                    changes["name"] = name
+                if parent_id is not None:
+                    changes["parent_id"] = parent_id or None
+                if category_id is None:
+                    return projects.create_category(
+                        projects.CategoryCreate(**{"name": None, **changes}),
+                        db_engine=engine,
+                    )
+                return projects.update_category(
+                    category_id, projects.CategoryUpdate(**changes), db_engine=engine
+                )
+
+            return await run(save)
+
+        @tool(ADD)
         async def catlabel_asset_import(
             base64_data: str,
             mime_type: Literal[
                 "image/png", "image/jpeg", "image/webp", "application/pdf"
             ],
-        ) -> MCPResult:
-            """Import bounded image/PDF bytes into managed assets; no server paths or URL fetches."""
-            return await self.invoke(
-                lambda: service.import_asset(base64_data, mime_type)
-            )
+            dpi: Annotated[float, Field(ge=72, le=600)] = 203,
+        ) -> CallToolResult:
+            """Import a picture, or each page of a PDF. Use the uri as the src of an image element.
 
-        @server.tool(annotations=write)
+            Give the bytes in base64. Paths and web addresses are not read. At the
+            design's dpi, the returned width and height show a PDF page in its real size.
+            """
+            return await run(lambda: service.import_asset(base64_data, mime_type, dpi))
+
+        @tool(ADD)
         async def catlabel_preview_create(
             design_id: int, expected_revision: int, pages: list[int] | None = None
-        ) -> MCPResult:
-            """Render selected saved pages through the existing React renderer; return PNG and immutable identity."""
-            return await self.invoke(
-                lambda: service.preview(design_id, expected_revision, pages),
-                preview=True,
-            )
+        ) -> CallToolResult:
+            """Draw a saved design as it will be printed, and show the first label.
 
-        @server.tool(annotations=read)
+            pages counts from 0. All labels are kept under preview_id for a day.
+            """
+
+            async def create() -> JsonObject:
+                return describe_preview(
+                    await service.preview(design_id, expected_revision, pages), 0
+                )
+
+            return await run(create, lambda data: self._image(data["artifact_id"]))
+
+        @tool(READ)
         async def catlabel_preview_get(
             preview_id: str, image_index: int = 0
-        ) -> MCPResult:
-            """Retrieve an existing immutable preview, its PNG and full artifact link."""
-            return await self.invoke(
-                lambda: service.get_preview(preview_id),
-                preview=True,
-                image_index=image_index,
+        ) -> CallToolResult:
+            """Show another label of a preview.
+
+            image_index counts from 0: the pages of the first record, then of the next.
+            """
+            return await run(
+                lambda: describe_preview(service.get_preview(preview_id), image_index),
+                lambda data: self._image(data["artifact_id"]),
             )
 
-        @server.tool(annotations=read)
-        async def catlabel_artifact_get(artifact_id: str) -> MCPResult:
-            """Inspect an artifact and retrieve a bounded PNG without resource browsing."""
-            return await self.invoke(
-                lambda: {"artifacts": [service.artifacts.get(artifact_id)]},
-                preview=True,
+        @tool(READ)
+        async def catlabel_artifact_get(artifact_id: str) -> CallToolResult:
+            """Show an imported picture or a label of a preview by its id."""
+            return await run(
+                lambda: service.artifacts.get(artifact_id),
+                lambda data: (
+                    self._image(data["id"]) if data["mime_type"] == "image/png" else []
+                ),
             )
 
-        @server.tool(
-            annotations=ToolAnnotations(
-                read_only_hint=True,
-                destructive_hint=False,
-                idempotent_hint=True,
-                open_world_hint=True,
-            )
-        )
-        async def catlabel_printers_scan() -> MCPResult:
-            """Discover supported BLE/classic printers; printer must be powered on.
+        @tool(READ_RADIO)
+        async def catlabel_printers_scan() -> CallToolResult:
+            """Look for printers. They must be switched on and near.
 
             Each has its dpi, the width_mm that it prints, and often a default_label.
             Several models share the name of an unrecognized one: ask the user which of
             its detection_candidates it is, and save that as chosen_model.
             """
 
-            async def scan() -> dict[str, Any]:
-                found = await printers.scan_printers(db_engine=service.engine)
+            async def scan() -> JsonObject:
+                found = await printers.scan_printers(db_engine=engine)
                 devices = found.pop("unrecognized")
                 shared = [item for item in devices if "detection_candidates" in item]
                 return {
@@ -380,90 +450,123 @@ class Registry:
                     "other_devices": len(devices) - len(shared),
                 }
 
-            return await self.invoke(scan)
+            return await run(scan)
 
-        @server.tool(annotations=read)
-        async def catlabel_printer_get(printer_address: str) -> MCPResult:
-            """Inspect saved/default printer settings without creating database rows."""
-            return await self.invoke(
-                lambda: printers.get_printer_profile(
-                    printer_address, db_engine=service.engine
-                )
+        @tool(READ)
+        async def catlabel_printer_get(printer_address: str) -> CallToolResult:
+            """Read the settings saved for a printer. Null means the printer's default."""
+            return await run(
+                lambda: printers.get_printer_profile(printer_address, db_engine=engine)
             )
 
-        @server.tool(annotations=write)
+        @tool(CHANGE)
         async def catlabel_printer_profile_update(
             printer_address: str, settings: printers.PrinterProfileUpdate
-        ) -> MCPResult:
-            """Persist printer defaults; prepared plans retain their frozen settings."""
-            return await self.invoke(
+        ) -> CallToolResult:
+            """Save settings for a printer. Plans that exist keep their own."""
+            return await run(
                 lambda: printers.update_printer_profile(
-                    printer_address,
-                    settings,
-                    db_engine=service.engine,
+                    printer_address, settings, db_engine=engine
                 )
             )
 
-        @server.tool(annotations=write)
+        @tool(ADD)
         async def catlabel_print_prepare(
             preview_id: str,
             expected_preview_hash: str,
             printer_address: str,
             copies: int | None = None,
-        ) -> MCPResult:
-            """Freeze reviewed source PNGs, settings and explicit printer identity into a short-lived plan. No print data is sent."""
-            return await self.invoke(
-                lambda: service.prepare(
-                    preview_id, expected_preview_hash, printer_address, copies
-                )
-            )
+        ) -> CallToolResult:
+            """Make a plan from a preview: these images, this printer, these settings.
 
-        @server.tool(annotations=physical)
+            Nothing is sent. The plan can be started for 15 minutes.
+            """
+
+            async def prepare() -> JsonObject:
+                return describe_plan(
+                    await service.prepare(
+                        preview_id, expected_preview_hash, printer_address, copies
+                    )
+                )
+
+            return await run(prepare)
+
+        @tool(PRINT)
         async def catlabel_print_start(
             plan_id: str, expected_plan_hash: str, idempotency_key: str
-        ) -> MCPResult:
-            """Start a physical print once per key. Apply harness approval policy; inspect uncertain jobs before deliberate retry."""
-            return await self.invoke(
-                lambda: service.jobs.start(
-                    plan_id, expected_plan_hash, idempotency_key, service.principal
+        ) -> CallToolResult:
+            """Print a plan. This uses paper.
+
+            Choose a new idempotency_key for each print. The same key returns the same
+            job and never prints twice. If nothing was sent, retry with a new key.
+            """
+
+            async def start() -> JsonObject:
+                return describe_job(
+                    await service.jobs.start(
+                        plan_id, expected_plan_hash, idempotency_key, service.principal
+                    )
                 )
+
+            return await run(start)
+
+        @tool(READ)
+        async def catlabel_job_get(job_id: str) -> CallToolResult:
+            """Read how far a print got. "submitted" does not prove that it came out."""
+            return await run(
+                lambda: describe_job(service.jobs.job_get(job_id, service.principal))
             )
 
-        @server.tool(annotations=read)
-        async def catlabel_job_get(job_id: str) -> MCPResult:
-            """Read durable submission state; submitted does not prove physical completion."""
-            return await self.invoke(
-                lambda: service.jobs.job_get(job_id, service.principal)
-            )
-
-        @server.tool(annotations=read)
+        @tool(READ)
         async def catlabel_jobs_list(
-            limit: int = 100, after_id: str | None = None
-        ) -> MCPResult:
-            """List compact durable job receipts for this credential."""
-            return await self.invoke(
-                lambda: service.jobs.jobs_list(
+            limit: int = 20, after_id: str | None = None
+        ) -> CallToolResult:
+            """List prints, the newest first. next_after_id continues a long list."""
+
+            def list_jobs() -> JsonObject:
+                found = service.jobs.jobs_list(
                     service.principal, limit=limit, after_id=after_id
                 )
-            )
+                return {**found, "jobs": [list_job(job) for job in found["jobs"]]}
 
-        @server.tool(annotations=write)
-        async def catlabel_job_cancel(job_id: str) -> MCPResult:
-            """Cancel only before delivery begins; sending cannot be generically retracted."""
-            return await self.invoke(
-                lambda: service.jobs.cancel(job_id, service.principal)
-            )
+            return await run(list_jobs)
+
+        @tool(ADD)
+        async def catlabel_job_cancel(job_id: str) -> CallToolResult:
+            """Cancel a print that has not been sent yet."""
+
+            async def cancel() -> JsonObject:
+                return describe_job(
+                    await service.jobs.cancel(job_id, service.principal)
+                )
+
+            return await run(cancel)
+
+    def _add_resources(self) -> None:
+        server, service = self.server, self.services
+
+        def read(artifact_id: str, mime_type: str) -> bytes:
+            try:
+                if service.artifacts.get(artifact_id)["mime_type"] == mime_type:
+                    return service.artifacts.read_bytes(artifact_id)
+            except ArtifactError as error:
+                raise ResourceNotFoundError(error.message) from error
+            raise ResourceNotFoundError("Artifact was not found.")
 
         @server.resource("catlabel://schema/document", mime_type="application/json")
         def document_schema() -> str:
-            return json.dumps(service.catalog("schema")["document"])
+            return json.dumps(read_catalog(service.engine, "schema")["document"])
 
-        @server.resource("catlabel://catalog/{kind}", mime_type="application/json")
-        def catalog_resource(kind: str) -> str:
-            return json.dumps(service.catalog(kind))
+        @server.resource("catlabel://artifacts/{artifact_id}", mime_type="image/png")
+        def image(artifact_id: str) -> bytes:
+            return read(artifact_id, "image/png")
 
         @server.resource(
-            "catlabel://artifacts/{artifact_id}", mime_type="application/octet-stream"
+            "catlabel://exports/{artifact_id}", mime_type="application/json"
         )
-        def artifact_resource(artifact_id: str) -> bytes:
-            return service.artifacts.read_bytes(artifact_id)
+        def export(artifact_id: str) -> str:
+            return read(artifact_id, "application/json").decode("utf-8")
+
+
+def _with_warnings(data: JsonObject, warnings: list[str]) -> JsonObject:
+    return {**data, "warnings": warnings} if warnings else data

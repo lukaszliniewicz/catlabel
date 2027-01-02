@@ -7,7 +7,7 @@ const labelFor = item => {
   const kind = { icon_text: 'Icon and text', qrcode: 'QR code', cut_line_indicator: 'Cut line' }[item.type]
     || `${item.type?.[0]?.toUpperCase() || ''}${item.type?.slice(1) || 'Object'}`;
   const description = item.type === 'group' ? `${item.children?.length || 0} grouped objects`
-    : String(item.text || item.data || (item.type === 'html' ? 'Custom HTML' : '')).replace(/\s+/g, ' ').slice(0, 64);
+    : String(item.text || item.data || item.name || (item.type === 'html' ? 'Custom HTML' : '')).replace(/\s+/g, ' ').slice(0, 64);
   return description ? `${kind}: ${description}` : kind;
 };
 

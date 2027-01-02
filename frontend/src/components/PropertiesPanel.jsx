@@ -59,7 +59,9 @@ export default function PropertiesPanel() {
   const localSettings = settingsDraft.source === settings ? settingsDraft.value
     : settingsDraft.value === settingsDraft.source ? settings : settingsDraft.value;
   if (settingsDraft.source !== settings) setSettingsDraft({ source: settings, value: localSettings });
-  const setLocalSettings = (value) => setSettingsDraft({ source: settings, value });
+  const setLocalSettings = (change) => setSettingsDraft((draft) => ({
+    ...draft, value: typeof change === 'function' ? change(draft.value) : change
+  }));
 
   const [dupCopies, setDupCopies] = useState(1);
   const [dupGap, setDupGap] = useState(10);
