@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import uuid
+from collections.abc import Iterable
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -33,6 +34,64 @@ ElementKind = Literal[
     "group",
     "label_template",
 ]
+
+# What the renderer reads. Other fields are kept, but have no effect.
+COMMON_FIELDS = (
+    "id",
+    "type",
+    "pageIndex",
+    "x",
+    "y",
+    "width",
+    "height",
+    "rotation",
+    "border_style",
+    "border_thickness",
+)
+ELEMENT_FIELDS: dict[str, tuple[str, ...]] = {
+    "text": (
+        "text",
+        "font",
+        "size",
+        "weight",
+        "italic",
+        "underline",
+        "align",
+        "verticalAlign",
+        "lineHeight",
+        "padding",
+        "no_wrap",
+        "fit_to_width",
+        "batch_scale_mode",
+        "invert",
+        "bg_white",
+        "color",
+        "bgColor",
+    ),
+    "image": ("src",),
+    "qrcode": ("data", "text"),
+    "barcode": ("data", "text", "barcode_type"),
+    "shape": ("shapeType", "fill", "stroke", "strokeWidth"),
+    "html": ("html", "font"),
+    "group": ("children",),
+    "icon_text": (
+        "text",
+        "font",
+        "size",
+        "weight",
+        "align",
+        "text_x",
+        "text_y",
+        "icon_src",
+        "icon_size",
+        "icon_x",
+        "icon_y",
+        "fit_to_width",
+        "no_wrap",
+    ),
+    "cut_line_indicator": ("isVertical",),
+}
+BARCODE_TYPES = ("code128", "code39", "ean13")
 
 
 def canonical_bytes(value: object) -> bytes:
@@ -64,9 +123,8 @@ class CanvasElement(BaseModel):
     src: str | None = None
     html: str | None = None
     font: str | None = None
-    icon: str | None = None
     size: float | None = Field(default=None, gt=0)
-    barcodeType: str | None = None
+    barcode_type: Literal["code128", "code39", "ean13"] | None = None
     shapeType: Literal["rect", "circle", "ellipse", "line"] | None = None
     children: list[CanvasElement] | None = None
 
@@ -128,11 +186,11 @@ def normalize_document(value: JsonObject) -> JsonObject:
                 "activeTemplate": document.pop("activeTemplate", None),
             }
         ]
-    pending: list[tuple[object, int]] = [(document.get("items", []), 0)]
+    pending: list[tuple[object, int, object]] = [(document.get("items", []), 0, None)]
     ids: set[str] = set()
     count = 0
     while pending:
-        elements, depth = pending.pop()
+        elements, depth, page = pending.pop()
         if not isinstance(elements, list) or depth > 32:
             raise ValueError("Invalid elements or group depth exceeds 32.")
         for raw_element in cast(list[object], elements):
@@ -149,8 +207,15 @@ def normalize_document(value: JsonObject) -> JsonObject:
                 # Editors up to 0.3.2 copied a group without renaming its elements.
                 element["id"] = uuid.uuid4().hex
             ids.add(element["id"])
+            if depth:
+                element["pageIndex"] = page
+            if "barcodeType" in element:  # The schema up to 0.3.2 called it this.
+                element.setdefault("barcode_type", element.pop("barcodeType"))
+            if element.get("barcode_type") not in (None, *BARCODE_TYPES):
+                element["barcode_type"] = "code128"  # As they have always been drawn.
             if "children" in element:
-                pending.append((element["children"], depth + 1))
+                children = element["children"]
+                pending.append((children, depth + 1, element.get("pageIndex", 0)))
     normalized = CanvasDocument.model_validate(document).model_dump(exclude_none=True)
     pages = {page["pageIndex"] for page in normalized["pageLayouts"]}
     if len(pages) != len(normalized["pageLayouts"]):
@@ -224,15 +289,82 @@ def _scale_element(element: JsonObject, scale: float) -> None:
         _scale_element(child, scale)
 
 
-def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObject:
+def check_element(
+    element: JsonObject, known: Iterable[str] = (), *, warnings: list[str]
+) -> None:
+    """Refuse what would be drawn as something else, and name fields without effect."""
+    kind = element.get("type")
+    barcode = element.get("barcode_type", element.get("barcodeType"))
+    if kind == "barcode" and barcode not in (None, *BARCODE_TYPES):
+        raise ValueError(f"barcode_type must be one of {', '.join(BARCODE_TYPES)}.")
+    fields = ELEMENT_FIELDS.get(str(kind))
+    if fields is not None:
+        expected = {*COMMON_FIELDS, *fields, *known, "barcodeType"}
+        if unknown := sorted(element.keys() - expected):
+            warnings.append(
+                f"{kind} elements ignore {', '.join(unknown)}. Their own fields are "
+                f"{', '.join(fields)}."
+            )
+    for child in cast(list[object], element.get("children") or []):
+        if isinstance(child, dict):
+            check_element(cast(JsonObject, child), warnings=warnings)
+
+
+def _find_page(document: JsonObject, index: int) -> JsonObject:
+    for page in cast(list[JsonObject], document["pageLayouts"]):
+        if page["pageIndex"] == index:
+            return page
+    raise ValueError(f"Page {index} not found. Pages are counted from 0.")
+
+
+def _check_template(template_id: str, params: JsonObject) -> None:
+    """Refuse values that the template would silently replace by its defaults."""
+    template = next((t for t in TEMPLATE_METADATA if t["id"] == template_id), None)
+    if template is None:
+        known = ", ".join(t["id"] for t in TEMPLATE_METADATA)
+        raise ValueError(f"Unknown template. Choose one of {known}.")
+    fields: dict[str, JsonObject] = {
+        field["name"]: field for field in template["fields"]
+    }
+    if unknown := sorted(params.keys() - fields.keys()):
+        raise ValueError(
+            f"{template_id} has no {', '.join(unknown)}. Its params are "
+            f"{', '.join(fields)}."
+        )
+    for name, field in fields.items():
+        value = params.get(name)
+        if field.get("required") and not value:
+            raise ValueError(f"{template_id} needs {name}.")
+        if value is None or (isinstance(value, str) and "{{" in value):
+            continue
+        if field["type"] == "boolean" and not isinstance(value, bool):
+            raise ValueError(f"{name} must be true or false.")
+        if field["type"] == "select":
+            options = [option["value"] for option in field["options"]]
+            if value not in options:
+                raise ValueError(f"{name} must be one of {', '.join(options)}.")
+        elif field["type"] != "boolean" and not isinstance(value, (str, int, float)):
+            raise ValueError(f"{name} must be text.")
+
+
+def apply_operations(
+    value: JsonObject,
+    operations: list[JsonObject],
+    *,
+    warnings: list[str] | None = None,
+) -> JsonObject:
     """All edits commit together after complete validation; no mutations on error."""
     if not 1 <= len(operations) <= 100:
         raise ValueError("Supply 1 to 100 operations.")
+    if warnings is None:
+        warnings = []
     document = normalize_document(value)
     for operation in operations:
         op = operation.get("op")
         if op == "add_element":
             item = copy.deepcopy(operation["element"])
+            check_element(item, warnings=warnings)
+            _find_page(document, item.setdefault("pageIndex", 0))
             item.setdefault("id", uuid.uuid4().hex)
             document["items"].append(item)
         elif op in {"update_element", "remove_element"}:
@@ -250,6 +382,11 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
                             patch = operation["patch"]
                             if "id" in patch and patch["id"] != element["id"]:
                                 raise ValueError("Element identity cannot change.")
+                            check_element(
+                                {**element, **patch}, element, warnings=warnings
+                            )
+                            if "pageIndex" in patch:
+                                _find_page(document, patch["pageIndex"])
                             element.update(copy.deepcopy(patch))
                         return True
                     if isinstance(element.get("children"), list) and edit(
@@ -259,7 +396,7 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
                 return False
 
             if not edit(document["items"]):
-                raise ValueError("Element not found.")
+                raise ValueError(f"Element {operation['id']} not found.")
         elif op == "set_geometry":
             dpi = operation.get("dpi", document["dpi"])
             for item in document["items"]:
@@ -284,9 +421,7 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
             page = {"pageIndex": index, "htmlContent": "", "activeTemplate": None}
             if op == "duplicate_page":
                 source = operation["page_index"]
-                page = copy.deepcopy(
-                    next(p for p in document["pageLayouts"] if p["pageIndex"] == source)
-                )
+                page = copy.deepcopy(_find_page(document, source))
                 page["pageIndex"] = index
                 for item in list(document["items"]):
                     if item["pageIndex"] == source:
@@ -300,8 +435,7 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
             document["pageLayouts"].append(page)
         elif op == "remove_page":
             index = operation["page_index"]
-            if not any(p["pageIndex"] == index for p in document["pageLayouts"]):
-                raise ValueError("Page not found.")
+            _find_page(document, index)
             if len(document["pageLayouts"]) == 1:
                 raise ValueError("A document must retain at least one page.")
             document["pageLayouts"] = [
@@ -318,25 +452,15 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
             }
             for page in document["pageLayouts"]:
                 page["pageIndex"] = mapping[page["pageIndex"]]
-            stack = list(document["items"])
-            while stack:
-                item = stack.pop()
+            for item in document["items"]:
                 item["pageIndex"] = mapping[item["pageIndex"]]
-                stack.extend(item.get("children", []))
             document["currentPage"] = 0
         elif op == "apply_template":
             template_id = operation["template_id"]
-            if not any(t["id"] == template_id for t in TEMPLATE_METADATA):
-                raise ValueError("Unknown template.")
-            page = next(
-                p
-                for p in document["pageLayouts"]
-                if p["pageIndex"] == operation.get("page_index", 0)
-            )
-            page["activeTemplate"] = {
-                "id": template_id,
-                "params": copy.deepcopy(operation.get("params", {})),
-            }
+            params = copy.deepcopy(operation.get("params", {}))
+            _check_template(template_id, params)
+            page = _find_page(document, operation.get("page_index", 0))
+            page["activeTemplate"] = {"id": template_id, "params": params}
             page["htmlContent"] = (
                 ""  # React generates canonical markup from this metadata.
             )

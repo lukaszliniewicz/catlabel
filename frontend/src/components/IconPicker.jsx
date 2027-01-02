@@ -5,6 +5,7 @@ import { inputClass, secondaryButton } from './styles';
 
 const ICON_NAMES = Object.keys(icons).sort();
 const PAGE_SIZE = 80;
+const ICON_SIZE = 240; // Only for programs that ask how large a drawing is.
 
 export default function IconPicker({ onClose, onSelect }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -17,9 +18,7 @@ export default function IconPicker({ onClose, onSelect }) {
   const visibleNames = iconNames.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   useEffect(() => {
-    if (!selectedIcon) return;
-    
-    let cancelled = false;
+    if (!selectedIcon) return undefined;
     const frame = requestAnimationFrame(() => {
       const svgElement = svgRef.current?.querySelector('svg');
       if (!svgElement) return;
@@ -57,32 +56,21 @@ export default function IconPicker({ onClose, onSelect }) {
 
       // Every place for an icon is square, and a flat icon would be stretched to fill it.
       const side = Math.max(maxX - minX, maxY - minY);
-      svgElement.setAttribute('viewBox', `${(minX + maxX - side) / 2} ${(minY + maxY - side) / 2} ${side} ${side}`);
-
-      const size = 800;
-      svgElement.setAttribute('width', size);
-      svgElement.setAttribute('height', size);
-
-      const svgData = new XMLSerializer().serializeToString(svgElement);
-      
-      const img = new Image();
-      img.onload = () => {
-        if (cancelled) return;
-        const finalCanvas = document.createElement("canvas");
-        finalCanvas.width = size;
-        finalCanvas.height = size;
-        const finalCtx = finalCanvas.getContext("2d");
-        
-        finalCtx.fillStyle = 'white';
-        finalCtx.fillRect(0, 0, size, size);
-        finalCtx.drawImage(img, 0, 0, size, size);
-        
-        onSelect(finalCanvas.toDataURL("image/png"));
-      };
-      img.src = "data:image/svg+xml;base64," + btoa(svgData);
+      const [x, y] = [(minX + maxX - side) / 2, (minY + maxY - side) / 2];
+      svgElement.setAttribute('viewBox', `${x} ${y} ${side} ${side}`);
+      svgElement.setAttribute('width', ICON_SIZE);
+      svgElement.setAttribute('height', ICON_SIZE);
+      // Icons have always been white behind, so that they can also lie on black.
+      const paper = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      for (const [name, value] of Object.entries({ x, y, width: side, height: side, fill: 'white', stroke: 'none' })) {
+        paper.setAttribute(name, value);
+      }
+      svgElement.prepend(paper);
+      onSelect(`data:image/svg+xml;base64,${btoa(svgElement.outerHTML)}`);
+      paper.remove();
     });
 
-    return () => { cancelled = true; cancelAnimationFrame(frame); };
+    return () => cancelAnimationFrame(frame);
   }, [selectedIcon, onSelect]);
 
   return <Dialog title="Choose an icon" width="max-w-2xl" onClose={onClose} footer={<>

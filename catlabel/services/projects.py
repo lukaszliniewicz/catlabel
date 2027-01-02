@@ -266,6 +266,13 @@ def _revision_error(status_code: int, current_revision: int) -> ProjectServiceEr
     )
 
 
+def require_revision(current: int, expected: int | None) -> None:
+    if expected is None:
+        raise _revision_error(428, current)
+    if expected != current:
+        raise _revision_error(409, current)
+
+
 def update_project(
     project_id: int,
     project_update: ProjectUpdate,
@@ -278,10 +285,8 @@ def update_project(
         if db_project is None:
             raise ProjectServiceError(404, "Project not found")
         expected_revision = project_update.expected_revision
-        if expected_revision is None:
-            raise _revision_error(428, db_project.revision)
-        if expected_revision != db_project.revision:
-            raise _revision_error(409, db_project.revision)
+        require_revision(db_project.revision, expected_revision)
+        assert expected_revision is not None
 
         provided_fields = project_update.model_fields_set
         values: dict[str, Any] = {}

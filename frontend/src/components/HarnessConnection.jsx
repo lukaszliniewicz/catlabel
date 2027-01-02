@@ -3,6 +3,8 @@ import EditorDrawer from './EditorDrawer';
 import { apiJson } from '../utils/apiClient';
 import { opencodeLaunchCommand } from '../utils/harnessConnection';
 
+const MCP_GUIDE = 'https://github.com/lukaszliniewicz/catlabel/blob/main/docs/mcp.md';
+
 export default function HarnessConnection({ onClose, siteTools }) {
   const [connection, setConnection] = useState(null);
   const [error, setError] = useState('');
@@ -34,7 +36,11 @@ export default function HarnessConnection({ onClose, siteTools }) {
     <div className="h-full overflow-y-auto space-y-6 p-5 text-sm leading-relaxed">
       {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
       {!connection && !error && <p role="status">Checking connection…</p>}
-      {connection?.enabled === false && <section className="space-y-2">
+      {connection?.error && <section role="alert" className="space-y-2">
+        <h3 className="font-semibold">Harness support could not start</h3>
+        <p className="break-words">{connection.error}</p>
+      </section>}
+      {connection?.enabled === false && !connection.error && <section className="space-y-2">
         <h3 className="font-semibold">Enable harness support</h3>
         <p>Close CatLabel, then launch it with <code>--install-mcp</code>. New desktop installations include this support by default.</p>
         <p>For a source installation, run <code>bash ./run.sh --install-mcp</code> or <code>run.bat --install-mcp</code> on Windows.</p>
@@ -62,7 +68,7 @@ export default function HarnessConnection({ onClose, siteTools }) {
         <section className="space-y-2">
           <h3 className="font-semibold">Other MCP clients</h3>
           <p className="break-all font-mono text-xs">{connection.url}</p>
-          <p>Use Streamable HTTP with CatLabel’s private bearer credential. The MCP guide covers manual setup and connection checks.</p>
+          <p>Use Streamable HTTP with CatLabel’s private bearer credential. The <a href={MCP_GUIDE} target="_blank" rel="noreferrer" className="underline underline-offset-2">MCP guide</a> covers manual setup and connection checks.</p>
         </section>
         <section className="space-y-2 border-t border-neutral-300 dark:border-neutral-700 pt-4">
           <h3 className="font-semibold">A shared workflow</h3>

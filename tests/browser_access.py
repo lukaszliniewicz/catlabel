@@ -6,6 +6,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -82,6 +83,29 @@ class NetworkAccessTests(EditorTestCase):
         with patch.dict(os.environ, environment), ThreadPoolExecutor(1) as worker:
             worker.submit(asyncio.run, render()).result()
         self.assertEqual(_OtherWebsite.requests, [])
+
+
+class DamagedCredentialTests(EditorTestCase):
+    @classmethod
+    def server_environment(cls, port: int) -> dict[str, str]:
+        return {"CATLABEL_MCP_ENABLED": "1"}
+
+    @classmethod
+    def _start_server(cls, scratch: Path) -> None:
+        credential = scratch / "data" / "mcp-credential.json"
+        credential.parent.mkdir()
+        credential.write_text("{", encoding="utf-8")
+        credential.chmod(0o600)
+        super()._start_server(scratch)
+
+    def test_the_editor_opens_and_says_why_harnesses_cannot_connect(self) -> None:
+        self.page.goto(self.url)
+        self.page.get_by_role("button", name="Start designing").click()
+        self.page.get_by_role("button", name="Connect AI harness").click()
+        panel = self.page.get_by_role("dialog", name="Connect AI harness")
+        expect(panel.get_by_role("alert")).to_contain_text(
+            "mcp-credential.json is damaged. Delete it"
+        )
 
 
 if __name__ == "__main__":

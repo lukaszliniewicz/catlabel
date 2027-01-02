@@ -15,9 +15,8 @@ export interface CanvasElement {
   src?: string | null;
   html?: string | null;
   font?: string | null;
-  icon?: string | null;
   size?: number | null;
-  barcodeType?: string | null;
+  barcode_type?: "code128" | "code39" | "ean13" | null;
   shapeType?: "rect" | "circle" | "ellipse" | "line" | null;
   children?: Array<CanvasElement> | null;
 }

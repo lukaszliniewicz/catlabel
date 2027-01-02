@@ -12,7 +12,11 @@ from urllib.parse import parse_qs, urlsplit
 from PIL import Image
 
 from ..core.resource_limits import ResourceLimitError, validate_render_budget
-from .browser_stream import MAX_ENCODED_OUTPUT_CHARS, collect_streamed_images
+from .browser_stream import (
+    MAX_ENCODED_OUTPUT_CHARS,
+    RenderError,
+    collect_streamed_images,
+)
 from .image_payload import decode_image_payloads
 from .owned_decode import add_copies, decode_owned
 
@@ -310,7 +314,7 @@ class BrowserRenderer:
             try:
                 from playwright.async_api import async_playwright
             except ImportError as exc:
-                raise RuntimeError(
+                raise RenderError(
                     "Playwright is not installed. Headless API printing is disabled. "
                     "To enable it, install the headless extra and run: "
                     "playwright install chromium"
@@ -567,7 +571,7 @@ class BrowserRenderer:
                 render_error = await page.evaluate("window.__RENDER_ERROR__ || null")
                 check_active()
                 if render_error:
-                    raise RuntimeError(f"Frontend renderer failed: {render_error}")
+                    raise RenderError(f"The label could not be drawn. {render_error}")
 
                 metadata = await page.evaluate(_OUTPUT_METADATA_SCRIPT)
                 check_active()

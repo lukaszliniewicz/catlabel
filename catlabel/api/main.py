@@ -130,6 +130,37 @@ def release_identity() -> dict[str, str | int] | None:
     }
 
 
+async def _start_mcp(
+    app: FastAPI, services: HarnessServices, stack: AsyncExitStack
+) -> None:
+    """Serve MCP next to the editor, which also has to work when MCP cannot start."""
+    from ..mcp.auth import CredentialError, credential_path, load_credential
+    from ..mcp.configuration import generate_connection_files
+
+    port = security_settings.port
+    try:
+        from ..mcp.integration import build_mcp
+
+        credential = load_credential(credential_path(DATA_DIRECTORY), create=True)
+        registry, asgi = build_mcp(services, credential, port)
+        await stack.enter_async_context(registry.server.session_manager.run())
+    except Exception as error:
+        logger.exception("MCP could not start. The editor works without it.")
+        known = isinstance(error, CredentialError)
+        app.state.mcp_error = str(error) if known else "The log of CatLabel says why."
+        return
+    services.principal = credential.principal
+    app.state.mcp_asgi = asgi
+    app.state.mcp_registry = registry
+    if os.environ.get("CATLABEL_ACCEPTANCE_PROBE") == "1":
+        return
+    try:
+        app.state.mcp_config_path = generate_connection_files(DATA_DIRECTORY, port)
+    except Exception:
+        app.state.mcp_configuration_error = True
+        logger.warning("Failed to generate private MCP client configuration.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.mcp_asgi = None
@@ -137,6 +168,7 @@ async def lifespan(app: FastAPI):
     app.state.mcp_port = security_settings.port
     app.state.mcp_config_path = None
     app.state.mcp_configuration_error = False
+    app.state.mcp_error = None
     with RuntimeLease(DATA_DIRECTORY):
         prepared_print_store = PreparedPrintStore()
         app.state.prepared_print_store = prepared_print_store
@@ -157,39 +189,14 @@ async def lifespan(app: FastAPI):
             try:
                 async with AsyncExitStack() as stack:
                     if os.environ.get("CATLABEL_MCP_ENABLED") == "1":
-                        from ..mcp.auth import credential_path, load_credential
-                        from ..mcp.integration import build_mcp
-
-                        credential = load_credential(
-                            credential_path(DATA_DIRECTORY), create=True
-                        )
-                        services.principal = credential.principal
-                        registry, asgi = build_mcp(
-                            services, credential, security_settings.port
-                        )
-                        await stack.enter_async_context(
-                            registry.server.session_manager.run()
-                        )
-                        app.state.mcp_asgi = asgi
-                        app.state.mcp_registry = registry
-                        if os.environ.get("CATLABEL_ACCEPTANCE_PROBE") != "1":
-                            from ..mcp.configuration import generate_connection_files
-
-                            try:
-                                app.state.mcp_config_path = generate_connection_files(
-                                    DATA_DIRECTORY, security_settings.port
-                                )
-                            except Exception:
-                                app.state.mcp_configuration_error = True
-                                logger.warning(
-                                    "Failed to generate private MCP client configuration."
-                                )
+                        await _start_mcp(app, services, stack)
                     yield
             finally:
                 app.state.mcp_asgi = None
                 app.state.mcp_registry = None
                 app.state.mcp_config_path = None
                 app.state.mcp_configuration_error = False
+                app.state.mcp_error = None
                 await services.jobs.close()
                 artifacts.close()
                 app.state.harness_services = None

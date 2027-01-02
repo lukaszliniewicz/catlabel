@@ -109,7 +109,9 @@ Its bearer header refers to a private local token file, so the token is not
 printed or embedded in the JSON fragment. Copy that entry into your OpenCode
 project configuration; preserve the project's existing entries. Alternatively,
 `config --output /absolute/path/to/project/opencode.json` can create a new private
-configuration. Existing different files are never overwritten. Keep credential
+configuration. Existing different files are never overwritten; only the token file follows a new
+credential. If CatLabel cannot use its credential file, the editor starts without MCP,
+and **Connect AI harness** says why. Keep credential
 and generated configuration files outside Git and shared folders.
 
 For OpenCode v2, retain `oauth: false`, `protocol: "auto"` and `codemode: false`.
@@ -132,39 +134,46 @@ prefix, for example `catlabel_catlabel_design_create`.
 
 ## Workflow
 
-1. Inspect `catlabel_server_info` and `catlabel_catalog_get` for fonts, templates,
-   models and the document/edit schema.
-2. Scan printers and choose an explicit address. Each printer comes with its `dpi`,
+1. Scan printers and choose an explicit address. Each printer comes with its `dpi`,
    the `width_mm` that it prints and often a `default_label`. For a device under
    `unrecognized`, ask the user which of its `detection_candidates` it is, and save the
    answer as `chosen_model` with `catlabel_printer_profile_update`.
-3. Create a named design with that `dpi`, load an existing one or make a working
+2. Create a named design with that `dpi`, load an existing one or make a working
    copy. Start pre-cut labels from a `preset_id` in the presets catalog, which sets
    size and orientation. For other sizes give millimetres, and set `is_rotated` when
    the label reads along the roll. Ordinary element geometry uses document pixels.
    To move a design to another resolution, use `set_geometry` with the new `dpi`:
-   its elements keep their size.
-4. Apply supported edits with the saved `expected_revision`. Stale edits fail
-   instead of overwriting somebody else's changes.
-5. Create a preview at that revision. The result includes a PNG, immutable preview
-   ID/hash, selected pages, dimensions and renderer identity. `preview_get` accepts
-   `image_index` for other pages or batch records; `artifact_get` retrieves a
-   bounded PNG without requiring resource browsing. Full artifacts are resources.
-   Previews show the label as it reads. Printing turns a rotated label to fit the
-   print head.
-6. Prepare a plan using the preview ID/hash. A design for another resolution than
+   its elements keep their size. `catlabel_catalog_get` lists presets, templates, fonts
+   and printer models; add `query` to search or `id` for all details of one entry.
+3. Apply supported edits with the saved `expected_revision`. Stale edits fail
+   instead of overwriting somebody else's changes. The same tool renames a design or
+   moves it to another category. Misspelt template values are refused, and `warnings`
+   name element fields that have no effect.
+4. Create a preview at that revision. The result includes a PNG of the first label,
+   and the immutable preview ID and hash. `preview_get` accepts `image_index` for other
+   pages or batch records. Full images are also resources. Previews show the label as
+   it reads. Printing turns a rotated label to fit the print head.
+5. Prepare a plan using the preview ID/hash. A design for another resolution than
    the printer's is refused. Inspect the plan's printer, frozen settings, copies,
    source pages, expiry and warnings, which say when a label is wider than the
    print head.
-7. Start that plan with its exact hash and a unique idempotency key, using the
-   harness's physical-action approval policy. Poll `job_get` or list receipts.
+6. Start that plan with its exact hash and a unique idempotency key, using the
+   harness's physical-action approval policy. Poll `job_get`, or list the latest
+   receipts with `jobs_list`.
+
+Every answer is one short JSON text, and a failure has a `code`, a `message` and, where
+trying again helps, `retryable`. Answers leave out what can be large: a picture inside
+a design appears as a `catlabel://embedded/` name, which edits of the same design may
+use; long batches are cut to 20 records unless `all_records` is set; and an export of
+more than 20 KB is a resource.
 
 A repeated start with the same key and request returns the same job, including
 across reconnects and restarts. Reusing a key for a different request fails.
 `submitted` means the backend sent the label data; check the actual printer for
 completion. A job interrupted after delivery begins becomes `delivery_uncertain`
 and is never replayed automatically. Cancellation is available before delivery
-starts. A deliberate retry after uncertainty needs a new key and physical review.
+starts. A deliberate retry after uncertainty needs a new key and physical review. So does
+a print that failed before anything was sent: its `retry_with_new_key` says so.
 
 Source previews freeze the rendered design. Vendor resizing, dithering, cut/feed
 and firmware behavior may still transform the physical result; the plan reports

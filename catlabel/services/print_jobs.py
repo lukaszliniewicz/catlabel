@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 from threading import RLock
 from typing import Any, cast
 
-from sqlalchemy import UniqueConstraint, update
+from sqlalchemy import UniqueConstraint, and_, or_, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, Session, SQLModel, col, select
@@ -380,6 +380,7 @@ class PrintJobCoordinator:
                             plan_id=plan_id,
                             plan_hash=expected_plan_hash,
                             manifest_json=manifest_json,
+                            forensic_json=json.dumps(self._printed_label(manifest)),
                             state="accepted",
                             created_at=now,
                             updated_at=now,
@@ -470,6 +471,7 @@ class PrintJobCoordinator:
     def jobs_list(
         self, principal: str, limit: int = 50, after_id: str | None = None
     ) -> dict[str, Any]:
+        """List jobs, the newest first. after_id continues after the last one."""
         self._validate_principal(principal)
         if _invalid_integer(limit, minimum=1, maximum=100):
             raise JobError("invalid_limit", "Job list limit must be between 1 and 100.")
@@ -481,9 +483,25 @@ class PrintJobCoordinator:
                 col(PrintJobRecord.principal) == principal
             )
             if after_id is not None:
-                query = query.where(col(PrintJobRecord.id) > after_id)
+                created_at = session.exec(
+                    select(PrintJobRecord.created_at).where(
+                        col(PrintJobRecord.id) == after_id,
+                        col(PrintJobRecord.principal) == principal,
+                    )
+                ).first()
+                if created_at is None:
+                    raise JobError("job_not_found", "Print job was not found.")
+                created, job = col(PrintJobRecord.created_at), col(PrintJobRecord.id)
+                query = query.where(
+                    or_(
+                        created < created_at,
+                        and_(created == created_at, job < after_id),
+                    )
+                )
             rows = session.exec(
-                query.order_by(col(PrintJobRecord.id)).limit(limit + 1)
+                query.order_by(
+                    col(PrintJobRecord.created_at).desc(), col(PrintJobRecord.id).desc()
+                ).limit(limit + 1)
             ).all()
         has_more = len(rows) > limit
         visible = rows[:limit]
@@ -579,6 +597,7 @@ class PrintJobCoordinator:
                 self._artifacts._unpin_in_session(self._job_owner(record.id), session)
                 record.forensic_json = _canonical_json(
                     {
+                        **self._printed_label(manifest),
                         "plan_hash": record.plan_hash,
                         "source_artifacts": sources,
                         "error": self._error_value(record),
@@ -1075,6 +1094,12 @@ class PrintJobCoordinator:
             "message": record.error_message or "Print job failed.",
             "stage": record.error_stage,
             "retryable": record.error_retryable,
+            # The key stays tied to this job, and nothing was sent.
+            **(
+                {"retry_with_new_key": True}
+                if record.state == "failed_before_delivery"
+                else {}
+            ),
             "details": details,
         }
 
@@ -1088,9 +1113,11 @@ class PrintJobCoordinator:
                     receipt = cast(dict[str, Any], parsed)
             except json.JSONDecodeError:
                 receipt = None
+        forensic = cast(dict[str, Any], json.loads(record.forensic_json))
         return {
             "id": record.id,
             "state": record.state,
+            **cls._printed_label(forensic),
             "plan_id": record.plan_id,
             "plan_hash": record.plan_hash,
             "created_at": record.created_at,
@@ -1102,8 +1129,14 @@ class PrintJobCoordinator:
             "error": cls._error_value(record),
             "receipt": receipt,
             "delivery_verification": record.delivery_verification,
-            "forensic": cast(dict[str, Any], json.loads(record.forensic_json)),
+            "forensic": forensic,
         }
+
+    @staticmethod
+    def _printed_label(manifest: dict[str, Any]) -> dict[str, Any]:
+        """What tells one job from another, kept as long as its receipt."""
+        keys = ("design_id", "design_name", "printer_address", "label_count")
+        return {key: manifest[key] for key in keys if manifest.get(key) is not None}
 
     @staticmethod
     def _decode_manifest(value: str) -> dict[str, Any]:

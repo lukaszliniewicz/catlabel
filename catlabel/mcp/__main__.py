@@ -8,16 +8,18 @@ import json
 import os
 from importlib.metadata import version
 from pathlib import Path
+from typing import cast
 
 from ..core.paths import DATA_DIRECTORY
 from .auth import credential_path, load_credential
-from .configuration import opencode_config, write_private_file
+from .configuration import opencode_config, write_private_file, write_token
 
 
 async def doctor(port: int) -> dict[str, object]:
     import httpx2
     from mcp import Client
     from mcp.client.streamable_http import streamable_http_client
+    from mcp.types import TextContent
     from playwright.async_api import async_playwright
 
     credential = load_credential(credential_path(DATA_DIRECTORY))
@@ -41,7 +43,7 @@ async def doctor(port: int) -> dict[str, object]:
             "protocol": client.protocol_version,
             "chromium": "launched",
             "credential": "private file loaded",
-            "server": result.structured_content,
+            "server": json.loads(cast(TextContent, result.content[0]).text),
         }
 
 
@@ -61,8 +63,7 @@ def main() -> None:
         print(json.dumps(asyncio.run(doctor(arguments.port)), indent=2))
         return
     credential = load_credential(credential_path(DATA_DIRECTORY), create=True)
-    token_file = DATA_DIRECTORY / "mcp-token.txt"
-    write_private_file(token_file, credential.token.encode("ascii"))
+    token_file = write_token(DATA_DIRECTORY, credential)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(opencode_config(arguments.port, token_file), indent=2) + "\n"
     write_private_file(arguments.output, payload.encode("utf-8"))

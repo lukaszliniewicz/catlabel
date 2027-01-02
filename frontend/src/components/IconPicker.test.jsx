@@ -30,3 +30,25 @@ test('icon results stay bounded and searching resets pagination without aliases'
     container.remove();
   }
 });
+
+test('a chosen icon is a small drawing on white', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onSelect = vi.fn();
+  try {
+    await act(() => root.render(<IconPicker onClose={vi.fn()} onSelect={onSelect} />));
+    await act(() => document.querySelector('button[title]').click());
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledOnce());
+    const [source] = onSelect.mock.calls[0];
+    expect(source.length).toBeLessThan(3000);
+    const drawing = new DOMParser().parseFromString(atob(source.split(',')[1]), 'image/svg+xml').documentElement;
+    expect(drawing.nodeName).toBe('svg');
+    expect(drawing.firstChild.getAttribute('fill')).toBe('white');
+    expect(drawing.firstChild.getAttribute('width')).toBe(drawing.getAttribute('viewBox').split(' ')[2]);
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+  }
+});

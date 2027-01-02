@@ -44,6 +44,20 @@ class EditorTests(EditorTestCase):
         self.page.get_by_label("Dithering").uncheck()
         self.assertEqual(self._dark_pixels(), dithered)
 
+    def test_an_icon_is_drawn_and_kept_small(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Icon only").click()
+        page.get_by_label("Search by name").fill("PackageOpen")
+        page.get_by_role("button", name="PackageOpen", exact=True).click()
+        expect(page.get_by_label("Width (mm)")).to_be_visible()
+        page.wait_for_function("window.__getStageB64")
+        self.assertGreater(self._dark_pixels(), 500)
+        with page.expect_request("**/api/projects*") as saved:
+            page.get_by_role("button", name="Save", exact=True).click()
+            page.get_by_label("Name").fill("Parcel")
+            page.get_by_role("dialog").get_by_role("button", name="Save").click()
+        self.assertLess(len(saved.value.post_data or ""), 5000)
+
     def test_a_typed_position_survives_a_click_on_the_label(self) -> None:
         self.page.get_by_role("button", name="Add text").click()
         undo = self.page.get_by_role("button", name="Undo")
@@ -134,7 +148,8 @@ class EditorTests(EditorTestCase):
         groups = page.evaluate(
             """async () => {
                 const load = async path => (await fetch(path, { headers: { 'X-CatLabel-Client': '1' } })).json();
-                const { projects: [{ id }] } = await load('/api/projects/summaries');
+                const { projects } = await load('/api/projects/summaries');
+                const { id } = projects.find(project => project.name === 'Jam');
                 const project = await load(`/api/projects/${id}`);
                 return project.canvas_state.items.map(item => item.children.map(child => child.id));
             }"""

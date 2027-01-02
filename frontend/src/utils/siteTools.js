@@ -27,7 +27,8 @@ export async function registerSiteTools(context, { signal, onChange = () => {} }
         inputSchema: tool.inputSchema,
         annotations: {
           readOnlyHint: tool.annotations?.readOnlyHint === true,
-          consequentialHint: tool.annotations?.destructiveHint === true,
+          // Ask before a print, and not before each edit of a design.
+          consequentialHint: tool.annotations?.destructiveHint === true && tool.annotations?.openWorldHint === true,
         },
         execute: async (argumentsValue, options = {}) => {
           const requestSignal = options.signal && signal

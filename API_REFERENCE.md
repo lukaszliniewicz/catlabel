@@ -257,7 +257,7 @@ location and whether harness support is enabled. `GET /api/harness/tools` return
 the MCP tool definitions for browser registration.
 
 `POST /api/harness/tools/{name}` accepts `{"arguments": {...}}` and returns the
-SDK tool result, including `content`, `structuredContent` and `isError`. These
+SDK tool result: `content`, whose first entry is the answer as JSON text, and `isError`. These
 routes use editor authentication and `X-CatLabel-Client: 1`; they do not return
 the MCP bearer credential. Saved edits use the same
 [revision guards](docs/project-persistence.md) as the editor.

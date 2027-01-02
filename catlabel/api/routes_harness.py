@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/harness", tags=["Harness"])
 
 
@@ -29,6 +31,7 @@ async def get_connection(request: Request) -> dict[str, Any]:
         "configuration_error": bool(
             getattr(request.app.state, "mcp_configuration_error", False)
         ),
+        "error": getattr(request.app.state, "mcp_error", None),
     }
 
 
@@ -63,9 +66,16 @@ async def call_tool(
 
     from mcp.server.mcpserver.exceptions import ToolError
 
+    from ..mcp.responses import explain_validation
+
     try:
         result = await registry.server.call_tool(name, body.arguments)
-    except (ToolError, ValueError):
-        raise HTTPException(status_code=400, detail="Invalid tool request.") from None
+    except ToolError as error:
+        reason = error.__cause__
+        if isinstance(reason, ValidationError):
+            detail = f"Invalid tool request. {explain_validation(reason)}"
+            raise HTTPException(status_code=400, detail=detail) from None
+        logger.exception("The tool %s failed.", name)
+        raise HTTPException(status_code=500, detail="The tool failed.") from error
 
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)

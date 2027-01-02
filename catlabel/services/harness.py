@@ -13,10 +13,10 @@ from typing import Any, cast
 
 from PIL import Image
 from sqlalchemy.engine import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from ..core.models import LabelPreset, Settings
-from ..core.paths import FONTS_DIRECTORY, FRONTEND_DIRECTORY
+from ..core.paths import FRONTEND_DIRECTORY
 from ..core.resource_limits import (
     MAX_IMAGE_BYTES,
     MAX_REQUEST_BYTES,
@@ -35,6 +35,7 @@ from .documents import (
     create_document,
     normalize_document,
 )
+from .layout_engine import TEMPLATE_METADATA
 from .print_executor import execute_owned_print_jobs
 from .print_jobs import PrintJobCoordinator
 from .uploads import convert_uploaded_pdf
@@ -156,36 +157,6 @@ class HarnessServices:
             raise ValueError("Portable export exceeds the document byte limit.")
         return exported
 
-    def catalog(self, kind: str) -> JsonObject:
-        from .documents import CanvasDocument, EditOperation
-        from .layout_engine import TEMPLATE_METADATA
-
-        if kind == "schema":
-            return {
-                "document": CanvasDocument.model_json_schema(),
-                "edit_operation": EditOperation.model_json_schema(),
-            }
-        if kind == "templates":
-            return {"templates": TEMPLATE_METADATA}
-        if kind == "fonts":
-            return {
-                "fonts": sorted(
-                    p.name
-                    for p in FONTS_DIRECTORY.glob("*")
-                    if p.suffix.lower() in {".ttf", ".otf"}
-                )
-            }
-        if kind == "models":
-            return printers.get_supported_models()
-        if kind == "presets":
-            with Session(self.engine) as session:
-                return {
-                    "presets": [
-                        p.model_dump() for p in session.exec(select(LabelPreset)).all()
-                    ]
-                }
-        raise ValueError("Unknown catalog kind.")
-
     def document_from_preset(self, preset_id: int, dpi: float) -> JsonObject:
         with Session(self.engine) as session:
             preset = session.get(LabelPreset, preset_id)
@@ -246,7 +217,7 @@ class HarnessServices:
         return {
             "frontend_sha256": bundle.hexdigest(),
             "playwright": version("playwright"),
-            "template_sha256": content_hash(self.catalog("templates")),
+            "template_sha256": content_hash({"templates": TEMPLATE_METADATA}),
             "render_contract": RENDER_CONTRACT,
         }
 
@@ -254,14 +225,7 @@ class HarnessServices:
         self, design_id: int, expected_revision: int, pages: list[int] | None = None
     ) -> JsonObject:
         project = self.get_design(design_id)
-        if project["revision"] != expected_revision:
-            raise projects.ProjectServiceError(
-                409,
-                {
-                    "message": "Project changed.",
-                    "current_revision": project["revision"],
-                },
-            )
+        projects.require_revision(project["revision"], expected_revision)
         document = normalize_document(project["canvas_state"])
         available = [p["pageIndex"] for p in document["pageLayouts"]]
         selected = available if pages is None else pages
@@ -324,6 +288,7 @@ class HarnessServices:
         artifacts = await run_in_thread(store_pages)
         manifest = {
             "design_id": design_id,
+            "design_name": project["name"],
             "revision": expected_revision,
             "document_hash": content_hash(document),
             "document": document,
@@ -394,6 +359,8 @@ class HarnessServices:
         manifest = {
             "preview_id": preview_id,
             "preview_hash": expected_preview_hash,
+            "design_id": preview["design_id"],
+            "design_name": preview.get("design_name"),
             "printer_address": target["address"],
             "hardware": {
                 "vendor": target["vendor"],
