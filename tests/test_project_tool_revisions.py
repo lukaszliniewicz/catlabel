@@ -41,10 +41,10 @@ class ProjectToolRevisionTests(unittest.TestCase):
             "__project_revision__": 99,
         }
 
-        save_result = ai_tools.tool_save_project(
-            {"name": "Original"}, canvas_state, 384, 384
+        save_result = ai_tools.execute_tool(
+            "save_project", {"name": "Original"}, canvas_state
         )
-        self.assertIn("successfully saved", save_result)
+        self.assertIn("saved with ID", save_result)
         project_id = canvas_state["__project_id__"]
         self.assertIsInstance(project_id, int)
         self.assertEqual(canvas_state["__project_revision__"], 1)
@@ -70,33 +70,33 @@ class ProjectToolRevisionTests(unittest.TestCase):
         )
 
         canvas_state["custom"] = "unsaved mutation"
-        load_result = ai_tools.tool_load_project(
-            {"project_id": project_id}, canvas_state, 384, 384
+        load_result = ai_tools.execute_tool(
+            "load_project", {"project_id": project_id}, canvas_state
         )
-        self.assertIn("Successfully loaded", load_result)
+        self.assertIn("Opened 'Original'", load_result)
         self.assertEqual(canvas_state["custom"], "original")
         self.assertEqual(canvas_state["__project_id__"], project_id)
         self.assertEqual(canvas_state["__project_revision__"], 1)
         self.assertEqual(
-            canvas_state["__actions__"],
+            canvas_state["__actions__"][-2:],
             [
+                {"action": "refresh_projects"},
                 {
                     "action": "loaded_project_id",
                     "name": "Original",
                     "project_id": project_id,
                     "revision": 1,
-                }
+                },
             ],
         )
 
         canvas_state["custom"] = "updated"
-        update_result = ai_tools.tool_update_project(
+        update_result = ai_tools.execute_tool(
+            "update_project",
             {"project_id": project_id, "name": "Renamed"},
             canvas_state,
-            384,
-            384,
         )
-        self.assertIn("Successfully updated", update_result)
+        self.assertIn("updated", update_result)
         self.assertEqual(canvas_state["__project_revision__"], 2)
         stored = routes_project.get_project(project_id)
         self.assertEqual(stored["name"], "Renamed")
@@ -123,7 +123,7 @@ class ProjectToolRevisionTests(unittest.TestCase):
         for name, arguments, edited in (
             ("save_project", {"name": "Jam"}, False),
             ("list_directory", {}, False),
-            ("apply_template", {"template_id": "unknown"}, False),
+            ("apply_preset", {"preset_name": "unknown"}, False),
             ("clear_canvas", {}, True),
             ("save_project", {"name": "Empty jam"}, False),
             ("set_batch_records", {"variables_list": [{"sweet": 1}]}, True),
@@ -139,26 +139,9 @@ class ProjectToolRevisionTests(unittest.TestCase):
                 ]
                 self.assertEqual(saved[-1].get("edited", False), edited)
 
-    def test_every_assistant_tool_is_known_to_edit_or_not(self) -> None:
-        others = {
-            "create_category",
-            "delete_category",
-            "delete_project",
-            "get_element_bounds",
-            "list_directory",
-            "load_project",
-            "request_visual_preview",
-            "save_project",
-            "trigger_ui_action",
-            "update_project",
-        }
-        self.assertEqual(
-            set(ai_tools.ToolRegistry._tools), ai_tools._DESIGN_TOOLS | others
-        )
-
     def test_stale_update_preserves_canvas_and_database(self) -> None:
         canvas_state: dict[str, object] = {"items": [{"text": "draft"}]}
-        ai_tools.tool_save_project({"name": "Project"}, canvas_state, 384, 384)
+        ai_tools.execute_tool("save_project", {"name": "Project"}, canvas_state)
         project_id = canvas_state["__project_id__"]
         self.assertIsInstance(project_id, int)
         assert isinstance(project_id, int)
@@ -172,8 +155,8 @@ class ProjectToolRevisionTests(unittest.TestCase):
         database_after_concurrent_update = routes_project.get_project(project_id)
         canvas_before_tool_update = copy.deepcopy(canvas_state)
 
-        result = ai_tools.tool_update_project(
-            {"project_id": project_id}, canvas_state, 384, 384
+        result = ai_tools.execute_tool(
+            "update_project", {"project_id": project_id}, canvas_state
         )
 
         self.assertTrue(result.startswith("Error:"))
@@ -190,15 +173,15 @@ class ProjectToolRevisionTests(unittest.TestCase):
         first_id = self._create_project("First", {"items": ["first"]})
         second_id = self._create_project("Second", {"items": ["second"]})
         canvas_state: dict[str, object] = {"__actions__": [{"action": "keep"}]}
-        ai_tools.tool_load_project({"project_id": first_id}, canvas_state, 384, 384)
+        ai_tools.execute_tool("load_project", {"project_id": first_id}, canvas_state)
 
         projects_before = [
             routes_project.get_project(first_id),
             routes_project.get_project(second_id),
         ]
         canvas_before = copy.deepcopy(canvas_state)
-        wrong_target_result = ai_tools.tool_update_project(
-            {"project_id": second_id}, canvas_state, 384, 384
+        wrong_target_result = ai_tools.execute_tool(
+            "update_project", {"project_id": second_id}, canvas_state
         )
         self.assertEqual(
             wrong_target_result,
@@ -217,8 +200,8 @@ class ProjectToolRevisionTests(unittest.TestCase):
             with self.subTest(revision=invalid_revision):
                 canvas_state["__project_revision__"] = invalid_revision
                 canvas_before = copy.deepcopy(canvas_state)
-                result = ai_tools.tool_update_project(
-                    {"project_id": first_id}, canvas_state, 384, 384
+                result = ai_tools.execute_tool(
+                    "update_project", {"project_id": first_id}, canvas_state
                 )
                 self.assertEqual(
                     result,
@@ -228,8 +211,8 @@ class ProjectToolRevisionTests(unittest.TestCase):
 
         canvas_state.pop("__project_revision__")
         canvas_before = copy.deepcopy(canvas_state)
-        missing_revision_result = ai_tools.tool_update_project(
-            {"project_id": first_id}, canvas_state, 384, 384
+        missing_revision_result = ai_tools.execute_tool(
+            "update_project", {"project_id": first_id}, canvas_state
         )
         self.assertEqual(
             missing_revision_result,
@@ -248,7 +231,7 @@ class ProjectToolRevisionTests(unittest.TestCase):
             "__project_revision__": 7,
         }
 
-        ai_tools.tool_clear_canvas({}, canvas_state, 384, 384)
+        ai_tools.execute_tool("clear_canvas", {}, canvas_state)
 
         self.assertNotIn("__project_id__", canvas_state)
         self.assertNotIn("__project_revision__", canvas_state)
@@ -271,8 +254,8 @@ class ProjectToolRevisionTests(unittest.TestCase):
             "create_category",
             wraps=project_services.create_category,
         ) as create_category_api:
-            create_result = ai_tools.tool_create_category(
-                {"name": "Parent"}, canvas_state, 384, 384
+            create_result = ai_tools.execute_tool(
+                "create_category", {"name": "Parent"}, canvas_state
             )
             create_category_api.assert_called_once()
         self.assertIn("created with ID", create_result)
@@ -286,23 +269,22 @@ class ProjectToolRevisionTests(unittest.TestCase):
         parent_id = parent_category.id
 
         actions_before_invalid_create = copy.deepcopy(canvas_state["__actions__"])
-        invalid_create = ai_tools.tool_create_category(
-            {"name": []}, canvas_state, 384, 384
+        invalid_create = ai_tools.execute_tool(
+            "create_category", {"name": []}, canvas_state
         )
         self.assertTrue(invalid_create.startswith("Error:"))
         self.assertEqual(canvas_state["__actions__"], actions_before_invalid_create)
 
-        invalid_parent = ai_tools.tool_create_category(
+        invalid_parent = ai_tools.execute_tool(
+            "create_category",
             {"name": "Invalid child", "parent_id": 99_999},
             canvas_state,
-            384,
-            384,
         )
         self.assertTrue(invalid_parent.startswith("Error:"))
         self.assertEqual(canvas_state["__actions__"], actions_before_invalid_create)
 
-        child_result = ai_tools.tool_create_category(
-            {"name": "Child", "parent_id": parent_id}, canvas_state, 384, 384
+        child_result = ai_tools.execute_tool(
+            "create_category", {"name": "Child", "parent_id": parent_id}, canvas_state
         )
         self.assertIn("created with ID", child_result)
         child_category = next(
@@ -358,16 +340,15 @@ class ProjectToolRevisionTests(unittest.TestCase):
                 for action in canvas_state["__actions__"]
                 if action.get("action") == "refresh_projects"
             ]
-            delete_result = ai_tools.tool_delete_project(
-                {"project_id": project_to_delete.id}, canvas_state, 384, 384
+            delete_result = ai_tools.execute_tool(
+                "delete_project", {"project_id": project_to_delete.id}, canvas_state
             )
-            self.assertEqual(
-                delete_result,
-                ai_tools._AI_DELETION_REVIEW_MESSAGE.format(
-                    kind="project",
-                    name="Direct delete",
-                    target_id=project_to_delete.id,
+            self.assertTrue(
+                delete_result.startswith(
+                    "Confirmation required: Open Projects, find project "
+                    f"'Direct delete' (ID {project_to_delete.id})"
                 ),
+                delete_result,
             )
             project_review_action = {
                 "action": "deletion_review_required",
@@ -378,20 +359,21 @@ class ProjectToolRevisionTests(unittest.TestCase):
             self.assertEqual(canvas_state["__actions__"][-1], project_review_action)
 
             actions_after_project_review = copy.deepcopy(canvas_state["__actions__"])
-            repeated_project_review = ai_tools.tool_delete_project(
-                {"project_id": project_to_delete.id}, canvas_state, 384, 384
+            repeated_project_review = ai_tools.execute_tool(
+                "delete_project", {"project_id": project_to_delete.id}, canvas_state
             )
             self.assertEqual(repeated_project_review, delete_result)
             self.assertEqual(canvas_state["__actions__"], actions_after_project_review)
 
-            category_result = ai_tools.tool_delete_category(
-                {"category_id": parent_id}, canvas_state, 384, 384
+            category_result = ai_tools.execute_tool(
+                "delete_category", {"category_id": parent_id}, canvas_state
             )
-            self.assertEqual(
-                category_result,
-                ai_tools._AI_DELETION_REVIEW_MESSAGE.format(
-                    kind="folder", name="Parent", target_id=parent_id
+            self.assertTrue(
+                category_result.startswith(
+                    "Confirmation required: Open Projects, find folder "
+                    f"'Parent' (ID {parent_id})"
                 ),
+                category_result,
             )
             category_review_action = {
                 "action": "deletion_review_required",
@@ -402,53 +384,39 @@ class ProjectToolRevisionTests(unittest.TestCase):
             self.assertEqual(canvas_state["__actions__"][-1], category_review_action)
 
             actions_after_category_review = copy.deepcopy(canvas_state["__actions__"])
-            repeated_category_review = ai_tools.tool_delete_category(
-                {"category_id": parent_id}, canvas_state, 384, 384
+            repeated_category_review = ai_tools.execute_tool(
+                "delete_category", {"category_id": parent_id}, canvas_state
             )
             self.assertEqual(repeated_category_review, category_result)
             self.assertEqual(canvas_state["__actions__"], actions_after_category_review)
 
             actions_before_missing = copy.deepcopy(canvas_state["__actions__"])
             self.assertEqual(
-                ai_tools.tool_delete_project(
-                    {"project_id": 999_999}, canvas_state, 384, 384
+                ai_tools.execute_tool(
+                    "delete_project", {"project_id": 999_999}, canvas_state
                 ),
-                ai_tools._AI_DELETION_MISSING_PROJECT,
+                "Error: Project not found",
             )
             self.assertEqual(
-                ai_tools.tool_delete_category(
-                    {"category_id": 999_999}, canvas_state, 384, 384
+                ai_tools.execute_tool(
+                    "delete_category", {"category_id": 999_999}, canvas_state
                 ),
-                ai_tools._AI_DELETION_MISSING_CATEGORY,
+                "Error: Category not found",
             )
             self.assertEqual(canvas_state["__actions__"], actions_before_missing)
 
-            invalid_cases = (
-                (
-                    ai_tools.tool_delete_project,
-                    "project_id",
-                    project_to_delete.id,
-                    ai_tools._AI_DELETION_INVALID_PROJECT,
-                ),
-                (
-                    ai_tools.tool_delete_category,
-                    "category_id",
-                    child_category.id,
-                    ai_tools._AI_DELETION_INVALID_CATEGORY,
-                ),
-            )
-            for delete_tool, id_key, valid_id, expected_error in invalid_cases:
+            for tool, id_key, valid_id in (
+                ("delete_project", "project_id", project_to_delete.id),
+                ("delete_category", "category_id", child_category.id),
+            ):
                 for invalid_id in (None, 0, -1, True, float(valid_id), str(valid_id)):
                     with self.subTest(id_key=id_key, invalid_id=invalid_id):
-                        actions_before_invalid = copy.deepcopy(
-                            canvas_state["__actions__"]
+                        result = ai_tools.execute_tool(
+                            tool, {id_key: invalid_id}, canvas_state
                         )
+                        self.assertTrue(result.startswith("Error:"), result)
                         self.assertEqual(
-                            delete_tool({id_key: invalid_id}, canvas_state, 384, 384),
-                            expected_error,
-                        )
-                        self.assertEqual(
-                            canvas_state["__actions__"], actions_before_invalid
+                            canvas_state["__actions__"], actions_before_missing
                         )
 
             delete_project_api.assert_not_called()

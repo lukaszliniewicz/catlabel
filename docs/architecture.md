@@ -18,8 +18,8 @@ protocol (stateless bytes and steps)           v
 
 ## Shared application services
 
-REST routes, the MCP adapter and built-in AI project operations share application
-services in `catlabel/services/`. Projects use transactional revision guards; the
+REST routes, the MCP adapter and the built-in assistant share application services in
+`catlabel/services/`. The assistant and MCP edit designs with the same operations. Projects use transactional revision guards; the
 canonical document/edit models generate JSON schemas and frontend types. Managed
 assets, immutable previews and frozen print plans share the application database
 and artifact store. Durable jobs own their execution tasks and recovery state.

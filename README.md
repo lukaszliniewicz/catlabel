@@ -102,7 +102,7 @@ CatLabel** when you use your existing harness.
 
 ### ChatGPT Work / Codex desktop: open the app and ask
 
-1. Start CatLabel and choose **Connect AI harness** in the sidebar.
+1. Start CatLabel and choose **Connect AI harness** under Settings.
 2. Copy the app address and open it in your harness's built-in browser.
 3. Ask for a label. Compatible browsers discover the page's tools automatically;
    there is no JSON configuration or token to paste for this route.
@@ -118,7 +118,7 @@ localhost URL.
 
 When MCP is enabled, CatLabel automatically prepares a private OpenCode v2 file
 for its current port. **Connect AI harness** shows its path. For a new OpenCode
-session, copy the launch command from the sidebar and paste it into your terminal.
+session, copy the launch command from there and paste it into your terminal.
 It sets `OPENCODE_CONFIG` and starts `opencode --standalone`, using a private
 server. Check `/mcps` and wait for CatLabel to connect. For an existing shared
 service, merge its `mcp.servers.catlabel` entry into your project config, preserve
@@ -207,9 +207,9 @@ scope and known limitations.
 
 ### Bluetooth and printing tips
 
-Turn the printer on, load the appropriate paper and scan from the sidebar. Close the
-printer's phone app first, because most printers accept one connection at a time.
-If labels come out as nonsense, check the model under "Printer settings".
+Turn the printer on, load the appropriate paper, open the print panel (Ctrl+P) and
+choose "Find printers". Close the printer's phone app first, because most printers
+accept one connection at a time. If labels come out as nonsense, choose "Change model".
 Some Classic/SPP devices need pairing in the operating system first; BLE devices
 such as Niimbot generally connect directly. If discovery or connection fails,
 check the OS Bluetooth service, restart the printer and retry the scan.

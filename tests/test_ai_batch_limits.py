@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from catlabel.core.resource_limits import MAX_BATCH_RECORDS, MAX_DIMENSION
-from catlabel.services.ai_tools import tool_set_batch_records
+from catlabel.services.ai_tools import execute_tool
 
 
 class AIBatchLimitTests(unittest.TestCase):
@@ -23,8 +23,8 @@ class AIBatchLimitTests(unittest.TestCase):
         with patch(
             "itertools.product", side_effect=AssertionError("too early")
         ) as product:
-            result = tool_set_batch_records(
-                {"variables_matrix": matrix}, self.canvas_state, 384, 384
+            result = execute_tool(
+                "set_batch_records", {"variables_matrix": matrix}, self.canvas_state
             )
 
         self.assertTrue(result.startswith("Error:"))
@@ -41,7 +41,8 @@ class AIBatchLimitTests(unittest.TestCase):
                 with patch(
                     "builtins.range", side_effect=AssertionError("too early")
                 ) as range_mock:
-                    result = tool_set_batch_records(
+                    result = execute_tool(
+                        "set_batch_records",
                         {
                             "variables_sequence": {
                                 "variable_name": "serial",
@@ -50,8 +51,6 @@ class AIBatchLimitTests(unittest.TestCase):
                             }
                         },
                         self.canvas_state,
-                        384,
-                        384,
                     )
 
                 self.assertTrue(result.startswith("Error:"))
@@ -73,7 +72,8 @@ class AIBatchLimitTests(unittest.TestCase):
                 "itertools.product", side_effect=AssertionError("too early")
             ) as product,
         ):
-            result = tool_set_batch_records(
+            result = execute_tool(
+                "set_batch_records",
                 {
                     "variables_list": explicit,
                     "variables_sequence": {
@@ -84,8 +84,6 @@ class AIBatchLimitTests(unittest.TestCase):
                     "variables_matrix": {"shade": ["red", "blue"]},
                 },
                 self.canvas_state,
-                384,
-                384,
             )
 
         self.assertEqual(
@@ -97,7 +95,8 @@ class AIBatchLimitTests(unittest.TestCase):
 
     def test_exact_combined_limit_preserves_order_and_legacy_values(self) -> None:
         explicit = [{"row": index} for index in range(498)]
-        result = tool_set_batch_records(
+        result = execute_tool(
+            "set_batch_records",
             {
                 "variables_list": explicit,
                 "variables_sequence": {
@@ -111,8 +110,6 @@ class AIBatchLimitTests(unittest.TestCase):
                 "variables_matrix": {"number": [123, 456]},
             },
             self.canvas_state,
-            384,
-            384,
         )
 
         records = self.canvas_state["batchRecords"]
@@ -126,11 +123,10 @@ class AIBatchLimitTests(unittest.TestCase):
         self.assertEqual(self.canvas_state["other"], "untouched")
 
     def test_scalar_matrix_axis_remains_a_single_legacy_value(self) -> None:
-        result = tool_set_batch_records(
+        result = execute_tool(
+            "set_batch_records",
             {"variables_matrix": {"quantity": 42}},
             self.canvas_state,
-            384,
-            384,
         )
 
         self.assertEqual(result, "Configured 1 batch records.")
@@ -169,7 +165,7 @@ class AIBatchLimitTests(unittest.TestCase):
         for args in invalid_arguments:
             with self.subTest(args=args):
                 before = copy.deepcopy(self.canvas_state)
-                result = tool_set_batch_records(args, self.canvas_state, 384, 384)
+                result = execute_tool("set_batch_records", args, self.canvas_state)
                 self.assertTrue(result.startswith("Error:"), result)
                 self.assertEqual(self.canvas_state, before)
 

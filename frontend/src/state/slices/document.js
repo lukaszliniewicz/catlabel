@@ -1,10 +1,14 @@
 import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates } from '../../domain/normalization';
 import { cloneItem } from '../../domain/items';
+import { MAX_PRINT_COPIES } from '../../utils/batchData';
 import limits from '../../../../catlabel/data/resource_limits.json';
 import { arrangeItems, boundsOf, centreItem, fitItems, itemBounds, outOfGroup, placeItem, scaleItem } from '../../domain/geometry';
 import { getPageIndices, getPageItems, normalizePageIndex } from '../../utils/canvasPages';
 import { newId } from '../../utils/newId';
 import { restoreStep } from '../history';
+
+/** As many copies as are printed at most, because thousands would freeze the editor. */
+const copyCount = copies => Math.min(MAX_PRINT_COPIES, Math.max(1, Number(copies) || 1));
 
 export const createDocumentSlice = (set, get) => ({
   history: [],
@@ -169,6 +173,7 @@ export const createDocumentSlice = (set, get) => ({
   },
   pxToMm: (px) => parseFloat(get().getPxToMm(px)),
   mmToPx: (mm) => get().getMmToPx(mm),
+  chosenPresetId: null,
   getActivePreset: () => {
     const state = get();
     const { labelPresets, canvasWidth, canvasHeight, isRotated, getMmToPx, selectedPrinterInfo } = state;
@@ -182,6 +187,9 @@ export const createDocumentSlice = (set, get) => ({
     });
 
     if (matches.length === 0) return null;
+    // Several presets may have the same size. Name the one that was chosen.
+    const chosen = matches.find(({ id }) => id === state.chosenPresetId);
+    if (chosen) return chosen;
 
     if (vendor) {
       const vendorMatch = matches.find((p) => p.name.toLowerCase().includes(vendor));
@@ -219,6 +227,7 @@ export const createDocumentSlice = (set, get) => ({
       isRotated,
       splitMode,
       canvasBorder: preset.border || 'none',
+      chosenPresetId: preset.id ?? null,
       pageLayouts: rebuildTemplates(state.pageLayouts, nextCanvasWidth, nextCanvasHeight)
     };
   }),
@@ -335,14 +344,14 @@ export const createDocumentSlice = (set, get) => ({
 
     let currentY = itemToClone.y;
 
-    for (let i = 1; i <= copies; i++) {
+    for (let i = 1; i <= copyCount(copies); i++) {
       currentY += height + gapPx;
       newItems.push(cloneItem(itemToClone, { y: currentY }));
     }
     return { items: [...state.items, ...newItems] };
   }),
   multiplyWorkspace: (copies) => set((state) => {
-    const totalCopies = Math.max(1, Number(copies) || 1);
+    const totalCopies = copyCount(copies);
 
     const currentItems = state.items.filter((item) => Number(item.pageIndex ?? 0) === state.currentPage);
     const currentLayout = state.pageLayouts.find(l => l.pageIndex === state.currentPage) || { htmlContent: '' };

@@ -19,7 +19,7 @@ from ..services import printers, projects
 from ..services.artifacts import ArtifactError
 from ..services.catalog import CatalogKind, read_catalog
 from ..services.documents import (
-    ELEMENT_FIELDS,
+    ELEMENT_GUIDE,
     EditOperation,
     apply_operations,
     canonical_bytes,
@@ -38,7 +38,8 @@ from ..services.harness_views import (
     list_job,
     show_design,
 )
-from .responses import compact_schema, failure, success
+from ..services.schemas import compact_schema
+from .responses import failure, success
 
 JsonObject = dict[str, Any]
 ToolFunction = TypeVar("ToolFunction", bound=Callable[..., Any])
@@ -69,14 +70,9 @@ PRINT = ToolAnnotations(
     open_world_hint=True,
 )
 
-_FIELDS = "\n".join(
-    f"- {kind}: {', '.join(ELEMENT_FIELDS[kind])}"
-    for kind in ("text", "image", "qrcode", "barcode", "shape", "html", "group")
-)
 APPLY_DESCRIPTION = f"""Change a saved design, all operations together or none. Also renames it, or moves it to a category (0 for none).
 
-Every element takes x, y, width, height and rotation in document pixels, pageIndex, border_style and border_thickness. Besides:
-{_FIELDS}
+{ELEMENT_GUIDE}
 An image's src is the uri that catlabel_asset_import returned. {{{{ name }}}} in a text or code is filled from each record of set_batch, and {{{{ $date }}}}, {{{{ $date+7 }}}} and {{{{ $time }}}} on the day of printing."""
 
 

@@ -33,7 +33,7 @@ beforeEach(() => {
       isRotated: false, printPx: 384, selectedIds: ['item'], selectedItem: { id: 'item' } },
     interactions: { isPanning: false, trRef: { current: null }, snapLines: [], selectionBox: null,
       handleDragStart: vi.fn(), handleDragMove: vi.fn(), handleDragEnd: vi.fn(), handleItemPointerDown: vi.fn(), handleItemClick: vi.fn(), handleEmptyPointerDown: vi.fn(), handleEmptyClick: vi.fn() },
-    actions: { setCurrentPage: vi.fn(), togglePageForPrint: vi.fn(), printPages: vi.fn(), deletePage: vi.fn() }
+    actions: { setCurrentPage: vi.fn(), togglePageForPrint: vi.fn(), requestPrint: vi.fn(), deletePage: vi.fn() }
   };
 });
 afterEach(async () => { await act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
@@ -81,7 +81,7 @@ test('primary page actions retain the page index and panning suppresses item hit
   await act(() => container.querySelector('[aria-label="Print label 3"]').click());
   await act(() => container.querySelector('[aria-label="Delete label 3"]').click());
   await act(() => container.querySelector('[aria-label="Select label 3 for printing"]').click());
-  expect(props.actions.printPages).toHaveBeenCalledWith([2]);
+  expect(props.actions.requestPrint).toHaveBeenCalledWith([2]);
   expect(props.actions.deletePage).toHaveBeenCalledWith(2);
   expect(props.actions.togglePageForPrint).toHaveBeenCalledWith(2);
 });

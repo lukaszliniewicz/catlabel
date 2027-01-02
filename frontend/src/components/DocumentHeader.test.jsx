@@ -38,7 +38,7 @@ const submitName = async name => {
   await act(() => field.dispatchEvent(new Event('input', { bubbles: true })));
   await act(() => dialog().requestSubmit());
 };
-const text = () => container.querySelector('header').textContent;
+const text = () => container.textContent;
 
 test('the first save asks for a name, later ones go straight to the project', async () => {
   useStore.setState({ fetchProjects: vi.fn() });

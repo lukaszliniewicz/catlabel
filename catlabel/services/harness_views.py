@@ -1,4 +1,4 @@
-"""What a harness is told: enough for the next step, without what it cannot use."""
+"""What a model is told: enough for the next step, without what it cannot use."""
 
 from __future__ import annotations
 
@@ -22,15 +22,10 @@ def _given(value: JsonObject) -> JsonObject:
     return {key: part for key, part in value.items() if part not in (None, {}, [])}
 
 
-def describe_design(design: JsonObject) -> JsonObject:
-    """A saved design without its content."""
-    document = cast(JsonObject, design["canvas_state"])
+def describe_document(document: JsonObject) -> JsonObject:
+    """A document without its content."""
     dpi = document.get("dpi") or document.get("__dpi__") or 203
     return {
-        "id": design["id"],
-        "name": design["name"],
-        "category_id": design["category_id"],
-        "revision": design["revision"],
         "width": document.get("width"),
         "height": document.get("height"),
         "width_mm": round(document.get("width", 0) * 25.4 / dpi, 1),
@@ -43,17 +38,26 @@ def describe_design(design: JsonObject) -> JsonObject:
     }
 
 
-def describe_edit(before: JsonObject, after: JsonObject) -> JsonObject:
-    """A design that was just changed, with the ids that it did not have."""
+def describe_design(design: JsonObject) -> JsonObject:
+    """A saved design without its content."""
+    keys = ("id", "name", "category_id", "revision")
+    return {
+        **{key: design[key] for key in keys},
+        **describe_document(design["canvas_state"]),
+    }
 
-    def found(design: JsonObject, kind: str, key: str) -> list[Any]:
-        entries = cast(list[JsonObject], design["canvas_state"].get(kind) or [])
+
+def describe_change(before: JsonObject, after: JsonObject) -> JsonObject:
+    """A document that was just changed, with the ids that it did not have."""
+
+    def found(document: JsonObject, kind: str, key: str) -> list[Any]:
+        entries = cast(list[JsonObject], document.get(kind) or [])
         return [entry[key] for entry in entries if key in entry]
 
     old_ids = set(found(before, "items", "id"))
     old_pages = found(before, "pageLayouts", "pageIndex")
     return {
-        **describe_design(after),
+        **describe_document(after),
         "added_elements": [i for i in found(after, "items", "id") if i not in old_ids],
         "added_pages": [
             page
@@ -63,9 +67,17 @@ def describe_edit(before: JsonObject, after: JsonObject) -> JsonObject:
     }
 
 
-def show_design(design: JsonObject, *, all_records: bool = False) -> JsonObject:
-    """A design with its content. Pictures are named, and long batches cut short."""
-    document = dict(design["canvas_state"])
+def describe_edit(before: JsonObject, after: JsonObject) -> JsonObject:
+    """A saved design that was just changed."""
+    return {
+        **describe_design(after),
+        **describe_change(before["canvas_state"], after["canvas_state"]),
+    }
+
+
+def show_document(document: JsonObject, *, all_records: bool = False) -> JsonObject:
+    """A document's content. Pictures are named, and long batches cut short."""
+    document = dict(document)
     document["pageLayouts"] = [
         # A template is drawn from its values, never from the HTML saved with it.
         {key: value for key, value in page.items() if key != "htmlContent"}
@@ -73,13 +85,19 @@ def show_design(design: JsonObject, *, all_records: bool = False) -> JsonObject:
         else page
         for page in document.get("pageLayouts") or []
     ]
-    records = document.get("batchRecords") or [{}]
     if not all_records:
+        records = document.get("batchRecords") or [{}]
         document["batchRecords"] = records[:SHOWN_RECORDS]
+    return cast(JsonObject, name_pictures(document))
+
+
+def show_design(design: JsonObject, *, all_records: bool = False) -> JsonObject:
+    """A saved design with its content."""
+    document = cast(JsonObject, design["canvas_state"])
     return {
         **{key: design[key] for key in ("id", "name", "category_id", "revision")},
-        "records": len(records),
-        "canvas_state": name_pictures(document),
+        "records": len(document.get("batchRecords") or [{}]),
+        "canvas_state": show_document(document, all_records=all_records),
     }
 
 

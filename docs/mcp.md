@@ -8,7 +8,7 @@ printer services. No AI provider is required in CatLabel.
 ## Easiest desktop connection
 
 Fresh packaged desktop installations include MCP and preview support by default.
-Choose **Connect AI harness** in the sidebar for the app address and connection
+Choose **Connect AI harness** under Settings for the app address and connection
 file location. Existing installations preserve their selected add-ons.
 
 For ChatGPT Work or Codex desktop, open the app address in the harness's built-in
@@ -82,7 +82,7 @@ checks the authenticated MCP endpoint; it never prints a label.
 
 On normal startup, CatLabel creates `<data directory>/mcp-opencode-PORT.json`
 automatically, with the selected port in its filename. Set `OPENCODE_CONFIG` to
-that file when starting a private OpenCode session. The sidebar can copy the
+that file when starting a private OpenCode session. That window can copy the
 whole command for you:
 
 ```sh

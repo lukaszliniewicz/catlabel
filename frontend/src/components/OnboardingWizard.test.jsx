@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import * as apiClient from '../utils/apiClient';
 import { ApiRequestError } from '../utils/apiErrors';
 import OnboardingWizard from './OnboardingWizard';
-import Sidebar from './Sidebar';
+import PrinterChooser from './PrinterChooser';
 
 const original = useStore.getState();
 let container;
@@ -81,34 +81,46 @@ test('models are searched across brands, and a selected offline profile is remem
   expect(useStore.getState().selectedPrinter).toBe('manual-pd01_v5g');
   await useStore.getState().printPages([0]);
   expect(useStore.getState()).toMatchObject({ isPreparingForPrint: false, pendingPrintJob: null });
-  expect(useStore.getState().apiError).toContain('offline profile');
+  expect(useStore.getState().printProblem.message).toContain('a model to design for');
 });
 
-test('Sidebar waits for an explicit scan and discovery preserves the selected offline profile', async () => {
+test('the print panel waits for an explicit scan and discovery preserves the selected offline profile', async () => {
   const offline = { ...pd01, transport: 'offline', address: 'manual-pd01_v5g' };
   useStore.setState({ selectedPrinter: offline.address, selectedPrinterInfo: offline, manualPrinters: [offline] });
   const { api } = server({ scan: { devices: [{ ...pd01, ...device }] } });
-  await mount(Sidebar);
+  await mount(PrinterChooser);
   expect(api).not.toHaveBeenCalled();
-  await click('Scan for printers');
+  await click('Find printers');
   expect(api).toHaveBeenCalledTimes(1);
   expect(useStore.getState().selectedPrinter).toBe(offline.address);
   expect(container.textContent).toContain('Found one printer.');
-  expect(container.textContent).toContain('Offline profile: design and export now');
+  expect([...container.querySelectorAll('li button[aria-current]')].map(item => item.textContent)).toEqual([expect.stringContaining('PD01')]);
+});
+
+test('the keyboard focus follows when the list of printers opens and closes', async () => {
+  const printers = ['First', 'Second'].map((name, index) => ({ ...pd01, ...device, name, address: String(index) }));
+  useStore.setState({ selectedPrinter: '0', selectedPrinterInfo: printers[0], printerScan: { ...useStore.getState().printerScan, devices: printers } });
+  server();
+  await mount(PrinterChooser);
+  await click('Change printer');
+  expect(document.activeElement.textContent).toContain('First');
+  await click('Second');
+  expect(useStore.getState().selectedPrinter).toBe('1');
+  expect(document.activeElement).toBe(button('Change printer'));
 });
 
 test('a scan that finds nothing, or only part of it works, says so', async () => {
   server({ scan: { failures: ['Bluetooth adapter is powered off'] } });
-  await mount(Sidebar);
-  await click('Scan for printers');
+  await mount(PrinterChooser);
+  await click('Find printers');
   expect(container.textContent).toContain('No printers found. Switch the printer on');
   expect(container.textContent).toContain('Part of the scan failed:Bluetooth adapter is powered off');
 
   vi.spyOn(apiClient, 'apiJson').mockRejectedValue(new ApiRequestError('No adapter', { stage: 'scan' }));
-  await click('Scan for printers');
+  await click('Find printers');
   expect(container.textContent).toContain('The scan failed:No adapter');
   expect(container.textContent).not.toContain('No printers found');
-  expect(button('Scan for printers').disabled).toBe(false);
+  expect(button('Find printers').disabled).toBe(false);
 });
 
 test('a printer whose name several models share is chosen by its app and then remembered', async () => {
@@ -121,8 +133,8 @@ test('a printer whose name several models share is chosen by its app and then re
       { ...device, address: '2', name: 'Headphones', detection_status: 'unknown' }
     ] }
   });
-  await mount(Sidebar);
-  await click('Scan for printers');
+  await mount(PrinterChooser);
+  await click('Find printers');
   await click('P1: choose its model');
   const dialog = document.querySelector('[role=dialog]');
   expect(dialog.textContent).toContain('Several printers call themselves “P1”');
@@ -146,8 +158,8 @@ test('a printer whose name several models share is chosen by its app and then re
 test('a device of an unknown name can be made a printer, and a refusal keeps the window open', async () => {
   const put = vi.fn().mockRejectedValueOnce(new ApiRequestError('Disk is full', {})).mockResolvedValue(saved);
   server({ models: [pd01], put, scan: { unrecognized: [{ ...device, name: 'MP-58', detection_status: 'unknown' }] } });
-  await mount(Sidebar);
-  await click('Scan for printers');
+  await mount(PrinterChooser);
+  await click('Find printers');
   await click('Is your printer not listed?');
   await click('MP-58');
   await click('PD01');
@@ -201,8 +213,8 @@ test('the last printer comes back as the model that the server has for it', asyn
 test('two devices of one name can be told apart before a model is chosen', async () => {
   const unnamed = { ...device, name: 'P1', detection_status: 'ambiguous', detection_candidates: ['generic:pd01_v5g'] };
   server({ scan: { unrecognized: [unnamed, { ...unnamed, address: '2', display_address: 'AA:BB:CC:DD:EE:02' }] } });
-  await mount(Sidebar);
-  await click('Scan for printers');
+  await mount(PrinterChooser);
+  await click('Find printers');
   expect(button('LE EE:01: choose its model')).toBeTruthy();
   expect(button('LE EE:02: choose its model')).toBeTruthy();
 });
@@ -234,8 +246,8 @@ test('a scan that began in setup goes on after closing it', async () => {
   vi.spyOn(apiClient, 'apiJson').mockReturnValue(new Promise(resolve => { answer = resolve; }));
   await mount(OnboardingWizard);
   await click('Scan Bluetooth');
-  await act(() => root.render(<Sidebar />));
-  expect(button('Scanning').disabled).toBe(true);
+  await act(() => root.render(<PrinterChooser />));
+  expect(button('Looking for printers').disabled).toBe(true);
   await act(async () => answer({ devices: [{ ...pd01, ...device }], unrecognized: [], failures: [] }));
   expect(container.textContent).toContain('Found one printer.');
 });

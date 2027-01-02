@@ -33,8 +33,10 @@ Labels rendered on the server, by an agent or through the print API, sign in wit
 
 ## Saved AI credentials
 
-Provider configuration responses return `has_api_key`, never the saved key. A blank replacement field preserves the key. A nonempty replacement changes it; `clear_api_key: true` explicitly removes it. Supplying a replacement and a clear request together is rejected before changes are made.
+Provider configuration responses return `has_api_key`, never the saved key. A blank replacement field preserves the key. A nonempty replacement changes it; `clear_api_key: true` explicitly removes it. Supplying a replacement and a clear request together is rejected before changes are made. A saved key goes only to the server it was entered for: if the type or base URL of a provider changes, enter the key again or remove it.
 
-Known provider and environment credentials are filtered from application errors, logs, histories and traces. Before a saved key is replaced, cleared or deleted, retained histories and traces are scrubbed within the same transaction. If scrubbing fails, the credential change rolls back. Redaction does not encrypt the SQLite database or protect it from another program running as the same OS user.
+A custom provider needs its base URL. Its model names are sent as typed, and a server that asks for no key gets none of yours.
 
-Startup performs the legacy provider migration once, atomically. Reading provider configuration no longer performs migration, and deleting a migrated provider does not resurrect it. The legacy row remains for recovery; routine maintenance does not delete recovery data.
+Known provider and environment credentials are filtered from application errors, logs, histories and traces. Before a saved key is replaced, cleared or deleted, retained histories and traces are scrubbed within the same transaction. If scrubbing fails, the credential change rolls back. Keys shorter than eight characters, such as the placeholders of local servers, are not filtered, because they occur inside ordinary words. On Linux and macOS only your own account can read the database. Redaction does not encrypt it or protect it from another program running as the same OS user.
+
+Startup performs each provider migration once, atomically. Reading provider configuration no longer performs migration, and deleting a migrated provider does not resurrect it. The legacy row remains for recovery; routine maintenance does not delete recovery data.

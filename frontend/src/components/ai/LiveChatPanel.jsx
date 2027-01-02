@@ -1,8 +1,30 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { Plus, Trash, Loader2, Send } from 'lucide-react';
+import { useStore } from '../../store';
+import { secondaryButton } from '../styles';
 import ChatMessage from './ChatMessage';
 
-export default function LiveChatPanel({ showHistory, histories, historyLoading, historyError, busy, resetAiChat, setShowHistory, loadHistory, deleteHistory, messages, loading, input, setInput, handleSendLive, sessionUsage }) {
+const NEAR_THE_END = 80;
+
+function SetupHint({ runtime }) {
+  if (!runtime || (runtime.available && runtime.model)) return null;
+  return <div role="status" className="my-2 space-y-3 border border-neutral-300 p-4 text-sm text-neutral-800 dark:border-neutral-700 dark:text-neutral-200">
+    {runtime.available ? <>
+      <p>Choose an AI provider and a model before you write the first message.</p>
+      <button type="button" onClick={() => useStore.getState().setShowAiConfig(true)} className={secondaryButton}>Open AI settings</button>
+    </> : <p>The live agent needs the AI add-on. Close CatLabel and run its launcher with <code>--install-ai</code>. The external mode works without it.</p>}
+  </div>;
+}
+
+export default function LiveChatPanel({ showHistory, histories, historyLoading, historyError, busy, resetAiChat, setShowHistory, loadHistory, deleteHistory, messages, loading, runtime, input, setInput, handleSendLive, sessionUsage }) {
+  const list = useRef(null), isAtEnd = useRef(true);
+  const isReady = !runtime || (runtime.available && runtime.model);
+  useLayoutEffect(() => {
+    if (list.current && isAtEnd.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [messages, loading, showHistory]);
+  const followReading = ({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+    isAtEnd.current = scrollHeight - scrollTop - clientHeight < NEAR_THE_END;
+  };
   return <>
           {historyError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{historyError}</p>}
           {historyLoading && showHistory && <p role="status" className="text-xs">Loading conversations…</p>}
@@ -40,15 +62,16 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
               )}
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto py-4 pr-2 flex flex-col">
-              {messages.map((m, i) => (
-                <ChatMessage key={i} m={m} />
+            <div ref={list} onScroll={followReading} data-testid="chat-messages" className="min-h-0 flex-1 overflow-y-auto py-4 pr-2 flex flex-col">
+              {messages.map((message, index) => (
+                <ChatMessage key={index} message={message} />
               ))}
+              <SetupHint runtime={runtime} />
               {loading && (
                 <div className="flex justify-start my-2">
                   <div className="p-3 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-neutral-500 flex items-center gap-2 text-sm">
                     <Loader2 size={14} className="animate-spin text-blue-500" />
-                    Thinking &amp; Executing Tools...
+                    Working on it…
                   </div>
                 </div>
               )}
@@ -59,6 +82,7 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                isAtEnd.current = true;
                 handleSendLive();
               }}
               className="flex gap-2"
@@ -76,7 +100,7 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
                 id="ai-submit-btn"
                 aria-label="Send message to AI assistant"
                 type="submit"
-                disabled={busy || !input.trim()}
+                disabled={busy || !isReady || !input.trim()}
                 className="min-h-11 min-w-11 bg-blue-600 text-white p-2 hover:bg-blue-700 transition-colors disabled:opacity-50"
               >
                 <Send size={18} />
@@ -87,7 +111,7 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
                 <span
                   title={`Prompt: ${(sessionUsage.promptTokens || 0).toLocaleString()} | Completion: ${(sessionUsage.completionTokens || 0).toLocaleString()}`}
                 >
-                  Session Tokens:{' '}
+                  Tokens in this chat:{' '}
                   {(
                     (sessionUsage.tokens || 0) > 0
                       ? sessionUsage.tokens

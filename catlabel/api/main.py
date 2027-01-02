@@ -37,7 +37,7 @@ from ..services.prepared_prints import PreparedPrintStore
 from ..services.uploads import convert_uploaded_pdf, store_uploaded_font
 from .disconnect import run_until_disconnect
 from .request_limits import RequestLimitsMiddleware
-from .routes_ai import migrate_legacy_provider
+from .routes_ai import migrate_ai_settings
 from .routes_ai import router as ai_router
 from .routes_harness import router as harness_router
 from .routes_prepared_print import router as prepared_print_router
@@ -180,7 +180,7 @@ async def lifespan(app: FastAPI):
         try:
             release_identity()
             create_db_and_tables()
-            migrate_legacy_provider(engine)
+            migrate_ai_settings(engine)
             seed_default_presets()
             if os.environ.get("CATLABEL_ACCEPTANCE_PROBE") != "1":
                 download_default_fonts()

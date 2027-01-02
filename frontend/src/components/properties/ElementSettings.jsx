@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { useStore } from '../../store';
+import { MAX_PRINT_COPIES } from '../../utils/batchData';
 import { useShallow } from 'zustand/react/shallow';
 import { AlignCenter, MoveHorizontal, Maximize2, Bold, Italic, Underline } from 'lucide-react';
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
@@ -311,7 +312,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   <div className="flex gap-4 mb-2">
                     <div className="flex-1">
                       <label className="block text-xs text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-item-copies`}>Copies</label>
-                      <NumberField id={`${tabId}-item-copies`} min={1} value={dupCopies} onCommit={next => setDupCopies(Math.round(next))} className={inputClass} />
+                      <NumberField id={`${tabId}-item-copies`} min={1} max={MAX_PRINT_COPIES} value={dupCopies} onCommit={next => setDupCopies(Math.round(next))} className={inputClass} />
                     </div>
                     <div className="flex-1">
                       <label className="block text-xs text-neutral-600 dark:text-neutral-300 mb-1" htmlFor={`${tabId}-gap`}>Gap (mm)</label>

@@ -20,11 +20,19 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from catlabel.api import routes_ai
-from catlabel.core.models import AIConfig, AIConversation, AIModelConfig, AIProvider
+from catlabel.core.models import (
+    AIConfig,
+    AIConversation,
+    AIModelConfig,
+    AIProvider,
+    AITraceLog,
+)
+from catlabel.services import ai_chat
 from catlabel.services.ai_secrets import (
     REDACTED,
     known_environment_secrets,
     redact_secrets,
+    sanitize_trace,
     secret_values,
 )
 
@@ -64,7 +72,7 @@ class AISecretBoundaryTests(unittest.TestCase):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
         self.prompt_patch = patch(
-            "catlabel.services.prompts.build_system_prompt",
+            "catlabel.services.ai_chat.build_system_prompt",
             return_value="Test system prompt.",
         )
         self.prompt_patch.start()
@@ -217,7 +225,7 @@ class AISecretBoundaryTests(unittest.TestCase):
             session.add(
                 AIConfig(
                     provider="custom",
-                    model_name="custom/test",
+                    model_name="openai/custom/test",
                     api_key=SAMPLE_KEY,
                     base_url="https://example.invalid",
                     use_env=True,
@@ -225,8 +233,8 @@ class AISecretBoundaryTests(unittest.TestCase):
                 )
             )
             session.commit()
-        routes_ai.migrate_legacy_provider(self.engine)
-        routes_ai.migrate_legacy_provider(self.engine)
+        routes_ai.migrate_ai_settings(self.engine)
+        routes_ai.migrate_ai_settings(self.engine)
         result = self.client.get("/api/ai/config").json()
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["provider"], "custom")
@@ -237,7 +245,7 @@ class AISecretBoundaryTests(unittest.TestCase):
         self.assertTrue(result[0]["models"][0]["vision_capable"])
         self.assertEqual(self.saved_key(result[0]["id"]), SAMPLE_KEY)
         self.client.delete(f"/api/ai/config/{result[0]['id']}")
-        routes_ai.migrate_legacy_provider(self.engine)
+        routes_ai.migrate_ai_settings(self.engine)
         self.assertEqual(self.client.get("/api/ai/config").json(), [])
         with Session(self.engine) as session:
             old = session.get(AIConfig, 1)
@@ -248,7 +256,7 @@ class AISecretBoundaryTests(unittest.TestCase):
                 connection.exec_driver_sql(
                     "SELECT name FROM catlabel_migrations"
                 ).all(),
-                [("ai_providers_v1",)],
+                [("ai_providers_v1",), ("ai_custom_model_names_v1",)],
             )
 
     def test_migration_marks_empty_or_existing_installations(self) -> None:
@@ -264,14 +272,14 @@ class AISecretBoundaryTests(unittest.TestCase):
                         )
                         session.add(AIConfig(api_key=SAMPLE_KEY))
                         session.commit()
-                routes_ai.migrate_legacy_provider(other)
+                routes_ai.migrate_ai_settings(other)
                 with Session(other) as session:
                     for provider in session.exec(select(AIProvider)).all():
                         session.delete(provider)
                     if not existing:
                         session.add(AIConfig(api_key=SAMPLE_KEY))
                     session.commit()
-                routes_ai.migrate_legacy_provider(other)
+                routes_ai.migrate_ai_settings(other)
                 with Session(other) as session:
                     self.assertEqual(list(session.exec(select(AIProvider))), [])
 
@@ -293,11 +301,11 @@ class AISecretBoundaryTests(unittest.TestCase):
             patch.object(Session, "flush", fail_second_flush),
             self.assertRaises(RuntimeError),
         ):
-            routes_ai.migrate_legacy_provider(self.engine)
+            routes_ai.migrate_ai_settings(self.engine)
         with Session(self.engine) as session:
             self.assertEqual(list(session.exec(select(AIProvider))), [])
             self.assertEqual(list(session.exec(select(AIModelConfig))), [])
-        routes_ai.migrate_legacy_provider(self.engine)
+        routes_ai.migrate_ai_settings(self.engine)
         self.assertEqual(len(self.client.get("/api/ai/config").json()), 1)
 
     def test_history_and_trace_readbacks_redact_old_persisted_secrets(self) -> None:
@@ -320,7 +328,7 @@ class AISecretBoundaryTests(unittest.TestCase):
             session.flush()
             conv_id = conversation.id
             session.add(
-                routes_ai.AITraceLog(
+                AITraceLog(
                     conversation_id=conv_id,
                     timestamp=datetime.now(UTC).replace(tzinfo=None),
                     request_messages_json=json.dumps(
@@ -365,7 +373,7 @@ class AISecretBoundaryTests(unittest.TestCase):
             session.add(conversation)
             session.flush()
             assert conversation.id is not None
-            trace = routes_ai.AITraceLog(
+            trace = AITraceLog(
                 conversation_id=conversation.id,
                 model_used=f"model {SAMPLE_KEY}",
                 request_messages_json=json.dumps([{"content": SAMPLE_KEY}]),
@@ -409,7 +417,7 @@ class AISecretBoundaryTests(unittest.TestCase):
                         )
                 with Session(self.engine) as session:
                     conversation = session.get(AIConversation, conv_id)
-                    trace = session.get(routes_ai.AITraceLog, trace_id)
+                    trace = session.get(AITraceLog, trace_id)
                     assert conversation is not None and trace is not None
                     self.assertEqual(conversation.updated_at, updated_at)
                     self.assertEqual(trace.timestamp, timestamp)
@@ -507,12 +515,12 @@ class AISecretBoundaryTests(unittest.TestCase):
             ),
             patch.object(
                 litellm,
-                "completion",
+                "acompletion",
                 side_effect=RuntimeError(
                     f"error {SAMPLE_KEY} {PRIVATE_BODY} {credential_path}"
                 ),
             ),
-            self.assertLogs(routes_ai.logger, level="INFO") as logs,
+            self.assertLogs(ai_chat.logger, level="INFO") as logs,
         ):
             result = self.chat()
             known = known_environment_secrets()
@@ -528,10 +536,10 @@ class AISecretBoundaryTests(unittest.TestCase):
         with (
             patch.object(
                 litellm,
-                "completion",
+                "acompletion",
                 side_effect=RuntimeError(f"Bad token {SAMPLE_KEY}"),
             ),
-            self.assertLogs(routes_ai.logger, level="INFO") as logs,
+            self.assertLogs(ai_chat.logger, level="INFO") as logs,
         ):
             result = self.chat()
         self.assertIn(REDACTED, result["error"])
@@ -577,12 +585,10 @@ class AISecretBoundaryTests(unittest.TestCase):
             return next(responses)
 
         with (
-            patch.object(litellm, "completion", side_effect=complete),
+            patch.object(litellm, "acompletion", side_effect=complete),
             patch.object(litellm, "completion_cost", return_value=0),
-            patch.object(
-                routes_ai, "execute_tool", return_value=f"result {SAMPLE_KEY}"
-            ),
-            self.assertLogs(routes_ai.logger, level="INFO") as logs,
+            patch.object(ai_chat, "execute_tool", return_value=f"result {SAMPLE_KEY}"),
+            self.assertLogs(ai_chat.logger, level="INFO") as logs,
         ):
             result = self.client.post(
                 "/api/ai/chat",
@@ -598,7 +604,7 @@ class AISecretBoundaryTests(unittest.TestCase):
         self.assertNotIn(SAMPLE_KEY, "\n".join(logs.output))
         self.assertNotIn("argument-placeholder", "\n".join(logs.output))
         with Session(self.engine) as session:
-            traces = session.exec(select(routes_ai.AITraceLog)).all()
+            traces = session.exec(select(AITraceLog)).all()
             self.assertEqual(len(traces), 2)
             for trace in traces:
                 self.assertIsNone(trace.timestamp.tzinfo)
@@ -654,22 +660,25 @@ class AISecretBoundaryTests(unittest.TestCase):
                     else None
                 )
                 with (
-                    patch.object(litellm, "completion", side_effect=complete),
+                    patch.object(litellm, "acompletion", side_effect=complete),
                     patch(
-                        "catlabel.services.prompts.build_system_prompt",
+                        "catlabel.services.ai_chat.build_system_prompt",
                         side_effect=setup_error,
                         return_value="Test prompt.",
                     ),
-                    self.assertLogs(routes_ai.logger, level="INFO") as logs,
+                    self.assertLogs(ai_chat.logger, level="INFO") as logs,
                 ):
                     if mode == "cancellation":
                         with self.assertRaises(asyncio.CancelledError):
-                            routes_ai.chat_with_agent(
-                                routes_ai.ChatRequest(
-                                    messages=[
-                                        {"role": "user", "content": "test message"}
-                                    ],
-                                    canvas_state={},
+                            asyncio.run(
+                                ai_chat.chat(
+                                    ai_chat.ChatRequest(
+                                        messages=[
+                                            {"role": "user", "content": "test message"}
+                                        ],
+                                        canvas_state={},
+                                    ),
+                                    *routes_ai._active_ai(),
                                 )
                             )
                     else:
@@ -682,7 +691,7 @@ class AISecretBoundaryTests(unittest.TestCase):
         for key in ("not-json", json.dumps({"private_key": [PRIVATE_BODY]})):
             with self.subTest(key=key):
                 provider_id, _ = self.seed(key, "vertex_ai")
-                with patch.object(litellm, "completion") as completion:
+                with patch.object(litellm, "acompletion") as completion:
                     result = self.chat()
                 self.assertIn("error", result)
                 self.assertNotIn(PRIVATE_BODY, json.dumps(result))
@@ -696,7 +705,7 @@ class AISecretBoundaryTests(unittest.TestCase):
                 provider_id, _ = self.seed(key, "vertex_ai")
                 with patch.object(
                     litellm,
-                    "completion",
+                    "acompletion",
                     side_effect=RuntimeError("provider fixture failure"),
                 ) as completion:
                     self.chat()
@@ -742,7 +751,7 @@ class RedactionTests(unittest.TestCase):
 
     def test_image_truncation_preserved_in_objects_and_encoded_lists(self) -> None:
         image = "data:image/png;base64," + "a" * 500
-        result = routes_ai.sanitize_trace_data(
+        result = sanitize_trace(
             {
                 "image": image,
                 "encoded": json.dumps([{"image": image, "api_key": SAMPLE_KEY}]),

@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { useStore } from '../../store';
+import { MAX_PRINT_COPIES } from '../../utils/batchData';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from '../styles';
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
@@ -102,7 +103,7 @@ export default function CanvasSettings({ multCopies, setMultCopies }) {
       <div className="flex gap-4">
         <div className="flex-1">
           <label className="block text-xs text-neutral-600 dark:text-neutral-300 font-medium mb-1" htmlFor={`${tabId}-page-copies`}>Copies to add</label>
-          <NumberField id={`${tabId}-page-copies`} min={1} value={multCopies} onCommit={next => setMultCopies(Math.round(next))} className={inputClass} />
+          <NumberField id={`${tabId}-page-copies`} min={1} max={MAX_PRINT_COPIES} value={multCopies} onCommit={next => setMultCopies(Math.round(next))} className={inputClass} />
         </div>
       </div>
       <button onClick={() => useStore.getState().multiplyWorkspace(multCopies)} className="w-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 py-2 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 text-xs font-medium">

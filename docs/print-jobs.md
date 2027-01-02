@@ -20,8 +20,9 @@ printing again is safe. After that point it is true: check the output before
 deliberately retrying, because another transfer can print duplicates. CatLabel never
 automatically replays uncertain delivery.
 
-The editor prepares pages without replacing the canvas. Progress appears on the
-print controls and in Status. Preparation can be cancelled before submission;
+The editor prepares pages without replacing the canvas. Progress, the result and any
+error appear below the Print button, or in the print panel while it is open.
+Preparation can be cancelled before submission;
 this does not stop a transfer already in progress. Superseded and duplicate render
 callbacks cannot submit the same local preparation again.
 

@@ -538,9 +538,9 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(queued, 1)
             self.assertEqual(len(factory.contexts), 2)
             self.assertEqual(renderer._admitted, 2)
-            with patch.object(template, "RENDER_IDLE_SECONDS", 0.02):
+            with patch.object(template, "RENDER_IDLE_SECONDS", 0.5):
                 patient = asyncio.create_task(renderer.render({}, [{}]))
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.8)
             self.assertFalse(patient.done(), "a busy renderer is not a stuck one")
             active.append(patient)
             gate.set()

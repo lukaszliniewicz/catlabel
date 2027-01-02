@@ -1,16 +1,16 @@
 import LazyFeature from './LazyFeature';
 import FileUploadButton from './FileUploadButton';
 import useMediaImport from './useMediaImport';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { currentZoom, nextZoom } from '../domain/zoom';
 import { apiFetch } from '../utils/apiClient';
+import { usePopover } from '../utils/usePopover';
 import {
   Type, Calendar, Smile, Image as ImageIcon,
   Barcode, QrCode, Code, FileText, Wand2, ChevronDown, Package, Trash2,
-  ZoomIn, ZoomOut, MoveUp, MoveDown, Combine, Ungroup, Shapes, Square, Circle, Minus,
-  Undo2, Redo2, PanelRight
+  MoveUp, MoveDown, Combine, Ungroup, Shapes, Square, Circle, Minus,
+  PanelRight
 } from 'lucide-react';
 
 const IconPicker = React.lazy(() => import('./IconPicker'));
@@ -18,11 +18,11 @@ const HtmlPickerModal = React.lazy(() => import('./HtmlPickerModal'));
 const DateToolModal = React.lazy(() => import('./DateToolModal'));
 const TemplateWizardModal = React.lazy(() => import('./TemplateWizardModal'));
 
-const ToolButton = ({ icon: Icon, label, onClick, accept, onFileChange, active = false, children, disabled = false, className = '' }) => {
+const ToolButton = ({ icon: Icon, label, onClick, accept, onFileChange, active = false, children, disabled = false, className = '', ...button }) => {
   const Component = accept ? FileUploadButton : 'button';
   return (
   <Component
-    {...(accept ? { label, accept, onChange: onFileChange, disabled } : { type: 'button', disabled, 'aria-label': label })}
+    {...(accept ? { label, accept, onChange: onFileChange, disabled } : { type: 'button', disabled, 'aria-label': label, ...button })}
     onClick={disabled ? undefined : onClick}
     className={`relative group p-2.5 rounded transition-colors flex items-center justify-center ${className} ${
       disabled
@@ -48,39 +48,28 @@ export default function Toolbar() {
     clearCanvas,
     canvasWidth,
     canvasHeight,
-    zoom,
-    isFitted,
-    setZoomScale,
     selectedId,
     selectedIds,
     moveItemZ,
     groupSelected,
     ungroupSelected,
     items,
-    undo,
-    redo,
-    canUndo,
-    canRedo,
     toggleProperties
   } = useStore(useShallow((state) => ({
     insertItem: state.insertItem, clearCanvas: state.clearCanvas, canvasWidth: state.canvasWidth,
-    canvasHeight: state.canvasHeight, zoom: currentZoom(state), isFitted: state.zoomScale === null, setZoomScale: state.setZoomScale,
+    canvasHeight: state.canvasHeight, 
     selectedId: state.selectedId, selectedIds: state.selectedIds, moveItemZ: state.moveItemZ,
     groupSelected: state.groupSelected, ungroupSelected: state.ungroupSelected, items: state.items,
-    undo: state.undo, redo: state.redo, canUndo: state.canUndo, canRedo: state.canRedo,
     toggleProperties: state.toggleProperties
   })));
 
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showHtmlPicker, setShowHtmlPicker] = useState(false);
   const [showDateModal, setShowDateModal] = useState(false);
-  const [showGenDropdown, setShowGenDropdown] = useState(false);
-  const [showShapeDropdown, setShowShapeDropdown] = useState(false);
+  const { ref: dropdownRef, isOpen: showGenDropdown, setIsOpen: setShowGenDropdown } = usePopover();
+  const { ref: shapeDropdownRef, isOpen: showShapeDropdown, setIsOpen: setShowShapeDropdown } = usePopover();
   const [templates, setTemplates] = useState([]);
   const [selectedWizard, setSelectedWizard] = useState(null);
-
-  const dropdownRef = useRef(null);
-  const shapeDropdownRef = useRef(null);
 
   const selectedItem = items.find((item) => item.id === selectedId);
 
@@ -92,22 +81,6 @@ export default function Toolbar() {
         console.error('Failed to fetch templates:', err);
         useStore.setState({ apiError: err.message || 'Failed to load label templates.' });
       });
-  }, []);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setShowGenDropdown(false);
-      }
-      if (shapeDropdownRef.current && !shapeDropdownRef.current.contains(event.target)) {
-        setShowShapeDropdown(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
   }, []);
 
   const handleAddText = () => {
@@ -174,9 +147,6 @@ export default function Toolbar() {
 
       {/* Group: Basic Tools */}
       <div className="flex items-center gap-1">
-        <ToolButton icon={Undo2} label="Undo (Ctrl+Z)" onClick={undo} active={false} component="button" disabled={!canUndo} />
-        <ToolButton icon={Redo2} label="Redo (Ctrl+Y)" onClick={redo} active={false} component="button" disabled={!canRedo} />
-        <div className="hidden sm:block w-px h-6 bg-neutral-200 dark:bg-neutral-800 mx-1" />
         <ToolButton icon={Type} label="Add text" onClick={handleAddText} />
         <ToolButton icon={Calendar} label="Add date" onClick={() => setShowDateModal(true)} />
       </div>
@@ -193,7 +163,7 @@ export default function Toolbar() {
             icon={Shapes}
             label="Shapes"
             onClick={() => setShowShapeDropdown(!showShapeDropdown)}
-            active={showShapeDropdown}
+            active={showShapeDropdown} aria-expanded={showShapeDropdown}
           />
           {showShapeDropdown && (
             <div className="absolute top-full left-0 mt-2 w-36 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md shadow-xl py-2 z-50">
@@ -213,16 +183,8 @@ export default function Toolbar() {
 
       <div className="hidden md:block w-px h-6 bg-neutral-200 dark:bg-neutral-800" />
 
-      {/* Group: View & Arrange */}
+      {/* Group: Arrange */}
       <div className="flex items-center gap-1">
-        <ToolButton icon={ZoomOut} label="Zoom out" onClick={() => setZoomScale(nextZoom(zoom, -1))} />
-        <button type="button" aria-pressed={isFitted} onClick={() => setZoomScale(null)} title="Show the whole label"
-          aria-label={`Show the whole label, now at ${Math.round(zoom * 100)}%`}
-          className="min-w-13 rounded py-2 text-center text-sm tabular-nums text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800">
-          {Math.round(zoom * 100)}%
-        </button>
-        <ToolButton icon={ZoomIn} label="Zoom in" onClick={() => setZoomScale(nextZoom(zoom, 1))} />
-        <div className="w-px h-4 bg-neutral-200 dark:bg-neutral-800 mx-1" />
         <ToolButton icon={MoveUp} label="Bring forward" onClick={() => moveItemZ('up')} />
         <ToolButton icon={MoveDown} label="Send backward" onClick={() => moveItemZ('down')} />
         {selectedItem?.type === 'group' ? (
@@ -257,7 +219,7 @@ export default function Toolbar() {
             icon={Wand2}
             label="Wizards"
             onClick={() => setShowGenDropdown(!showGenDropdown)}
-            active={showGenDropdown}
+            active={showGenDropdown} aria-expanded={showGenDropdown}
           >
             <ChevronDown
               size={12}

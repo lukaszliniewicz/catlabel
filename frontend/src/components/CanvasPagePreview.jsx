@@ -15,7 +15,7 @@ const HANDLE_PX = globalThis.matchMedia?.('(pointer: coarse)').matches ? 18 : 9;
 export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pageItems, layout, record, isActive, showControls, isSelectedForPrint, rootRef, view, interactions, actions }) {
   const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds } = view;
   const { isPanning, trRef, snapLines, selectionBox, handleDragStart, handleDragMove, handleDragEnd, handleItemPointerDown, handleItemClick, handleEmptyPointerDown, handleEmptyClick } = interactions;
-  const { setCurrentPage, togglePageForPrint, printPages, deletePage } = actions;
+  const { setCurrentPage, togglePageForPrint, requestPrint, deletePage } = actions;
   const previewRef = useRef(null);
   const printBusy = useStore(state => state.isPreparingForPrint || state.isPrinting);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
@@ -69,14 +69,14 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
         </p>}
         {showControls && (
           <div className="flex gap-3">
-            <button type="button"
+            {pageCount > 1 && <button type="button"
               disabled={printBusy}
-              onClick={() => printPages([pageIndex])}
+              onClick={() => requestPrint([pageIndex])}
               className="min-h-11 px-1 text-sm text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-400 font-medium transition-colors disabled:opacity-50"
               aria-label={`Print label ${pageNumber}`} title="Print only this label"
             >
               {printBusy ? 'Printing…' : 'Print'}
-            </button>
+            </button>}
             <button type="button"
               aria-label={`Duplicate label ${pageNumber}`} onClick={() => useStore.getState().duplicatePage(pageIndex)}
               className="min-h-11 px-1 text-sm text-blue-700 dark:text-blue-300 hover:text-blue-600 font-medium transition-colors"

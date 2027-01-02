@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { X, Save, Plus, Trash, Eye, CheckCircle2, Circle, Settings2 } from 'lucide-react';
 import { apiFetch, apiJson } from '../utils/apiClient';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
+import ConfirmActionDialog from './ConfirmActionDialog';
 import { Field } from './Dialog';
-import { inputClass, labelClass } from './styles';
+import { hintClass, inputClass, labelClass } from './styles';
 
 function loadProviders(signal) {
   return apiJson('/api/ai/config', { signal }, {
@@ -15,15 +16,42 @@ function loadProviders(signal) {
   });
 }
 
+/** A key goes only to the server it was typed for. */
+const needsKeyAgain = (provider, saved) => Boolean(saved?.has_api_key) && !provider.api_key && !provider.clear_api_key
+  && (provider.provider !== saved.provider || provider.base_url.trim() !== saved.base_url);
+
+function describeKey(provider, saved) {
+  if (provider.clear_api_key) return 'The saved credentials will be removed when you save.';
+  if (needsKeyAgain(provider, saved)) return 'The type or base URL has changed. Enter the key again, or remove the saved one below.';
+  if (provider.has_api_key) return 'Credentials are saved on the server and are never sent back to this browser. Enter a replacement to change them.';
+  return provider.provider === 'custom' ? 'No key saved. Most local servers need none.'
+    : 'No credentials saved. You can enter them above or use server environment variables.';
+}
+
+const withoutTypedKey = (provider, hasKey = provider.has_api_key) => (
+  { ...provider, api_key: '', clear_api_key: false, has_api_key: hasKey }
+);
+
 export default function AIConfigModal({ onClose }) {
-  const dialogRef = useDialogAccessibility(onClose);
+  const [saved, setSaved] = useState([]);
+  const [isDiscarding, setIsDiscarding] = useState(false);
   const [providers, setProviders] = useState([]);
   const [selectedProviderId, setSelectedProviderId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const requestClose = () => {
+    if (saving) return;
+    const isSaved = provider => JSON.stringify(provider) === JSON.stringify(saved.find(({ id }) => id === provider.id));
+    if (providers.every(isSaved)) onClose();
+    else setIsDiscarding(true);
+  };
+  const dialogRef = useDialogAccessibility(requestClose);
+
   const applyProviders = useCallback((data) => {
-    setProviders(data.map((provider) => ({ ...provider, api_key: '', clear_api_key: false })));
+    const loaded = data.map((provider) => withoutTypedKey(provider));
+    setSaved(loaded);
+    setProviders(loaded);
     const activeProvider = data.findLast((provider) => provider.models.some((model) => model.is_active));
     setSelectedProviderId(activeProvider?.id ?? data[0]?.id ?? null);
   }, []);
@@ -157,6 +185,7 @@ export default function AIConfigModal({ onClose }) {
     if (confirm("Delete this provider and all its models?")) {
       try {
         await apiFetch(`/api/ai/config/${id}`, { method: 'DELETE' });
+        setSaved((current) => current.filter((provider) => provider.id !== id));
         const nextProviders = providers.filter((provider) => provider.id !== id);
         setProviders(nextProviders);
         if (selectedProviderId === id) setSelectedProviderId(nextProviders[0]?.id || null);
@@ -186,14 +215,20 @@ export default function AIConfigModal({ onClose }) {
       });
 
       try {
-        await apiFetch('/api/ai/config', {
+        const { id } = await apiJson('/api/ai/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        // If a later provider fails, trying again must not add this one twice.
+        const stored = withoutTypedKey({ ...provider, id }, Boolean(provider.api_key) || (provider.has_api_key && !provider.clear_api_key));
+        setProviders((current) => current.map((entry) => (entry.id === provider.id ? stored : entry)));
+        setSaved((current) => [...current.filter((entry) => entry.id !== id), stored]);
+        setSelectedProviderId((current) => (current === provider.id ? id : current));
       } catch (e) {
         console.error("Failed to save provider", provider.name, e);
         setError(e.message || `Failed to save ${provider.name}.`);
+        setSelectedProviderId(provider.id);
         saved = false;
         break;
       }
@@ -204,10 +239,13 @@ export default function AIConfigModal({ onClose }) {
   };
 
   const current = providers.find((provider) => provider.id === selectedProviderId);
+  const savedCurrent = saved.find((provider) => provider.id === selectedProviderId);
 
   const modalContent = (
     <div className="fixed inset-0 bg-black/50 z-60 flex items-center justify-center p-4 backdrop-blur-xs">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="AI provider settings" tabIndex={-1} className="bg-white dark:bg-neutral-950 w-full max-w-4xl rounded-xl shadow-2xl flex border border-neutral-200 dark:border-neutral-800 h-[85vh] max-h-[700px] overflow-hidden">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="AI provider settings" tabIndex={-1} className="bg-white dark:bg-neutral-950 w-full max-w-4xl rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-800 h-[85vh] max-h-[700px] overflow-hidden">
+        {/* What is typed while saving would be lost when the window closes. */}
+        <fieldset disabled={saving} className="flex h-full min-w-0">
         <div className="w-1/3 border-r border-neutral-100 dark:border-neutral-800 flex flex-col bg-neutral-50 dark:bg-neutral-900/50">
           <div className="p-4 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
             <h3 className="font-serif text-base dark:text-white">AI providers</h3>
@@ -243,7 +281,7 @@ export default function AIConfigModal({ onClose }) {
               <Settings2 size={18} className="text-blue-500" />
               Configure provider
             </h3>
-            <button onClick={onClose} aria-label="Close AI settings" className="p-2 text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors">
+            <button onClick={requestClose} aria-label="Close AI settings" className="p-2 text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors">
               <X size={20} />
             </button>
           </div>
@@ -288,7 +326,7 @@ export default function AIConfigModal({ onClose }) {
                     </>
                   )}
                   <p id="provider-secret-status" className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
-                    {current.clear_api_key ? 'The saved credentials will be removed when you save.' : current.has_api_key ? 'Credentials are saved on the server and are never sent back to this browser. Enter a replacement to change them.' : 'No credentials saved. You can enter them above or use server environment variables.'}
+                    {describeKey(current, savedCurrent)}
                   </p>
                   {current.has_api_key && (
                     <label className="mt-2 flex items-center gap-2 text-xs text-neutral-700 dark:text-neutral-300">
@@ -298,11 +336,12 @@ export default function AIConfigModal({ onClose }) {
                   )}
                 </div>
 
-                {current.provider === 'custom' && (
-                  <div className="mt-4 p-3 border border-purple-100 dark:border-purple-900/50 bg-purple-50 dark:bg-purple-900/10 rounded-sm">
-                    <Field label="Custom base URL">
-                      <input type="text" value={current.base_url} onChange={(e) => handleUpdateProvider('base_url', e.target.value)} className={inputClass} placeholder="http://localhost:1234/v1" />
+                {(current.provider === 'custom' || current.base_url) && (
+                  <div className="mt-4">
+                    <Field label="Base URL">
+                      <input type="url" value={current.base_url} onChange={(e) => handleUpdateProvider('base_url', e.target.value)} className={inputClass} placeholder="http://localhost:1234/v1" />
                     </Field>
+                    <p className={hintClass}>Your labels and messages go to this address. {current.provider === 'custom' ? 'It is the one that LM Studio, Ollama or another OpenAI-compatible server shows.' : 'Leave it empty to use the provider’s own.'}</p>
                   </div>
                 )}
 
@@ -349,6 +388,7 @@ export default function AIConfigModal({ onClose }) {
                         <Field label="Model ID">
                           <input value={model.model_name} onChange={(e) => handleUpdateModel(model.id, 'model_name', e.target.value)} className={inputClass} placeholder="e.g. gpt-4o" />
                         </Field>
+                        {current.provider === 'custom' && <p className={hintClass}>Exactly as the server lists it.</p>}
                       </div>
                     </div>
 
@@ -387,7 +427,10 @@ export default function AIConfigModal({ onClose }) {
             </button>
           </div>
         </div>
+        </fieldset>
       </div>
+      {isDiscarding && <ConfirmActionDialog title="Close without saving?" message="Your changes to the AI settings, including any keys you typed, will be lost."
+        actionLabel="Discard changes" cancelLabel="Keep editing" onClose={() => setIsDiscarding(false)} onConfirm={onClose} />}
     </div>
   );
 

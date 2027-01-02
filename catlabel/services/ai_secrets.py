@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 REDACTED = "[REDACTED]"
+# Something shorter, such as the "x" that local servers accept as a key, is no secret,
+# and would be found in the middle of words.
+SHORTEST_SECRET = 8
 _SECRET_FIELDS = {
     "apikey",
     "token",
@@ -79,7 +82,7 @@ def redact_secrets(
     data: Any, secrets: Iterable[str] = (), *, redact_fields: bool = True
 ) -> Any:
     """Redact sensitive fields, encoded JSON and known secrets in free text."""
-    known = tuple(value for value in secrets if value)
+    known = tuple(value for value in secrets if len(value) >= SHORTEST_SECRET)
 
     def walk(value: Any) -> Any:
         if isinstance(value, dict):
@@ -107,3 +110,27 @@ def redact_secrets(
         return value
 
     return walk(data)
+
+
+def sanitize_trace(data: Any, secrets: Iterable[str] = ()) -> Any:
+    """Redact secrets and leave out long image data, including encoded tool JSON."""
+
+    def truncate(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: truncate(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [truncate(item) for item in value]
+        if isinstance(value, str):
+            if value.startswith("data:image/") and len(value) > 100:
+                return value[:50] + f"...[TRUNCATED BASE64, len={len(value)}]"
+            if value.strip().startswith(("{", "[")):
+                try:
+                    parsed = json.loads(value)
+                except ValueError:
+                    pass
+                else:
+                    if isinstance(parsed, (dict, list)):
+                        return json.dumps(truncate(parsed))
+        return value
+
+    return truncate(redact_secrets(data, secrets))

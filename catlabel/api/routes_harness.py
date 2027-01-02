@@ -66,7 +66,7 @@ async def call_tool(
 
     from mcp.server.mcpserver.exceptions import ToolError
 
-    from ..mcp.responses import explain_validation
+    from ..services.schemas import explain_validation
 
     try:
         result = await registry.server.call_tool(name, body.arguments)

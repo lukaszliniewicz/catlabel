@@ -99,5 +99,5 @@ test('a print request never moves to a printer chosen while its settings were be
   useStore.setState({ selectedPrinter: '11:22:33:44:55:66' });
   saved(true); await request;
   expect(useStore.getState()).toMatchObject({ pendingPrintJob: null, isPreparingForPrint: false });
-  expect(useStore.getState().apiError).toContain('another printer was selected');
+  expect(useStore.getState().printProblem.message).toContain('another printer was selected');
 });

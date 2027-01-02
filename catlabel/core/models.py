@@ -90,6 +90,18 @@ class AIConversation(SQLModel, table=True):
     updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
+class AITraceLog(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: int | None = Field(default=None, index=True)
+    timestamp: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    model_used: str = ""
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost: float = 0.0
+    request_messages_json: str = "[]"
+    response_message_json: str = "{}"
+
+
 class AIProvider(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str = "New Provider"

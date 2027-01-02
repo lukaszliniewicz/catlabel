@@ -3,9 +3,12 @@ import { useStore } from '../store';
 
 export const buildAiCanvasSnapshot = state => ({
   ...serializeCanvasDocument(state), __project_id__: state.currentProjectId,
-  __project_revision__: state.currentProjectRevision,
-  __dpi__: state.currentDpi || state.selectedPrinterInfo?.dpi || 203
+  __project_revision__: state.currentProjectRevision
 });
+
+const isSameDesign = (canvasState, state) => JSON.stringify(Object.fromEntries(
+  Object.entries(canvasState).filter(([key]) => !key.startsWith('__'))
+)) === JSON.stringify(serializeCanvasDocument(state));
 
 const PROJECT_ACTIONS = new Set(['loaded_project_id', 'saved_project_id', 'detached_project']);
 
@@ -23,7 +26,8 @@ export function applyAiCanvasResult(canvasState, notify) {
     store.loadProject({ id: project.project_id ?? null, name: project.name, revision: project.revision,
       canvas_state: canvasState, isSaved });
   } else {
-    store.hydrateCanvasState(canvasState);
+    // An answer in words is no edit: nothing to undo, and nothing to save.
+    if (!isSameDesign(canvasState, store)) store.hydrateCanvasState(canvasState);
     if (project?.project_id != null) store.adoptSavedProject(project.project_id, project.revision, !project.edited);
     else if (project) store.detachProject();
   }

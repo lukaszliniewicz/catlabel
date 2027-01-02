@@ -11,13 +11,13 @@ from catlabel.services import ai_tools
 class ManualAIResultTests(unittest.TestCase):
     def test_print_tool_only_requests_review(self) -> None:
         canvas = {"__actions__": []}
-        result = ai_tools.tool_trigger_ui_action({"action": "print"}, canvas, 384, 384)
+        result = ai_tools.execute_tool("trigger_ui_action", {"action": "print"}, canvas)
         self.assertTrue(result.startswith("Confirmation required:"))
         self.assertEqual(canvas["__actions__"], [{"action": "print_review_required"}])
         before = copy.deepcopy(canvas)
         self.assertEqual(
-            ai_tools.tool_trigger_ui_action({"action": "delete"}, canvas, 384, 384),
-            "Error: Unsupported UI action.",
+            ai_tools.execute_tool("trigger_ui_action", {"action": "delete"}, canvas),
+            "Error: action: Input should be 'print'",
         )
         self.assertEqual(canvas, before)
 

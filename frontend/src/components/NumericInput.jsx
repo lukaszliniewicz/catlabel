@@ -51,7 +51,8 @@ function NumericInput({ name, value, onChange, label, disabled = false, min = 0,
   const id = useId();
   const drag = useRef(null);
   const steps = useRef(null);
-  const numericValue = Number(displayValue);
+  // Sizes that were scaled to another resolution have many decimals. They stay exact until somebody edits them.
+  const numericValue = Math.round(Number(displayValue) * 100) / 100;
   const report = (next, handler = onChange) => handler({ target: { name, value: next, type: 'number' } });
   const stepBy = (direction, typed) => {
     const from = typed === undefined ? Number(value) || 0 : toModel(typed);

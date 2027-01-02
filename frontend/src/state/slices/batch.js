@@ -3,7 +3,9 @@ import { apiJson } from '../../utils/apiClient';
 import { isPrintReceipt } from '../../domain/print';
 import { isPreparedPrintReceipt } from '../../domain/preparedPrint';
 import { serializeCanvasDocument } from '../../domain/document';
-import { buildBatchMatrix, buildBatchSequence, getPrintJobCount, getRenderPixelCount, MAX_BATCH_RECORDS, MAX_PRINT_COPIES, MAX_PRINT_JOBS, MAX_RENDER_PIXELS } from '../../utils/batchData';
+import { labelFit } from '../../domain/labelFit';
+import { countLabels, pagesToPrint, printObstacle } from '../../domain/printRequest';
+import { buildBatchMatrix, buildBatchSequence, getRenderPixelCount, MAX_BATCH_RECORDS, MAX_PRINT_COPIES, MAX_PRINT_JOBS, MAX_RENDER_PIXELS } from '../../utils/batchData';
 
 let nextPrintJobId = 0;
 
@@ -28,7 +30,24 @@ export const createBatchSlice = (set, get) => ({
   },
   isPrinting: false,
   lastPrintReceipt: null,
+  /** Why the last print did not work: a message, and if known some advice and details. */
+  printProblem: null,
+  clearPrintResult: () => set({ lastPrintReceipt: null, printProblem: null }),
   setIsPrinting: (val) => set({ isPrinting: val }),
+  /** Print at once, or open the print panel if there is something to decide first. */
+  requestPrint: async (pageIndices) => {
+    const state = get();
+    const shrinks = Boolean(state.selectedPrinterInfo?.width_px)
+      && labelFit(state, state.selectedPrinterInfo, state.printerProfile?.paper_preset).kind === 'shrinks';
+    if (!state.isPrintPanelOpen && (printObstacle(state) || shrinks)) {
+      // The panel prints the ticked labels, so tick the ones that were asked for.
+      if (pageIndices.join() !== pagesToPrint(state).join()) set({ selectedPagesForPrint: pageIndices });
+      state.setPrintPanelOpen(true);
+    } else await state.printPages(pageIndices);
+  },
+  cancelPrintPreparation: () => {
+    if (get().isPreparingForPrint) set({ isPreparingForPrint: false, printPreparationProgress: null, pendingPrintJob: null });
+  },
   togglePageForPrint: (pageIndex) => set((state) => {
     const current = state.selectedPagesForPrint;
     if (current.includes(pageIndex)) {
@@ -37,15 +56,16 @@ export const createBatchSlice = (set, get) => ({
     return { selectedPagesForPrint: [...current, pageIndex] };
   }),
   printPages: async (pageIndices) => {
+    const refuse = message => set({ printProblem: { message }, lastPrintReceipt: null });
     const requestedPrinter = get().selectedPrinter;
     const saving = get().savePrinterProfile();
     if (saving && !(await saving)) {
-      set({ apiError: 'Nothing was printed, because the changed printer settings could not be saved.' });
+      refuse('Nothing was printed, because the changed printer settings could not be saved.');
       return;
     }
     const state = get();
     if (state.selectedPrinter !== requestedPrinter) {
-      set({ apiError: 'Nothing was printed, because another printer was selected in the meantime. Print again to use it.' });
+      refuse('Nothing was printed, because another printer was selected in the meantime. Print again to use it.');
       return;
     }
 
@@ -53,29 +73,18 @@ export const createBatchSlice = (set, get) => ({
       return;
     }
 
-    if (!state.selectedPrinter) {
-      set({ apiError: 'Select an available printer before printing. You can keep designing without one.' });
-      return;
-    }
-
-    if (state.selectedPrinterInfo?.transport === 'offline') {
-      set({ apiError: 'This is an offline profile. Scan and select the physical printer before printing.' });
-      return;
-    }
+    const obstacle = printObstacle(state);
+    if (obstacle) { refuse(obstacle); return; }
 
     const normalizedPageIndices = Array.from(
       new Set((pageIndices || []).map((pageIndex) => Math.max(0, Number(pageIndex) || 0)))
     ).sort((a, b) => a - b);
     if (normalizedPageIndices.length === 0) return;
 
-    const printJobCount = getPrintJobCount({
-      records: state.batchRecords?.length || 1,
-      copies: state.printCopies || 1,
-      pages: normalizedPageIndices.length
-    });
+    const printJobCount = countLabels(state, normalizedPageIndices);
     if (printJobCount > MAX_PRINT_JOBS) {
-      set({ apiError: `This print request would create ${printJobCount.toLocaleString()} labels. `
-        + `Reduce pages, records, or copies to ${MAX_PRINT_JOBS.toLocaleString()} jobs or fewer.` });
+      refuse(`These are ${printJobCount.toLocaleString()} labels. CatLabel prints up to `
+        + `${MAX_PRINT_JOBS.toLocaleString()} at a time, so tick fewer labels, or use fewer rows or copies.`);
       return;
     }
     const renderPixels = getRenderPixelCount({
@@ -84,8 +93,7 @@ export const createBatchSlice = (set, get) => ({
       jobs: printJobCount
     });
     if (renderPixels > MAX_RENDER_PIXELS) {
-      set({ apiError: 'This print request is too large to render safely in memory. '
-        + 'Reduce the label dimensions, pages, records, or copies and try again.' });
+      refuse('There is not enough memory to prepare so many labels of this size at a time. Tick fewer labels, or use fewer rows or copies.');
       return;
     }
 
@@ -101,9 +109,11 @@ export const createBatchSlice = (set, get) => ({
       isPreparingForPrint: true,
       printPreparationProgress: { completed: 0, total: printJobCount / (state.printCopies || 1) },
       lastPrintReceipt: null,
+      printProblem: null,
       pendingPrintJob: {
         id: ++nextPrintJobId,
         macAddress: state.selectedPrinter,
+        printerName: state.selectedPrinterInfo?.name,
         splitMode: state.splitMode,
         pageIndices: finalPageIndices,
         copies: state.printCopies || 1,
@@ -121,14 +131,15 @@ export const createBatchSlice = (set, get) => ({
     set({ isPreparingForPrint: false, printPreparationProgress: null });
 
     if (renderError) {
-      set({ pendingPrintJob: null });
-      set({ apiError: `Could not prepare labels for printing: ${renderError.message || renderError}` });
+      set({ pendingPrintJob: null, printProblem: {
+        message: 'The labels could not be prepared. Nothing was sent to the printer.', details: [String(renderError.message || renderError)]
+      } });
       return;
     }
 
     const prepared = isPreparedPrintReceipt(images) ? images : null;
     if (prepared && prepared.next_index !== prepared.total) {
-      set({ pendingPrintJob: null, apiError: 'Label preparation is incomplete. Nothing was submitted.' });
+      set({ pendingPrintJob: null, printProblem: { message: 'Not all labels could be prepared. Nothing was sent to the printer.' } });
       return false;
     }
     if (!prepared && (!images || images.length === 0)) {
@@ -152,12 +163,11 @@ export const createBatchSlice = (set, get) => ({
           dither: pendingPrintJob.dither
         })
       }, { timeoutMs: 0, fallback: 'Print failed', validate: isPrintReceipt,
-        validationMessage: 'The server returned an unexpected print receipt. Some labels may already have printed. Check the physical output before submitting again.' });
-      set({ lastPrintReceipt: { ...receipt, printerAddress: pendingPrintJob.macAddress } });
+        validationMessage: 'CatLabel does not know how the print went. Look at what came out before you print again.' });
+      set({ lastPrintReceipt: { ...receipt, printerAddress: pendingPrintJob.macAddress, printerName: pendingPrintJob.printerName } });
     } catch (e) {
       console.error(e);
-      const message = await describePrintError(e);
-      set({ apiError: `Print failed: ${message}` });
+      set({ printProblem: await describePrintError(e) });
     } finally {
       set({ isPrinting: false, pendingPrintJob: null });
     }

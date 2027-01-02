@@ -4,7 +4,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from '../styles';
 import { NumberField } from '../NumericInput';
 import LazyFeature from '../LazyFeature';
-import PrinterModelDialog from '../PrinterModelDialog';
 import { darknessName, shownDarkness } from '../../domain/printer';
 
 const PrintPreviewModal = React.lazy(() => import('../PrintPreviewModal'));
@@ -22,7 +21,6 @@ export default function PrinterSettings() {
     setDither: state.setDither,
   })));
   const tabId = useId();
-  const [isChoosingModel, setIsChoosingModel] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const pInfo = selectedPrinterInfo || {};
   const caps = pInfo.capabilities || {};
@@ -37,12 +35,6 @@ export default function PrinterSettings() {
   const usesRawDensity = caps.density?.scale === 'raw';
   const recommendedMinDensity = caps.density?.recommended_min;
   const recommendedMaxDensity = caps.density?.recommended_max;
-  const hardwareDefaults = [
-    caps.speed?.available && `Speed ${caps.speed.default ?? 'Auto'}`,
-    caps.density?.available && `${usesRawDensity ? 'Density' : 'Darkness'} ${caps.density.default ?? 'Auto'}`,
-    caps.energy?.available && `Energy ${caps.energy.default ?? 'Auto'}`,
-  ].filter(Boolean).join(', ');
-
   const isLoaded = Boolean(selectedPrinter && savedPrinterProfile);
   const handleProfileChange = (e) => {
     const { name, value } = e.target;
@@ -68,37 +60,11 @@ export default function PrinterSettings() {
     updatePrinterProfile({ [name]: nextValue });
   };
 
-  return <>
-    <div className="space-y-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Printer settings</h2>
-
-      {selectedPrinter && pInfo.detection_status && <div className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300">
-        <p>Model: <span className="font-semibold">{pInfo.model_name || pInfo.model_id}</span>{' '}
-          <button type="button" onClick={() => setIsChoosingModel(true)} className="min-h-11 px-1 font-medium underline underline-offset-2">Change model</button></p>
-        {pInfo.detection_status === 'recognized' && pInfo.detection_candidates?.length > 0
-          && <p>Other printers also call themselves “{pInfo.name}”. If labels come out wrong, change the model.</p>}
-        {isChoosingModel && <PrinterModelDialog device={pInfo} onClose={() => setIsChoosingModel(false)} />}
-      </div>}
-
-      <div className="text-xs text-blue-600 dark:text-blue-400 mb-2">
-        {selectedPrinter
-          ? hardwareDefaults ? `Hardware defaults: ${hardwareDefaults}` : 'This printer uses its own hardware defaults.'
-          : 'Select a printer to configure device-specific overrides.'}
-      </div>
-
-      <div className="mb-2">
-        <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-400 cursor-pointer border px-3 py-2 border-neutral-200 dark:border-neutral-800 rounded-sm hover:bg-neutral-50 dark:hover:bg-neutral-900 w-full">
-          <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />
-          Dithering (best for photos)
-        </label>
-        <button type="button" onClick={() => setIsPreviewing(true)} className="min-h-11 text-sm font-medium underline underline-offset-2">Preview in black and white</button>
-        {isPreviewing && <LazyFeature label="preview" onClose={() => setIsPreviewing(false)}><PrintPreviewModal onClose={() => setIsPreviewing(false)} /></LazyFeature>}
-      </div>
-
+  return <div className="space-y-4">
       {caps.density?.available && (
         <div>
           <label className={labelClass} htmlFor={`${tabId}-density`}>
-            {usesRawDensity ? 'Print density override' : 'Print darkness'} ({minDensity} - {maxDensity})
+            {usesRawDensity ? 'Print density' : 'Print darkness'}
           </label>
           {usesRawDensity ? (
             <NumberField id={`${tabId}-density`}
@@ -122,19 +88,16 @@ export default function PrinterSettings() {
               {allowsAutomaticDensity && <option value={0}>Auto</option>}
               {Array.from({ length: Math.max(0, maxDensity - minDensity + 1) }, (_, i) => minDensity + i).map((level) => (
                 <option key={level} value={level}>
-                  {level} - {darknessName(level, caps.density)}
+                  {level}, {darknessName(level, caps.density).toLowerCase()}
                 </option>
               ))}
             </select>
           )}
           {usesRawDensity && (
             <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
-              {allowsAutomaticDensity ? `0 = Auto${caps.density.default != null ? ` (${caps.density.default})` : ''}. ` : ''}
-              Protocol range: {minDensity} - {maxDensity}.
-              {recommendedMinDensity != null && recommendedMaxDensity != null
-                ? ` Model-tuned range: ${recommendedMinDensity} - ${recommendedMaxDensity}.`
-                : ' This model has no published tuned range.'}
-              {' '}Thermal protection may reduce the effective density while the print head is hot.
+              From {minDensity} to {maxDensity}{allowsAutomaticDensity && ', or 0 to leave it to the printer'}{caps.density.default != null && `, usually ${caps.density.default}`}.
+              {recommendedMinDensity != null && recommendedMaxDensity != null && ` ${recommendedMinDensity} to ${recommendedMaxDensity} suits this model.`}
+              {' '}A hot print head may print lighter than this.
             </p>
           )}
         </div>
@@ -142,7 +105,7 @@ export default function PrinterSettings() {
 
       {caps.speed?.available && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-speed`}>Speed override (0 = auto)</label>
+          <label className={labelClass} htmlFor={`${tabId}-speed`}>Speed</label>
           <NumberField id={`${tabId}-speed`}
             name="speed"
             min={0}
@@ -153,18 +116,18 @@ export default function PrinterSettings() {
             className={inputClass}
           />
           <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
-            {pInfo.model ? `Hardware default: ${caps.speed.default || 0}. Max: ${maxSpeed}.` : 'Select a printer to view limits.'}
+            Up to {maxSpeed}, or 0 for the usual speed{caps.speed.default ? ` (${caps.speed.default})` : ''}.
           </p>
         </div>
       )}
 
       {selectedPrinter && pInfo.protocol_family === 'v5g' && !caps.speed?.available && <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
-        This printer does not expose a speed control. Density adjusts darkness; it is not a speed setting. Bluetooth transfer and printer firmware determine throughput.
+        This printer chooses its own speed.
       </p>}
 
       {caps.energy?.available && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-energy`}>Energy override (0 = auto)</label>
+          <label className={labelClass} htmlFor={`${tabId}-energy`}>Heat</label>
           <NumberField id={`${tabId}-energy`}
             name="energy"
             min={0}
@@ -176,14 +139,14 @@ export default function PrinterSettings() {
             className={inputClass}
           />
           <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
-            {pInfo.model ? `Safe range: ${minEnergy} - ${maxEnergy}. Default: ${caps.energy.default || 5000}.` : 'Select a printer to view limits.'}
+            From {minEnergy.toLocaleString()} to {maxEnergy.toLocaleString()}. More heat prints darker. 0 uses the normal setting ({(caps.energy.default || 5000).toLocaleString()}).
           </p>
         </div>
       )}
 
       {caps.feed?.available && (
         <div>
-          <label className={labelClass} htmlFor={`${tabId}-feed`}>Feed lines (tear padding)</label>
+          <label className={labelClass} htmlFor={`${tabId}-feed`}>Blank lines after printing, for tearing off</label>
           <NumberField id={`${tabId}-feed`}
             name="feed_lines"
             min={0}
@@ -240,7 +203,7 @@ export default function PrinterSettings() {
             ))}
           </select>
           <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
-            Controls media alignment for printers whose firmware supports labels, marks, folders, or tattoo paper.
+            Tells the printer how to find the start of the next label.
           </p>
         </div>
       )}
@@ -252,7 +215,14 @@ export default function PrinterSettings() {
         {printerProfileSave.error}
         <button type="button" onClick={savePrinterProfile} className="ml-2 min-h-11 px-2 underline">Try again</button>
       </div>}
-    </div>
 
-  </>;
+      <div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input type="checkbox" checked={dither} onChange={event => setDither(event.target.checked)} className="size-4 accent-blue-700" />
+          Dithering (best for photos)
+        </label>
+        <button type="button" onClick={() => setIsPreviewing(true)} className="min-h-11 text-sm font-medium underline underline-offset-2">Preview in black and white</button>
+        {isPreviewing && <LazyFeature label="preview" onClose={() => setIsPreviewing(false)}><PrintPreviewModal onClose={() => setIsPreviewing(false)} /></LazyFeature>}
+      </div>
+    </div>;
 }

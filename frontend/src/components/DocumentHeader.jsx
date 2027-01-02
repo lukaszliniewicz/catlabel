@@ -56,11 +56,11 @@ export default function DocumentHeader() {
     return () => window.removeEventListener('keydown', keyDown);
   }, []);
 
-  return <header className="flex min-h-11 shrink-0 items-center gap-3 border-b border-neutral-200 bg-white px-4 py-1 text-sm dark:border-neutral-800 dark:bg-neutral-950">
+  return <div className="flex min-w-0 flex-1 items-center gap-3 text-sm">
     <h2 className="min-w-0 truncate font-semibold" title={name}>{projectId == null ? 'Untitled design' : name || 'Saved design'}</h2>
-    <p role="status" className="min-w-0 flex-1 truncate text-neutral-600 dark:text-neutral-400">{message}</p>
+    <p role="status" className="min-w-0 truncate text-neutral-600 empty:hidden dark:text-neutral-400">{message}</p>
     <button type="button" disabled={!canSave} onClick={save} title="Save (Ctrl+S)"
-      className="min-h-9 shrink-0 border border-neutral-500 px-4 font-medium hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800">Save</button>
+      className="min-h-11 shrink-0 border border-neutral-500 px-4 font-medium hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800">Save</button>
     {isNaming && <NameDialog onClose={() => setIsNaming(false)} />}
-  </header>;
+  </div>;
 }
