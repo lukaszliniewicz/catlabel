@@ -47,7 +47,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         payload = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
-            is_text=False,
             speed=77,
             energy=5000,
             density=90,
@@ -92,7 +91,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         payload = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
-            is_text=False,
             speed=20,
             energy=12000,
             density=None,
@@ -118,7 +116,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
     ) -> None:
         common = {
             "width": 8,
-            "is_text": False,
             "speed": 20,
             "energy": 0,
             "density": None,
@@ -170,7 +167,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             payload = build_job(
                 pixels=[0] * 8,
                 width=8,
-                is_text=False,
                 speed=20,
                 energy=0,
                 density=None,
@@ -203,7 +199,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         fullsheet = build_job(
             pixels=[0] * (8 * 24),
             width=8,
-            is_text=False,
             speed=20,
             energy=0,
             density=None,
@@ -223,7 +218,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         large_feed = build_job(
             pixels=[0] * 8,
             width=8,
-            is_text=False,
             speed=20,
             energy=0,
             density=None,
@@ -242,7 +236,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         normal_feed = build_job(
             pixels=[0] * 8,
             width=8,
-            is_text=False,
             speed=20,
             energy=0,
             density=None,
@@ -261,7 +254,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         two_bands = build_job(
             pixels=[0] * (8 * 25),
             width=8,
-            is_text=False,
             speed=20,
             energy=0,
             density=None,
@@ -289,7 +281,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
             payload = build_job(
                 pixels=pixels,
                 width=width,
-                is_text=False,
                 speed=20,
                 energy=0,
                 density=None,
@@ -323,7 +314,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         common = {
             "pixels": [0] * 8,
             "width": 8,
-            "is_text": False,
             "speed": 20,
             "energy": 0,
             "density": None,
@@ -352,7 +342,6 @@ class UpstreamProtocolRegressionTests(unittest.TestCase):
         common = {
             "pixels": [0] * 8,
             "width": 8,
-            "is_text": False,
             "speed": 20,
             "energy": 0,
             "density": None,

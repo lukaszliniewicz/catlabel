@@ -44,7 +44,6 @@ class ReleasedElephAndToPrintTests(unittest.TestCase):
             model=model,
             raster_set=RasterSet.from_single(raster),
             image_pipeline=behavior.default_image_pipeline,
-            is_text=False,
             speed=4,
             energy=5,
             density=9,
@@ -207,7 +206,6 @@ class ReleasedElephAndToPrintTests(unittest.TestCase):
         request = PrintJobRequest(
             raster_set=raster_set,
             image_pipeline=pipeline,
-            is_text=False,
             speed=4,
             energy=5,
             blackening=3,
@@ -226,7 +224,6 @@ class ReleasedElephAndToPrintTests(unittest.TestCase):
         first = PrintJobRequest(
             raster_set=raster_set,
             image_pipeline=pipeline,
-            is_text=False,
             speed=4,
             energy=5,
             blackening=3,
@@ -242,7 +239,6 @@ class ReleasedElephAndToPrintTests(unittest.TestCase):
         last = PrintJobRequest(
             raster_set=raster_set,
             image_pipeline=pipeline,
-            is_text=False,
             speed=4,
             energy=5,
             blackening=3,

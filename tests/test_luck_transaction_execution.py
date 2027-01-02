@@ -77,7 +77,6 @@ def a4_job(*, two_pages: bool = False) -> ProtocolJob:
     request = PrintJobRequest(
         raster_set=RasterSet.from_single(RasterBuffer([1] * 8, 8, PixelFormat.BW1)),
         image_pipeline=RECIPE.default_image_pipeline,
-        is_text=False,
         speed=0,
         energy=10000,
         blackening=3,

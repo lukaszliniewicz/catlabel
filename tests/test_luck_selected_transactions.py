@@ -49,7 +49,6 @@ def _request(
         image_pipeline=ImagePipelineConfig(
             formats=(PixelFormat.BW1,), encoding=ImageEncoding.LUCK_NORMAL_RAW
         ),
-        is_text=False,
         speed=10,
         energy=5000,
         blackening=3,

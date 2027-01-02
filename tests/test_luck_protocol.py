@@ -28,7 +28,6 @@ class LuckProtocolTests(unittest.TestCase):
         data = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
-            is_text=False,
             speed=10,
             energy=5000,
             density=None,
@@ -53,7 +52,6 @@ class LuckProtocolTests(unittest.TestCase):
         data = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
-            is_text=False,
             speed=20,
             energy=10000,
             density=None,
@@ -80,7 +78,6 @@ class LuckProtocolTests(unittest.TestCase):
             build_job(
                 pixels=[1, 0, 1, 0, 1, 0, 1, 0],
                 width=8,
-                is_text=False,
                 speed=10,
                 energy=5000,
                 density=None,
@@ -98,7 +95,6 @@ class LuckProtocolTests(unittest.TestCase):
         data = build_job(
             pixels=[1, 0, 1, 0, 1, 0, 1, 0],
             width=8,
-            is_text=False,
             speed=10,
             energy=5000,
             density=None,

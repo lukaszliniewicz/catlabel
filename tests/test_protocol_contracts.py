@@ -30,7 +30,6 @@ class ProtocolSpecDefinitionTests(unittest.TestCase):
             ProtocolFamily.V5G: (b"\x51\x78", ProtocolCommandSet.V5G),
             ProtocolFamily.V5X: (b"\x22\x21", ProtocolCommandSet.V5X),
             ProtocolFamily.V5C: (b"\x56\x88", ProtocolCommandSet.V5C),
-            ProtocolFamily.DCK: (b"\x55\xaa", ProtocolCommandSet.DCK),
             ProtocolFamily.ELEPH_HPRT_ESC: (
                 None,
                 ProtocolCommandSet.ELEPH_HPRT_ESC,

@@ -49,8 +49,6 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
         settings = {"speed": "speed", "density": "energy", "feed": "feed_lines"}
         offered = dict.fromkeys(settings, 0)
         for model in PrinterModelRegistry.load().models:
-            if model.vendor in {"niimbot", "phomemo"}:
-                continue
             hardware = VendorRegistry.get_model(f"generic:{model.model_no}")
             assert hardware is not None
             self.assertFalse(hardware["capabilities"]["energy"]["available"])

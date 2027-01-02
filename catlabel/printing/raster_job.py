@@ -17,7 +17,6 @@ def build_raster_job(
     model: Any,
     raster_set: RasterSet,
     image_pipeline: ImagePipelineConfig,
-    is_text: bool,
     speed: int,
     energy: int,
     density: int | None,
@@ -44,7 +43,6 @@ def build_raster_job(
 
     request = PrintJobRequest(
         raster_set=raster_set,
-        is_text=is_text,
         speed=speed,
         energy=energy,
         density=density,

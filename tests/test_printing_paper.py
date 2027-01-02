@@ -85,7 +85,7 @@ class PrintingPaperTests(unittest.TestCase):
         self.assertIsNotNone(model)
         if model is None:
             self.fail("label_printer profile should exist")
-        preset = model.paper_preset()
+        preset = model.paper_presets[0]
         raster = RasterSet.from_single(
             RasterBuffer(
                 pixels=[0] * preset.render_width_px,
@@ -98,9 +98,8 @@ class PrintingPaperTests(unittest.TestCase):
             model=model,
             raster_set=raster,
             image_pipeline=model.image_pipeline,
-            is_text=False,
             speed=model.img_print_speed,
-            energy=model.moderation_energy,
+            energy=model.heat_at(3),
             density=None,
             blackening=3,
             feed_padding=0,

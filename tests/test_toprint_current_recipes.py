@@ -33,7 +33,6 @@ def _build_p1(
     return build_job(
         pixels=pixels,
         width=width,
-        is_text=False,
         speed=4,
         energy=5,
         density=density,

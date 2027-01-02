@@ -15,13 +15,13 @@ class GenericLuckModelTests(unittest.TestCase):
     def assertDetected(
         self, name: str, model_no: str, family: ProtocolFamily, variant: str | None
     ) -> None:
-        match = self.registry.detect_with_origin(name)
-        self.assertIsNotNone(match, name)
-        if match is None:
+        model = self.registry.detect_from_device_name(name)
+        self.assertIsNotNone(model, name)
+        if model is None:
             self.fail(f"{name} should be detected")
-        self.assertEqual(match.model.model_no, model_no)
-        self.assertEqual(match.protocol_family, family)
-        self.assertEqual(match.protocol_variant, variant)
+        self.assertEqual(model.model_no, model_no)
+        self.assertEqual(model.protocol_family, family)
+        self.assertEqual(model.protocol_variant, variant)
 
     def test_luck_detection_uses_source_backed_prefixes_only(self) -> None:
         # A2/A2H are marketing names in the Luck source, not advertised-name
@@ -49,11 +49,11 @@ class GenericLuckModelTests(unittest.TestCase):
                 )
 
     def test_qirui_hardware_info_exposes_only_supported_paper_modes(self) -> None:
-        match = self.registry.detect_with_origin("QIRUI_Q2_1234")
-        self.assertIsNotNone(match)
-        if match is None:
+        model = self.registry.detect_from_device_name("QIRUI_Q2_1234")
+        self.assertIsNotNone(model)
+        if model is None:
             self.fail("QIRUI_Q2_1234 should be detected")
-        raw = GenericManifest()._describe(match.model)
+        raw = GenericManifest()._describe(model)
 
         self.assertEqual(raw["protocol_family"], "luck_normal")
         self.assertEqual(raw["protocol_variant"], "qirui_q2")
@@ -64,7 +64,7 @@ class GenericLuckModelTests(unittest.TestCase):
     def test_unimplemented_luck_names_are_not_claimed(self) -> None:
         for name in ("A49H", "D80H", "ITP05N"):
             with self.subTest(name=name):
-                self.assertIsNone(self.registry.detect_with_origin(name))
+                self.assertIsNone(self.registry.detect_from_device_name(name))
 
     def test_ppa2_variants_are_detected(self) -> None:
         self.assertDetected(

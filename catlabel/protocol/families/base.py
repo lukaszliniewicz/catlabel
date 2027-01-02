@@ -17,7 +17,6 @@ PrintControlResolver = Callable[[str | None], tuple[str, ...]]
 @dataclass(frozen=True, kw_only=True)
 class ProtocolBehavior:
     job_builder: FamilyJobBuilder
-    implemented: bool = True
     default_image_pipeline: ImagePipelineConfig = field(
         default_factory=lambda: ImagePipelineConfig(
             formats=(PixelFormat.BW1,),
@@ -45,7 +44,6 @@ class ProtocolBehavior:
 class PrintJobRequest:
     raster_set: RasterSet
     image_pipeline: ImagePipelineConfig
-    is_text: bool
     speed: int
     energy: int
     blackening: int

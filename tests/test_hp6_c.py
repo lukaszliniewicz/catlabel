@@ -36,7 +36,6 @@ def label(height: int, paper_mode: str, page: int = 1, pages: int = 1) -> Protoc
         model=model,
         raster_set=RasterSet.from_single(raster),
         image_pipeline=model.image_pipeline,
-        is_text=False,
         speed=25,
         energy=0,
         density=7,
