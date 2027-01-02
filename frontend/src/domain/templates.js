@@ -1,5 +1,5 @@
 import TEMPLATE_CATALOG from '../../../catlabel/data/templates.json';
-import { applyVars } from './variables';
+import { textToHtml } from './variables';
 import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 
 const DEFAULT_ICON_SRC = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwb2x5Z29uIHBvaW50cz0iMTIgMiAxNS4wOSA4LjI2IDIyIDkuMjcgMTcgMTQuMTQgMTguMTggMjEuMDIgMTIgMTcuNzcgNS44MiAyMS4wMiA3IDE0LjE0IDIgOS4yNyA4LjkxIDguMjYgMTIgMiI+PC9wb2x5Z29uPjwvc3ZnPg==';
@@ -313,15 +313,6 @@ export const TEMPLATE_METADATA = [
     } },
 ];
 
-const escapeHtml = (value = '') => String(value)
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&#39;');
-
-const formatText = (value = '') => escapeHtml(value).replace(/\n/g, '<br />');
-
 const LEGACY_FIELD_NAMES = [
   'text',
   'title',
@@ -360,7 +351,8 @@ const LEGACY_FIELD_NAMES = [
 const getTemplateMetadata = (templateId) =>
   TEMPLATE_METADATA.find((template) => template.id === templateId) || TEMPLATE_METADATA.find(t => t.id === 'title_subtitle');
 
-const resolveTemplateParams = (item = {}, record = {}) => {
+/** Write the values of a template as HTML. Variables and dates are filled in when a label is drawn. */
+const resolveTemplateParams = (item) => {
   const templateId = item.template_id || 'title_subtitle';
   const templateMetadata = getTemplateMetadata(templateId);
   const sourceParams = item.params && typeof item.params === 'object' ? item.params : {};
@@ -376,24 +368,18 @@ const resolveTemplateParams = (item = {}, record = {}) => {
     }
   });
 
-  const resolvedParams = {};
-  Object.entries(mergedParams).forEach(([key, value]) => {
-    if (typeof value === 'boolean') {
-      resolvedParams[key] = value;
-      return;
-    }
-    const resolvedValue = applyVars(value ?? '', record);
-    resolvedParams[key] = key === 'custom_html'
-      ? sanitizeLabelHtml(resolvedValue)
-      : formatText(resolvedValue);
-  });
-
-  return resolvedParams;
+  const isSwitch = new Set((templateMetadata.fields || []).filter(({ type }) => type === 'boolean').map(({ name }) => name));
+  return Object.fromEntries(Object.entries(mergedParams).map(([key, value]) => {
+    // Older versions saved a switch as text once it was edited.
+    if (isSwitch.has(key)) return [key, value === true || value === 'true'];
+    if (typeof value === 'boolean') return [key, value];
+    return [key, key === 'custom_html' ? sanitizeLabelHtml(value ?? '') : textToHtml(value ?? '')];
+  }));
 };
 
-export const buildLabelTemplateMarkup = (item = {}, record = {}) => {
+export const buildLabelTemplateMarkup = (item = {}) => {
   const templateId = item.template_id || 'title_subtitle';
-  const p = resolveTemplateParams(item, record);
+  const p = resolveTemplateParams(item);
   const isLandscape = Number(item.width || 384) > Number(item.height || 384);
   const templateMetadata = getTemplateMetadata(templateId);
 
@@ -404,7 +390,7 @@ export const buildLabelTemplateMarkup = (item = {}, record = {}) => {
   let rawHtml = templateMetadata.html || '<div class="label-canvas-container"><div class="bound-box"><div class="auto-text">{{ text }}</div></div></div>';
   Object.entries(p).forEach(([key, val]) => {
     const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'g');
-    rawHtml = rawHtml.replace(regex, val);
+    rawHtml = rawHtml.replace(regex, () => val);
   });
   return rawHtml;
 };

@@ -167,7 +167,8 @@ not currently implemented.
   labels and date tools, with saved projects, folders and JSON export/import.
 - **Batch labels:** put `{{ product_name }}` or `{{ sku }}` in text, codes or
   HTML, then populate the Batch Data tab from CSV, a table, number sequences or
-  a matrix of combinations.
+  a matrix of combinations. `{{ $date+7 | DD/MM/YYYY }}` prints the date a week from
+  the day of printing; the date tool writes it for you.
 - **HTML/CSS designs:** compose sanitized layouts alongside canvas elements.
   Auto-fitting text and dynamic code elements make dense labels easier to build.
 - **Printer profiles:** save the darkness, feed, speed and paper mode for each

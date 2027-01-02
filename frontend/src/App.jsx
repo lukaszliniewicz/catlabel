@@ -94,6 +94,13 @@ function App() {
   }, [fetchFonts, isHeadless]);
 
   useEffect(() => {
+    if (isHeadless || !document.fonts) return;
+    const refresh = () => useStore.getState().refreshFonts();
+    document.fonts.addEventListener('loadingdone', refresh);
+    return () => document.fonts.removeEventListener('loadingdone', refresh);
+  }, [isHeadless]);
+
+  useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
 

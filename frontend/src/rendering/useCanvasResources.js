@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
+import { fontFamily } from '../domain/fonts';
 import { processHtmlDynamicElements } from '../utils/rendering';
 import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 import { loadRenderImage, nextPaint } from './readiness';
@@ -21,7 +22,7 @@ export function useCanvasImage(url) {
   return current?.image || null;
 }
 
-export function useHtmlRasterizer(html, width, height, font = 'Arial') {
+export function useHtmlRasterizer(html, width, height, font) {
   const [result, setResult] = useState(null);
   const generationRef = useRef(null);
   const matches = result?.html === html && result?.width === width && result?.height === height && result?.font === font;
@@ -36,10 +37,11 @@ export function useHtmlRasterizer(html, width, height, font = 'Arial') {
       position: 'fixed', left: '-9999px', top: '0', overflow: 'hidden',
       boxSizing: 'border-box', pointerEvents: 'none', backgroundColor: 'transparent',
       color: 'black', width: `${width}px`, height: `${height}px`,
-      fontFamily: `'${font.split('.')[0]}', sans-serif`
+      fontFamily: `${fontFamily(font)}, sans-serif`
     });
     container.innerHTML = sanitizeLabelHtml(html);
     document.body.appendChild(container);
+    void container.offsetHeight; // The browser asks for a font when it lays out text in it.
     const active = () => !controller.signal.aborted && generationRef.current === generation;
     const rasterize = async () => {
       try {

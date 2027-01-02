@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import HeadlessPage from './HeadlessPage';
+import { describeFailure } from '../rendering/readiness';
+import { usePreparedDocument } from '../rendering/usePreparedDocument';
 import { usePreparedPrintSession } from '../rendering/usePreparedPrintSession';
 
 export default function LocalBatchRenderer({ onComplete }) {
@@ -40,6 +42,7 @@ function LocalBatchJob({ pendingPrintJob, onComplete }) {
         pageIndices.forEach((pageIndex) => {
           nextJobs.push({
             id: `local-${recordIndex}-${copyIndex}-${pageIndex}`,
+            recordIndex,
             record,
             pageIndex
           });
@@ -67,6 +70,13 @@ function LocalBatchJob({ pendingPrintJob, onComplete }) {
     cancel();
     onComplete([], error, pendingPrintJob.id);
   }, [cancel, onComplete, pendingPrintJob.id]);
+
+  const activeJob = jobs[currentIndex];
+  const handleRenderError = useCallback((error) => {
+    handlePageError(describeFailure(error, activeJob, pendingPrintJob.batchRecords?.length));
+  }, [activeJob, handlePageError, pendingPrintJob.batchRecords]);
+
+  const prepared = usePreparedDocument(pendingPrintJob.canvasState, pendingPrintJob.batchRecords, handlePageError);
 
   useEffect(() => { if (preparationError) handlePageError(preparationError); }, [handlePageError, preparationError]);
 
@@ -105,18 +115,16 @@ function LocalBatchJob({ pendingPrintJob, onComplete }) {
     return null;
   }
 
-  const activeJob = jobs[currentIndex];
-
   return (
       <div aria-hidden="true" style={{ position: 'absolute', top: '-9999px', left: '-9999px', pointerEvents: 'none' }}>
-        {activeJob && ready && (
+        {activeJob && ready && prepared && (
           <HeadlessPage
             key={activeJob.id}
-            state={pendingPrintJob.canvasState}
+            state={prepared}
             record={activeJob.record}
             pageIndex={activeJob.pageIndex}
             onReady={handlePageReady}
-            onError={handlePageError}
+            onError={handleRenderError}
           />
         )}
       </div>

@@ -20,7 +20,9 @@ export const withDocumentLifecycle = (config) => (set, get, api) => {
     const replacement = options.document === 'replace' || replace;
     const detached = options.document === 'detach';
     if (detached) baseline = null;
-    if (replacement) baseline = documentSnapshot(next);
+    // A design that was only measured again is still the same one.
+    const isRemeasured = options.document === 'remeasured';
+    if (replacement || (isRemeasured && !previous.isDocumentDirty)) baseline = documentSnapshot(next);
     if (options.savedDocument) baseline = options.savedDocument;
     if (options.dirty) baseline = null;
     const dirty = !baseline || DOCUMENT_KEYS.some(key => baseline[key] !== next[key]);
@@ -30,7 +32,7 @@ export const withDocumentLifecycle = (config) => (set, get, api) => {
     const saveStatus = isCompared ? (dirty ? 'dirty' : 'saved') : next.saveStatus;
     set({ ...patch,
       documentSessionId: (previous.documentSessionId || 0) + Number(sessionChanged),
-      documentRevision: (previous.documentRevision || 0) + Number(changed || sessionChanged),
+      documentRevision: (previous.documentRevision || 0) + Number((changed && !isRemeasured) || sessionChanged),
       isDocumentDirty: dirty,
       saveStatus
     }, replace);

@@ -138,7 +138,6 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                 record={record}
                 width={canvasWidth}
                 height={canvasHeight}
-                canvasBorder="none"
               />
             </div>
           </div>

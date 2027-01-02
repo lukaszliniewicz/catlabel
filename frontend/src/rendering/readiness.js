@@ -1,3 +1,4 @@
+import { fontFamily } from '../domain/fonts';
 import { apiBlob } from '../utils/apiClient';
 
 // Readiness belongs to one immutable render job. Never reuse it across snapshots.
@@ -80,16 +81,20 @@ async function loadManagedImage(src, signal) {
 
 export const nextPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-export async function prepareRenderFonts(items, defaultFont = 'Arial') {
+/** Load the fonts that a design uses, so that text is measured and drawn with them. */
+export async function prepareRenderFonts(items, defaultFont) {
   if (!document.fonts) return;
-  const requests = new Set([`normal 400 16px "${defaultFont.split('.')[0].replace(/["\\]/g, '')}"`]);
+  const requests = new Set([`normal 400 16px ${fontFamily(defaultFont)}`]);
   const collect = (entries) => entries.forEach((item) => {
-    const font = String(item.font || defaultFont).split('.')[0].replace(/["\\]/g, '');
-    const weight = Number(item.weight) || 700;
-    requests.add(`${item.italic ? 'italic' : 'normal'} ${weight} 16px "${font}"`);
+    requests.add(`${item.italic ? 'italic' : 'normal'} ${Number(item.weight) || 700} 16px ${fontFamily(item.font, defaultFont)}`);
     if (Array.isArray(item.children)) collect(item.children);
   });
   collect(items || []);
   await Promise.all([...requests].map((font) => document.fonts.load(font)));
   await document.fonts.ready;
 }
+
+/** Say which label a batch could not draw. */
+export const describeFailure = (error, { recordIndex, pageIndex }, recordCount) => (
+  recordCount > 1 ? new Error(`Row ${recordIndex + 1}, label ${pageIndex + 1}: ${error.message}`, { cause: error }) : error
+);

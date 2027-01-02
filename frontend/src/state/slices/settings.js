@@ -1,7 +1,12 @@
+import { forgetMeasurements } from '../../rendering/textFit';
+import { fontFaces } from '../../domain/fonts';
 import { apiFetch, apiJson, isArrayPayload, isObjectPayload } from '../../utils/apiClient';
 import { errorMessage } from '../errors';
 import { scaleItem } from '../../domain/geometry';
-import { buildTemplateHtml, recalcAutoFit } from '../../domain/normalization';
+import { buildTemplateHtml } from '../../domain/normalization';
+
+// Text may get another size with other fonts, but nobody has edited the design.
+const REMEASURED = { history: 'skip', document: 'remeasured' };
 
 export const createSettingsSlice = (set, get) => ({
   theme: 'auto',
@@ -102,10 +107,12 @@ export const createSettingsSlice = (set, get) => ({
         validate: isObjectPayload,
         validationMessage: 'Settings data is malformed.'
       });
-      set({ settings: data, settingsLoaded: true });
+      set({ settings: data, settingsLoaded: true }, false, REMEASURED);
+      return true;
     } catch (e) {
       console.error("Failed to fetch settings", e);
       set({ settingsLoaded: true, apiError: errorMessage(e, 'Failed to load settings.') });
+      return false;
     }
   },
   fetchFonts: async () => {
@@ -120,22 +127,21 @@ export const createSettingsSlice = (set, get) => ({
       oldStyle?.remove();
       const style = document.createElement('style');
       style.id = 'catlabel-uploaded-fonts';
-      let css = '';
-      data.forEach(font => {
-        if (!font || typeof font.name !== 'string' || typeof font.file_path !== 'string') return;
-        const fontName = font.name.split('.')[0].replace(/[^\w -]/g, '').trim();
-        const filePath = font.file_path.replace(/\\/g, '/').replace(/^\/+/, '');
-        if (!fontName || filePath.includes('..') || /["'()\r\n]/.test(filePath)) return;
-        css += `@font-face { font-family: '${fontName}'; src: url('/${encodeURI(filePath)}'); }\n`;
-      });
-      style.appendChild(document.createTextNode(css));
+      style.textContent = fontFaces(data);
       document.head.appendChild(style);
+      get().refreshFonts();
       return true;
     } catch (e) {
       console.error("Failed to fetch fonts", e);
       set({ apiError: errorMessage(e, 'Failed to load fonts.') });
       return false;
     }
+  },
+  fontsVersion: 0,
+  /** Measure and draw text again with the fonts that have arrived. */
+  refreshFonts: () => {
+    forgetMeasurements();
+    set((state) => ({ fontsVersion: state.fontsVersion + 1 }), false, REMEASURED);
   },
   uploadFont: async (file) => {
     const formData = new FormData();
@@ -173,6 +179,7 @@ export const createSettingsSlice = (set, get) => ({
       && requestedDpi > 0
       && Math.abs(requestedDpi - currentDpi) > 0.001;
 
+    const options = shouldScaleForDpi ? {} : REMEASURED;
     let optimisticUpdate;
     if (shouldScaleForDpi) {
       const scale = requestedDpi / currentDpi;
@@ -183,7 +190,7 @@ export const createSettingsSlice = (set, get) => ({
         currentDpi: requestedDpi,
         canvasWidth: nextWidth,
         canvasHeight: nextHeight,
-        items: recalcAutoFit(previous.items.map((item) => scaleItem(item, scale)), previous.batchRecords),
+        items: previous.items.map((item) => scaleItem(item, scale)),
         pageLayouts: previous.pageLayouts.map((layout) => layout.activeTemplate ? {
           ...layout,
           htmlContent: buildTemplateHtml(layout.activeTemplate.id, layout.activeTemplate.params, nextWidth, nextHeight)
@@ -194,7 +201,7 @@ export const createSettingsSlice = (set, get) => ({
     }
 
     set({ settingsSaveStatus: 'saving', settingsSaveError: '' }, false, { history: 'skip' });
-    set(optimisticUpdate);
+    set(optimisticUpdate, false, options);
     const submittedDocument = get();
     const submittedSessionId = submittedDocument.documentSessionId;
     const submittedRevision = submittedDocument.documentRevision;
@@ -227,7 +234,7 @@ export const createSettingsSlice = (set, get) => ({
         rollbackUpdate.pageLayouts = rollback.pageLayouts;
       }
 
-      if (Object.keys(rollbackUpdate).length > 0) set(rollbackUpdate);
+      if (Object.keys(rollbackUpdate).length > 0) set(rollbackUpdate, false, options);
       set({
         settingsSaveStatus: 'failed',
         settingsSaveError: message,

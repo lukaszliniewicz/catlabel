@@ -3,7 +3,7 @@ import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { AlignCenter, MoveHorizontal, Maximize2, Plus, Bold, Italic, Underline } from 'lucide-react';
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
-import { calculateAutoFitItem } from '../../utils/rendering';
+import { fontName } from '../../domain/fonts';
 import { buildElementChange, fitElementWidth } from '../../domain/elementEditing';
 import { centreItem } from '../../domain/geometry';
 import { inputClass, labelClass } from '../styles';
@@ -30,9 +30,9 @@ const ToggleBtn = ({ icon: Icon, active, onClick, label }) => (
 export default function ElementSettings({ selectedItem, dupCopies, setDupCopies, dupGap, setDupGap, handleFormatHtml }) {
   const selectedId = selectedItem.id;
   const tabId = useId();
-  const { updateItem, deleteItem, canvasWidth, canvasHeight, batchRecords, settings, fonts, uploadFont } = useStore(useShallow(state => ({
+  const { updateItem, deleteItem, canvasWidth, canvasHeight, settings, fonts, uploadFont } = useStore(useShallow(state => ({
     updateItem: state.updateItem, deleteItem: state.deleteItem, canvasWidth: state.canvasWidth,
-    canvasHeight: state.canvasHeight, batchRecords: state.batchRecords, settings: state.settings, fonts: state.fonts, uploadFont: state.uploadFont
+    canvasHeight: state.canvasHeight, settings: state.settings, fonts: state.fonts, uploadFont: state.uploadFont
   })));
   const itemWidth = Number(selectedItem.width) || 0;
   const itemHeight = Number(selectedItem.height) || 0;
@@ -51,23 +51,10 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
     updateItem(selectedId, fitElementWidth(selectedItem, canvasWidth));
   };
 
-  const handleFitToWidth = () => {
-    if (!selectedItem || !selectedItem.text) return;
-
-    const optimized = calculateAutoFitItem(
-      { ...selectedItem, fit_to_width: true },
-      batchRecords
-    );
-
-    updateItem(selectedId, {
-      size: optimized.size,
-      fit_to_width: true
-    });
-  };
-
   const handleChange = (e) => {
     const patch = buildElementChange(selectedItem, e.target);
-    if (patch) updateItem(selectedId, patch);
+    // A size of one's own and one that follows the box exclude each other.
+    if (patch) updateItem(selectedId, 'size' in patch || 'icon_size' in patch ? { ...patch, fit_to_width: false } : patch);
   };
 
   return <>
@@ -87,7 +74,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                     <MoveHorizontal size={16} />
                   </button>
                   {selectedItem.type === 'text' && (
-                    <button onClick={handleFitToWidth} title="Fit text to the width" aria-label="Maximize font to width" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
+                    <button onClick={() => updateItem(selectedId, { fit_to_width: true })} title="Fit text to the width" aria-label="Maximize font to width" className="flex-1 flex justify-center items-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 py-2 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-transparent hover:border-blue-200">
                       <Maximize2 size={16} />
                     </button>
                   )}
@@ -113,7 +100,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                       <select id={`${tabId}-font`} name="font" value={selectedItem.font || settings?.default_font || 'RobotoCondensed.ttf'} onChange={handleChange} className={inputClass}>
                         <option value="arial.ttf">System Arial</option>
                         {fonts.map(f => (
-                          <option key={f.id} value={f.name}>{f.name.split('.')[0]}</option>
+                          <option key={f.id} value={f.name}>{fontName(f.name)}</option>
                         ))}
                       </select>
                       <FileUploadButton label="Upload custom font" accept=".ttf,.otf" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 px-3 hover:bg-neutral-200 dark:hover:bg-neutral-700" onChange={event => { if (event.target.files[0]) uploadFont(event.target.files[0]); }}><Plus size={16} /></FileUploadButton>
@@ -176,10 +163,10 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
 
                   <div className="grid grid-cols-2 gap-2 mt-2">
                     <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 cursor-pointer">
-                      <input type="checkbox" name="no_wrap" checked={selectedItem.no_wrap || false} onChange={handleChange} /> Single Line
+                      <input type="checkbox" name="no_wrap" checked={selectedItem.no_wrap || false} onChange={handleChange} /> Single line
                     </label>
                     <label className="flex items-center gap-2 text-xs font-medium text-neutral-600 cursor-pointer">
-                      <input type="checkbox" name="fit_to_width" checked={selectedItem.fit_to_width || false} onChange={handleChange} /> Auto-Fit to Box
+                      <input type="checkbox" name="fit_to_width" checked={selectedItem.fit_to_width || false} onChange={handleChange} /> Fit to box
                     </label>
                     {selectedItem.fit_to_width && (
                       <label className="col-span-2 flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer bg-neutral-50 dark:bg-neutral-900 p-2 border border-neutral-200 dark:border-neutral-800 mt-1">
@@ -210,9 +197,9 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                     </button>
                   </div>
                   <div className="flex gap-2 mb-2 bg-neutral-50 dark:bg-neutral-900 p-1 border border-neutral-200 dark:border-neutral-800">
-                    <button onClick={() => updateItem(selectedId, { fit_to_width: true })} className="flex-1 text-xs font-medium text-blue-600 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors">
-                      Auto-fit to box
-                    </button>
+                    <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 px-2 text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                      <input type="checkbox" name="fit_to_width" checked={selectedItem.fit_to_width || false} onChange={handleChange} /> Fit to box
+                    </label>
                   </div>
                   <div>
                     <label className={labelClass} htmlFor={`${tabId}-group-text`}>Group text</label>
@@ -244,7 +231,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                       <select id={`${tabId}-font`} name="font" value={selectedItem.font || settings?.default_font || 'RobotoCondensed.ttf'} onChange={handleChange} className={inputClass}>
                         <option value="arial.ttf">System Arial</option>
                         {fonts.map(f => (
-                          <option key={f.id} value={f.name}>{f.name.split('.')[0]}</option>
+                          <option key={f.id} value={f.name}>{fontName(f.name)}</option>
                         ))}
                       </select>
                       <FileUploadButton label="Upload custom font" accept=".ttf,.otf" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 px-3 hover:bg-neutral-200 dark:hover:bg-neutral-700" onChange={event => { if (event.target.files[0]) uploadFont(event.target.files[0]); }}><Plus size={16} /></FileUploadButton>
