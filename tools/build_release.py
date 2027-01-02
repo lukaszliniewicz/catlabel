@@ -125,7 +125,10 @@ def build_release(
     try:
         os.close(descriptor)
         with zipfile.ZipFile(
-            temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+            # Compressed bytes depend on the zlib of the system that builds them.
+            temporary,
+            "w",
+            compression=zipfile.ZIP_STORED,
         ) as archive:
             for path, payload in sorted(
                 {**contents, "release-manifest.json": manifest_bytes}.items()
@@ -133,7 +136,7 @@ def build_release(
                 info = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
                 info.create_system = 3
                 info.external_attr = 0o100644 << 16
-                info.compress_type = zipfile.ZIP_DEFLATED
+                info.compress_type = zipfile.ZIP_STORED
                 archive.writestr(info, payload)
         if temporary.stat().st_size > MAX_ARCHIVE_BYTES:
             raise ValueError("Release archive exceeds artifact bounds")

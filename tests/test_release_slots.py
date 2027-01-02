@@ -12,6 +12,7 @@ from typing import cast
 
 from catlabel.core.release_artifacts import ReleaseManifest, frontend_digest, hash_file
 from catlabel.core.release_slots import (
+    DamagedReleaseError,
     InstalledRelease,
     activate_artifact,
     load_active,
@@ -129,7 +130,7 @@ class ReleaseSlotsTests(unittest.TestCase):
 
         first = self.activate(first_archive, first_digest, prepare=prepare)
         self.assertEqual(first.archive_sha256, first_digest)
-        self.assertEqual(first.path, self.root / ".releases" / first_digest)
+        self.assertEqual(first.path, self.root / ".releases" / first_digest[:16])
         self.assertEqual(load_active(self.root), first)
         self.assertEqual(
             self.state_payload(),
@@ -206,7 +207,7 @@ class ReleaseSlotsTests(unittest.TestCase):
         self.activate(first_archive, first_digest)
         original_state = self.state_bytes()
         first_slot_contents = {
-            path: (self.root / ".releases" / first_digest / path).read_bytes()
+            path: (self.root / ".releases" / first_digest[:16] / path).read_bytes()
             for path in _REQUIRED_CONTENTS
         }
         self.make_database()
@@ -219,10 +220,11 @@ class ReleaseSlotsTests(unittest.TestCase):
             self.activate(second_archive, second_digest, prepare=fail_prepare)
 
         self.assertEqual(self.state_bytes(), original_state)
-        self.assertTrue((self.root / ".releases" / second_digest).is_dir())
+        self.assertTrue((self.root / ".releases" / second_digest[:16]).is_dir())
         for path, contents in first_slot_contents.items():
             self.assertEqual(
-                (self.root / ".releases" / first_digest / path).read_bytes(), contents
+                (self.root / ".releases" / first_digest[:16] / path).read_bytes(),
+                contents,
             )
         self.assertEqual(
             len(list((self.data_directory / "backups").glob("before-update-*.sqlite"))),
@@ -273,7 +275,7 @@ class ReleaseSlotsTests(unittest.TestCase):
         def tamper_probe(slot: Path, _manifest: ReleaseManifest, _data: Path) -> None:
             (slot / "run.sh").write_bytes(b"modified after verification")
 
-        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+        with self.assertRaisesRegex(DamagedReleaseError, "run.sh differs"):
             self.activate(second_archive, second_digest, probe=tamper_probe)
 
         self.assertEqual(self.state_bytes(), original_state)
@@ -333,7 +335,7 @@ class ReleaseSlotsTests(unittest.TestCase):
             self.activate(archive, digest, probe=change_state)
 
         self.assertEqual(self.state_bytes(), replacement)
-        self.assertTrue((self.root / ".releases" / digest).is_dir())
+        self.assertTrue((self.root / ".releases" / digest[:16]).is_dir())
 
     def test_busy_data_lease_prevents_callbacks(self) -> None:
         archive, digest, _ = self.make_archive("busy")
@@ -390,30 +392,88 @@ class ReleaseSlotsTests(unittest.TestCase):
 
         archive, digest, _ = self.make_archive("corrupt-slot")
         self.activate(archive, digest)
-        manifest_path = self.root / ".releases" / digest / "release-manifest.json"
+        manifest_path = self.root / ".releases" / digest[:16] / "release-manifest.json"
         manifest_path.unlink()
         with self.assertRaises((FileNotFoundError, ValueError)):
             load_active(self.root)
 
-    def test_existing_digest_slot_must_match_verified_incoming_archive(self) -> None:
-        archive, digest, _ = self.make_archive("slot-match")
-        alternate_archive, _alternate_digest, alternate_contents = self.make_archive(
-            "alternate-valid-slot"
-        )
+    def test_a_damaged_release_is_repaired_and_keeps_its_environment(self) -> None:
+        archive, digest, contents = self.make_archive("repaired")
         installed = self.activate(archive, digest)
-        for relative_path, contents in alternate_contents.items():
-            target = installed.path / relative_path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(contents)
-        with zipfile.ZipFile(alternate_archive, "r") as alternate_zip:
-            (installed.path / "release-manifest.json").write_bytes(
-                alternate_zip.read("release-manifest.json")
-            )
+        for name in (".pixi/python", ".bootstrap-state/.ai-enabled", "bin/pixi"):
+            kept = installed.path / name
+            kept.parent.mkdir(parents=True)
+            kept.write_text("kept")
+        for damage in ("missing", "changed", "another release"):
+            with self.subTest(damage):
+                if damage == "missing":
+                    (installed.path / "run.sh").unlink()
+                elif damage == "changed":
+                    (installed.path / "run.sh").write_text("changed")
+                else:
+                    other, _digest, _contents = self.make_archive("other")
+                    with zipfile.ZipFile(other) as archive_of_other:
+                        archive_of_other.extractall(installed.path)
+                if damage != "another release":
+                    with self.assertRaisesRegex(DamagedReleaseError, "run.sh"):
+                        load_active(self.root)
+                self.activate(archive, digest)
+                loaded = load_active(self.root)
+                assert loaded is not None
+                self.assertEqual(loaded.path, installed.path)
+                script = (loaded.path / "run.sh").read_bytes()
+                self.assertEqual(script, contents["run.sh"])
+                for name in (".pixi/python", ".bootstrap-state/.ai-enabled"):
+                    self.assertEqual((loaded.path / name).read_text(), "kept")
+        self.assertIsNone(self.state_payload()["previous"])
 
-        with self.assertRaises(ValueError):
+    def test_a_damaged_release_prevents_neither_rollback_nor_update(self) -> None:
+        digests: list[str] = []
+        for name in ("first", "second", "third"):
+            archive, digest, _ = self.make_archive(name)
+            digests.append(digest)
+            if name == "third":
+                # The rollback must lead to the last release that works.
+                (self.root / ".releases" / digests[1][:16] / "run.sh").unlink()
             self.activate(archive, digest)
+        state = self.state_payload()
+        self.assertEqual((state["active"], state["previous"]), (digests[2], digests[0]))
 
-        self.assertEqual(self.state_payload()["active"], digest)
+        (self.root / ".releases" / digests[2][:16] / "run.sh").unlink()
+        restored = rollback(self.root, self.data_directory)
+        self.assertEqual(restored.manifest.release_id, "first")
+        with self.assertRaises(DamagedReleaseError):
+            rollback(self.root, self.data_directory)
+
+        (self.root / "active.json").write_text("damaged")
+        archive, digest, _ = self.make_archive("fourth")
+        self.activate(archive, digest)
+        self.assertIsNone(self.state_payload()["previous"])
+
+    def test_only_what_a_rollback_needs_is_kept(self) -> None:
+        self.make_database()
+        for number in range(8):
+            archive, digest, _ = self.make_archive(f"release-{number}")
+            self.activate(archive, digest)
+        releases = {path.name for path in (self.root / ".releases").iterdir()}
+        state = self.state_payload()
+        self.assertEqual(
+            releases, {str(state["active"])[:16], str(state["previous"])[:16]}
+        )
+        backups = list((self.data_directory / "backups").glob("*.sqlite"))
+        self.assertEqual(len(backups), 5)
+        for sidecar in (self.data_directory / "backups").glob("*.sqlite-*"):
+            self.assertIn(sidecar.name.rsplit("-", 1)[0], {b.name for b in backups})
+
+    def test_a_release_in_a_directory_with_a_long_name_stays_where_it_is(self) -> None:
+        archive, digest, _ = self.make_archive("long-name")
+        installed = self.activate(archive, digest)
+        self.assertEqual(len(installed.path.name), 16)
+        installed.path.rename(installed.path.with_name(digest))
+        loaded = load_active(self.root)
+        assert loaded is not None
+        self.assertEqual(loaded.path.name, digest)
+        self.assertEqual(self.activate(archive, digest).path.name, digest)
 
     def test_rollback_without_previous_does_not_change_state(self) -> None:
         archive, digest, _ = self.make_archive("no-previous")

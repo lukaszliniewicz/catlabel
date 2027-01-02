@@ -31,7 +31,12 @@ their own location, and paths containing spaces are supported.
 
 First setup needs internet access. Pixi downloads are checked against a pinned
 SHA-256, size and version before use. Interrupted setup can be retried; repeat
-verified launches reuse the installed environment.
+verified launches reuse the installed environment. Chromium for the add-ons is
+kept in `data/playwright-browsers`, and every installed version uses the same copy.
+
+Starting CatLabel while it is running opens the running one in the browser. To
+stop it, use **Settings → Quit CatLabel** on the computer where it runs, or press
+Ctrl+C in its terminal.
 
 The runtime lock targets Linux x86_64/ARM64, Windows x86_64 and macOS Intel/ARM.
 Its platform floors are Linux kernel 4.18+/glibc 2.28+, macOS 13+ and Windows 10+.
@@ -60,7 +65,12 @@ Existing installations keep their choices.
 This is a launcher AppImage: it contains the selected application release and
 launcher, then installs the locked runtime on first use. It is not an offline
 bundle of Chromium and every optional AI provider SDK. The server still opens in
-your normal browser.
+your normal browser. If the add-on for AI agents cannot be installed the first
+time, setup goes on without it; add it later with `--install-mcp`.
+
+Opened from a file manager, the AppImage has no terminal. It then shows desktop
+notifications where the system supports them, and writes what it does to
+`launcher.log` in the installation root. Stop it with **Settings → Quit CatLabel**.
 
 The default writable installation root is `$XDG_DATA_HOME/catlabel`, or
 `~/.local/share/catlabel` when that variable is unset. Release slots, the runtime,
@@ -132,8 +142,17 @@ On Windows, use `CatLabel-Launcher.exe --update-bundled --setup-only` after repl
 
 The launcher verifies the archive, prepares a separate release slot, backs up
 SQLite and probes the candidate before atomically selecting it. Failed updates
-retain the previous release and its add-on selection. Existing slots and backups
-are retained.
+retain the previous release and its add-on selection, and show the last lines the
+new version wrote. A launcher that contains another release than the installed one
+offers it once when it runs in a terminal. The current and the previous release are
+kept, with the five newest database backups; older ones are removed.
+
+If files of the installed release were changed or are missing, the launcher says
+which one. It repairs the release itself when it contains the same one. Otherwise
+use `--rollback`, or install the release again with `--artifact`.
+
+Releases installed by version 0.3.2 or earlier keep working. Those older launchers do
+not find releases that a newer launcher installed, so keep using the newer launcher.
 
 For a separately downloaded release ZIP, use `--artifact /absolute/path/release.zip
 --sha256 PUBLISHED_SHA256` with the launcher. Run `--rollback` to select the previous

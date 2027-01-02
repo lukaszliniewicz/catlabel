@@ -55,8 +55,9 @@ or clone the repository.
 | Windows | Double-click `run.bat`, or run it from a terminal. |
 
 The launcher installs an isolated, locked Python environment and opens
-[localhost:8000](http://localhost:8000) when the app is ready. **You do not need
-system Python or Node.js.** The compiled frontend is included. First setup needs
+[localhost:8000](http://localhost:8000) when the app is ready. To stop it, choose
+**Settings → Quit CatLabel**. **You do not need system Python or Node.js.** The
+compiled frontend is included. First setup needs
 internet access; subsequent verified launches reuse the installed environment.
 
 Linux has been verified with printer hardware. Windows launcher packaging and

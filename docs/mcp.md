@@ -60,14 +60,16 @@ For a source-folder installation, create the same private OpenCode v2 fragment
 and check readiness:
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=0 ./bin/pixi run --environment mcp-headless --locked --no-install \
+export CATLABEL_DATA_DIR="$PWD/data"
+export PLAYWRIGHT_BROWSERS_PATH="$CATLABEL_DATA_DIR/playwright-browsers"
+./bin/pixi run --environment mcp-headless --locked --no-install \
   python -m catlabel.mcp config --port 8000
-PLAYWRIGHT_BROWSERS_PATH=0 ./bin/pixi run --environment mcp-headless --locked --no-install \
+./bin/pixi run --environment mcp-headless --locked --no-install \
   python -m catlabel.mcp doctor --port 8000
 ```
 
 For a Windows source-folder installation, run these commands in PowerShell from
-the application folder after setup. Windows stores Chromium in the data folder:
+the application folder after setup:
 
 ```powershell
 $env:CATLABEL_DATA_DIR = Join-Path $PWD 'data'

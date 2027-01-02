@@ -179,6 +179,15 @@ def load_release_manifest(path: Path) -> ReleaseManifest:
     )
 
 
+def read_archive_manifest(archive: Path) -> ReleaseManifest:
+    """Say what an archive contains, without checking the rest of it."""
+    with (
+        zipfile.ZipFile(archive) as opened,
+        opened.open(_MANIFEST_NAME) as stream,
+    ):
+        return ReleaseManifest.from_dict(json.loads(stream.read(MAX_MANIFEST_BYTES)))
+
+
 def _hash_archive_stream(stream: BinaryIO) -> str:
     digest = hashlib.sha256()
     total = 0
@@ -336,12 +345,12 @@ def verify_artifact_directory(root: Path, manifest: ReleaseManifest) -> None:
             is_leaf = index == len(components) - 1
             if is_leaf:
                 if not stat.S_ISREG(mode):
-                    raise ValueError("artifact entry is not a regular file")
+                    raise ValueError(f"{relative_path} is not a regular file")
             elif not stat.S_ISDIR(mode):
-                raise ValueError("artifact parent is not a directory")
+                raise ValueError(f"{relative_path} is not in a real directory")
 
         if hash_file(current) != expected_digest:
-            raise ValueError("artifact file digest mismatch")
+            raise ValueError(f"{relative_path} differs from the release")
 
 
 def backup_database(source: Path, destination: Path) -> bool:

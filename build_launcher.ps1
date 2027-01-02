@@ -19,7 +19,7 @@ if (-not (Test-Path -LiteralPath $buildPython)) {
     }
 }
 
-& $buildPython -m pip install --disable-pip-version-check --requirement launcher-requirements.txt
+& $buildPython -m pip install --disable-pip-version-check --require-hashes --requirement launcher-requirements.lock
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to install the pinned launcher build dependencies."
 }

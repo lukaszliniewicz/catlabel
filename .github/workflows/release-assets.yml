@@ -1,10 +1,10 @@
-name: Windows release assets
+name: Release assets
 
 on:
   workflow_dispatch:
     inputs:
       source_commit:
-        description: Full immutable source commit SHA (40 lowercase hexadecimal characters).
+        description: Full source commit SHA (40 lowercase hexadecimal characters).
         required: true
         type: string
       release_id:
@@ -16,59 +16,54 @@ on:
         required: true
         type: string
       archive_sha256:
-        description: Archive SHA-256 digest from the accepted Linux build (64 lowercase hexadecimal characters).
+        description: SHA-256 digest of the accepted application ZIP (64 lowercase hexadecimal characters).
         required: true
         type: string
 
 permissions:
   contents: read
 
+env:
+  SOURCE_COMMIT: ${{ inputs.source_commit }}
+  RELEASE_ID: ${{ inputs.release_id }}
+  FRONTEND_SHA256: ${{ inputs.frontend_sha256 }}
+  ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+  PYTHONUTF8: '1'
+
 jobs:
-  build-windows-release:
-    runs-on: windows-latest
-    timeout-minutes: 35
-    env:
-      SOURCE_COMMIT: ${{ inputs.source_commit }}
-      RELEASE_ID: ${{ inputs.release_id }}
-      FRONTEND_SHA256: ${{ inputs.frontend_sha256 }}
-      ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+  launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            launcher: CatLabel-Launcher.exe
+          # An older system, so that the launcher also runs on older ones.
+          - os: ubuntu-22.04
+            launcher: CatLabel-${{ inputs.release_id }}-x86_64.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Validate workflow inputs
-        shell: pwsh
         run: |
-          if ($env:SOURCE_COMMIT -cnotmatch '\A[0-9a-f]{40}\z') {
-            throw 'source_commit must contain exactly 40 lowercase hexadecimal characters.'
-          }
-          if ($env:FRONTEND_SHA256 -cnotmatch '\A[0-9a-f]{64}\z') {
-            throw 'frontend_sha256 must contain exactly 64 lowercase hexadecimal characters.'
-          }
-          if ($env:ARCHIVE_SHA256 -cnotmatch '\A[0-9a-f]{64}\z') {
-            throw 'archive_sha256 must contain exactly 64 lowercase hexadecimal characters.'
-          }
+          identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+          number='(0|[1-9][0-9]*)'
+          [[ $SOURCE_COMMIT =~ ^[0-9a-f]{40}$ ]]
+          [[ $FRONTEND_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          [[ $ARCHIVE_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          [[ $RELEASE_ID =~ ^$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]
 
-          $identifier = '(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
-          $semverPattern = "\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-($identifier(?:\.$identifier)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\z"
-          if ($env:RELEASE_ID.Length -gt 64 -or $env:RELEASE_ID -cnotmatch $semverPattern) {
-            throw 'release_id must be a valid semantic version of at most 64 characters.'
-          }
-
-      - name: Checkout immutable release source
+      - name: Check out the release source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.SOURCE_COMMIT }}
+          ref: ${{ inputs.source_commit }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Assert selected source commit
-        shell: pwsh
-        run: |
-          $checkedOutCommit = (git rev-parse HEAD).Trim()
-          if ($LASTEXITCODE -ne 0) {
-            throw 'git rev-parse failed while checking the selected source commit.'
-          }
-          if ($checkedOutCommit -cne $env:SOURCE_COMMIT) {
-            throw "Checked out $checkedOutCommit instead of the selected source commit."
-          }
+      - run: '[[ $(git rev-parse HEAD) == "$SOURCE_COMMIT" ]]'
 
       - name: Set up pinned uv and Python
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
@@ -78,101 +73,84 @@ jobs:
           activate-environment: true
           enable-cache: false
 
-      - name: Build Windows launcher and release archive
-        shell: pwsh
-        run: |
-          & ./build_launcher.ps1 -ReleaseId $env:RELEASE_ID -FrontendSha256 $env:FRONTEND_SHA256 -SourceCommit $env:SOURCE_COMMIT
-          if ($LASTEXITCODE -ne 0) {
-            throw 'build_launcher.ps1 failed.'
-          }
-
-      - name: Verify accepted archive digest
-        shell: pwsh
-        run: |
-          $archivePath = Join-Path $PWD 'dist/CatLabel-release.zip'
-          $archiveDigest = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($archiveDigest -cne $env:ARCHIVE_SHA256) {
-            throw "Built archive digest $archiveDigest does not match the accepted Linux digest."
-          }
-
-      - name: Smoke test native Windows launcher
-        shell: pwsh
-        run: |
-          $launcherPath = Join-Path $PWD 'dist/CatLabel-Launcher.exe'
-          & $launcherPath --help
-          if ($LASTEXITCODE -ne 0) {
-            throw 'CatLabel-Launcher.exe --help failed.'
-          }
-
-          $installationRoot = Join-Path $env:RUNNER_TEMP 'catlabel-release-smoke'
-          $env:CATLABEL_DATA_DIR = Join-Path $installationRoot 'data'
-          & $launcherPath --installation-root $installationRoot --setup-only
-          if ($LASTEXITCODE -ne 0) {
-            throw 'CatLabel-Launcher.exe setup-only smoke test failed.'
-          }
-
-      - name: Verify active release metadata and feature markers
-        shell: pwsh
-        run: |
-          $installationRoot = Join-Path $env:RUNNER_TEMP 'catlabel-release-smoke'
-          $activeStatePath = Join-Path $installationRoot 'active.json'
-          if (-not (Test-Path -LiteralPath $activeStatePath -PathType Leaf)) {
-            throw 'The launcher did not create active release state.'
-          }
-          $activeState = Get-Content -LiteralPath $activeStatePath -Raw | ConvertFrom-Json
-          if ($activeState.active -cne $env:ARCHIVE_SHA256) {
-            throw 'The active release digest does not match the accepted archive digest.'
-          }
-
-          $selectedSlot = Join-Path (Join-Path $installationRoot '.releases') $env:ARCHIVE_SHA256
-          $manifestPath = Join-Path $selectedSlot 'release-manifest.json'
-          if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-            throw 'The selected release slot manifest is missing.'
-          }
-          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-          if ($manifest.source_commit -cne $env:SOURCE_COMMIT) {
-            throw 'The selected release manifest source_commit does not match the requested commit.'
-          }
-          if ($manifest.frontend_sha256 -cne $env:FRONTEND_SHA256) {
-            throw 'The selected release manifest frontend_sha256 does not match the accepted frontend digest.'
-          }
-          if ($manifest.release_id -cne $env:RELEASE_ID) {
-            throw 'The selected release manifest release_id does not match the requested release ID.'
-          }
-
-          $bootstrapState = Join-Path $selectedSlot '.bootstrap-state'
-          foreach ($marker in @('.mcp-enabled', '.headless-enabled')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $bootstrapState $marker) -PathType Leaf)) {
-              throw "The selected release is missing its $marker feature marker."
-            }
-          }
-
-      - name: Prepare checksummed release assets
-        shell: pwsh
-        run: |
-          $launcherPath = Join-Path $PWD 'dist/CatLabel-Launcher.exe'
-          $releaseArchive = Join-Path $PWD 'dist/CatLabel-release.zip'
-          $namedArchive = Join-Path $PWD "dist/CatLabel-$env:RELEASE_ID.zip"
-
-          $launcherDigest = (Get-FileHash -LiteralPath $launcherPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          Copy-Item -LiteralPath $releaseArchive -Destination $namedArchive
-          $namedArchiveDigest = (Get-FileHash -LiteralPath $namedArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($namedArchiveDigest -cne $env:ARCHIVE_SHA256) {
-            throw 'The named release archive differs from the verified archive.'
-          }
-
-          [System.IO.File]::WriteAllText("$launcherPath.sha256", "$launcherDigest`n", [System.Text.Encoding]::ASCII)
-          [System.IO.File]::WriteAllText("$namedArchive.sha256", "$namedArchiveDigest`n", [System.Text.Encoding]::ASCII)
-
-      - name: Upload Windows release assets
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: runner.os == 'Linux'
         with:
-          name: windows-release-assets
+          node-version-file: .node-version
+
+      - name: Compare the committed frontend with its source
+        if: runner.os == 'Linux'
+        run: |
+          npm install --global npm@11.16.0
+          cd frontend
+          npm ci
+          npm run build -- --outDir "$RUNNER_TEMP/frontend" --emptyOutDir
+          diff --recursive --brief "$RUNNER_TEMP/frontend" dist
+
+      - name: Build the Windows launcher
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build_launcher.ps1 -ReleaseId $env:RELEASE_ID -FrontendSha256 $env:FRONTEND_SHA256 -SourceCommit $env:SOURCE_COMMIT
+
+      - name: Build the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          uv pip install --require-hashes --requirement launcher-requirements.lock
+          options=(--source-commit "$SOURCE_COMMIT" --release-id "$RELEASE_ID" --frontend-sha256 "$FRONTEND_SHA256")
+          python -m tools.build_release "${options[@]}" --output dist/CatLabel-release.zip
+          python -m tools.build_appimage "${options[@]}" --output "dist/${{ matrix.launcher }}"
+
+      - name: Compare the application ZIP with the accepted one
+        run: '[[ $(cat dist/CatLabel-release.zip.sha256) == "$ARCHIVE_SHA256" ]]'
+
+      - name: Fetch the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --dir "$RUNNER_TEMP/previous" --pattern 'CatLabel-*.zip*'
+          mv "$RUNNER_TEMP"/previous/CatLabel-*.zip "$RUNNER_TEMP/previous/previous.zip"
+          mv "$RUNNER_TEMP"/previous/CatLabel-*.zip.sha256 "$RUNNER_TEMP/previous/previous.zip.sha256"
+
+      - name: Install, start, update and roll back
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          BROWSER: 'true'
+        run: |
+          python -m tools.rehearse_release --launcher "dist/${{ matrix.launcher }}" \
+            --archive-sha256 "$ARCHIVE_SHA256" --previous "$RUNNER_TEMP/previous/previous.zip"
+
+      - name: Name the assets and their checksums
+        run: |
+          cd dist
+          cp CatLabel-release.zip "CatLabel-$RELEASE_ID.zip"
+          for asset in "CatLabel-$RELEASE_ID.zip" "${{ matrix.launcher }}"; do
+            python -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$asset" | tr -d '\r' > "$asset.sha256"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-assets-${{ runner.os }}
           path: |
-            dist/CatLabel-Launcher.exe
-            dist/CatLabel-Launcher.exe.sha256
-            dist/CatLabel-${{ env.RELEASE_ID }}.zip
-            dist/CatLabel-${{ env.RELEASE_ID }}.zip.sha256
+            dist/${{ matrix.launcher }}
+            dist/${{ matrix.launcher }}.sha256
+            dist/CatLabel-${{ inputs.release_id }}.zip
+            dist/CatLabel-${{ inputs.release_id }}.zip.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  scripts:
+    # The scripts are the only way to install on these systems.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - name: Install with every add-on
+        run: bash run.sh --setup-only --install-mcp --install-ai

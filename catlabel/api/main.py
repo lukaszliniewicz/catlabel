@@ -24,7 +24,8 @@ from ..core.paths import (
 )
 from ..core.release_artifacts import load_release_manifest, verify_artifact_directory
 from ..core.runtime_lease import RuntimeLease
-from ..core.server_security import ServerSecurity
+from ..core.server_security import LOOPBACK_HOSTS, ServerSecurity
+from ..printing.admission import printer_admission
 from ..rendering.browser import close_browser_renderer
 from ..services.agent_context import build_agent_context
 from ..services.artifacts import ArtifactError, ArtifactStore
@@ -260,6 +261,27 @@ def health_check():
     if identity is None:
         return {"status": "ok"}
     return {"status": "ok", "release": identity}
+
+
+def _can_quit(request: Request) -> bool:
+    """Only the computer that runs CatLabel may stop it, and only if it stops as a whole."""
+    client = request.client.host if request.client else ""
+    # Behind a proxy on this computer, every client seems to be here.
+    is_here = client in LOOPBACK_HOSTS and request.url.hostname in LOOPBACK_HOSTS
+    return is_here and hasattr(app.state, "stop_server")
+
+
+@app.get("/api/quit", tags=["Diagnostics"])
+def quit_status(request: Request):
+    return {"available": _can_quit(request), "printing": printer_admission.is_busy}
+
+
+@app.post("/api/quit", tags=["Diagnostics"])
+def quit_application(request: Request):
+    if not _can_quit(request):
+        raise HTTPException(403, "CatLabel can only be stopped where it was started.")
+    app.state.stop_server()
+    return {"status": "stopping"}
 
 
 @app.get("/api/agent/context")

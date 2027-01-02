@@ -54,9 +54,8 @@ def environment_identity(root: Path, environment: str) -> str:
     _validate_environment(environment)
     pixi_hash = hashlib.sha256((root / "pixi.toml").read_bytes()).hexdigest()
     lock_hash = hashlib.sha256((root / "pixi.lock").read_bytes()).hexdigest()
-    identity_version = "v2" if sys.platform == "win32" else "v1"
     canonical = (
-        f"catlabel-bootstrap-{identity_version}\n{BOOTSTRAP_VERSION}\n{environment}\n"
+        f"catlabel-bootstrap-v2\n{BOOTSTRAP_VERSION}\n{environment}\n"
         f"{pixi_hash}\n{lock_hash}\n"
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -86,11 +85,7 @@ def verify_runtime(environment: str) -> None:
     if environment in HEADLESS_ENVIRONMENTS:
         playwright = importlib.import_module("playwright.sync_api")
         with playwright.sync_playwright() as playwright_runtime:
-            executable = Path(playwright_runtime.chromium.executable_path)
-            if not executable.is_file():
-                raise RuntimeError(
-                    f"Playwright Chromium executable is missing: {executable}"
-                )
+            # Its executable_path names the full Chromium, and only the small one is here.
             browser = playwright_runtime.chromium.launch(headless=True)
             browser.close()
 

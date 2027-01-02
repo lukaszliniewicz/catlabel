@@ -13,6 +13,9 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  PYTHONUTF8: '1'
+
 jobs:
   checks:
     strategy:
@@ -54,7 +57,7 @@ jobs:
           if ($parseErrors.Count) { $parseErrors; exit 1 }
       - name: Bootstrap shell lint
         if: runner.os == 'Linux'
-        run: shellcheck run.sh
+        run: shellcheck run.sh packaging/linux/AppRun
       - name: Linux complete static, test and scratch-build gate
         if: runner.os == 'Linux'
         run: python -m tools.check --lane full --report check-results/static.json

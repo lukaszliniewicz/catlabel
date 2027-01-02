@@ -48,11 +48,12 @@ pip/Pixi manifests; `--write` deliberately regenerates them.
 
 The backend document/edit models generate checked-in JSON schemas and frontend
 contract types. Run `python -m tools.sync_document_contract --check` to detect
-drift, or without arguments after an intentional model change.
+drift, or with `--write` after an intentional model change.
 
-Refresh the hash-locked checker and complete development environments explicitly:
+Refresh the hash-locked launcher, checker and development environments explicitly:
 
 ```sh
+uv pip compile launcher-requirements.txt --universal --python-version 3.11 --generate-hashes --output-file launcher-requirements.lock
 uv pip compile --group dev --python-version 3.11 --universal --generate-hashes --output-file requirements-dev.lock
 uv pip compile pyproject.toml --extra launcher --extra headless --extra ai --extra mcp --group dev --python-version 3.11 --universal --generate-hashes --output-file requirements-check.lock
 ```
@@ -64,16 +65,8 @@ unversioned latest tools.
 
 ## Static policy
 
-The expected source/check diagnostic baseline is empty. `checks/debt.json` stores
-individual diagnostic fingerprints if a reviewed migration needs temporary debt;
-it cannot grant an allowance by total count. Removing one error cannot pay for
-another. Formatting debt includes source hashes, and cycle entries identify the
-complete component membership. Broad disabled rules or ignored source paths are
-not acceptable fixes.
-
-`--write-baseline` is an explicit local Linux migration operation, rejected in CI.
-Review every changed allowance and remove resolved entries. New tooling and strict
-contracts must not acquire baseline allowances.
+Every finding of the static lane fails the check. Broad disabled rules or ignored
+source paths are not acceptable fixes.
 
 Ruff checks the maintained Python, tests and stubs for Python 3.11. basedpyright
 uses standard mode generally and strict mode for the contracts named in

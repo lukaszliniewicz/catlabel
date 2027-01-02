@@ -53,7 +53,6 @@ class MCPBootstrapRuntimeTests(unittest.TestCase):
         for environment in ("mcp-headless", "ai-mcp-headless"):
             with self.subTest(environment=environment):
                 playwright = mock.MagicMock()
-                playwright.sync_playwright.return_value.__enter__.return_value.chromium.executable_path = "/fixture/chromium"
                 with (
                     mock.patch.object(bootstrap_runtime.sys, "version_info", (3, 11)),
                     mock.patch.object(bootstrap_runtime.sys, "platform", "linux"),
@@ -64,9 +63,6 @@ class MCPBootstrapRuntimeTests(unittest.TestCase):
                             runtime if name == "playwright.sync_api" else mock.Mock()
                         ),
                     ) as importer,
-                    mock.patch.object(
-                        bootstrap_runtime.Path, "is_file", return_value=True
-                    ),
                 ):
                     bootstrap_runtime.verify_runtime(environment)
 
@@ -147,7 +143,10 @@ class MCPLauncherTests(unittest.TestCase):
                 )
             )
             self.assertTrue(
-                any("playwright install chromium" in item for item in commands)
+                any(
+                    "playwright install --only-shell chromium" in item
+                    for item in commands
+                )
             )
             self.assertTrue(all(item.endswith("\t<unset>") for item in commands))
             self.assertFalse(any("python -m catlabel" in item for item in commands))

@@ -42,7 +42,7 @@ case "$state" in
     *) echo 'CATLABEL_BOOTSTRAP_STATE_DIR must be an absolute path.' >&2; exit 2 ;;
 esac
 export CATLABEL_DATA_DIR="$data" PIXI_HOME="$data/pixi_home" PIXI_CACHE_DIR="$data/pixi_cache"
-export PIXI_NO_CONFIG=1 PLAYWRIGHT_BROWSERS_PATH=0
+export PIXI_NO_CONFIG=1 PLAYWRIGHT_BROWSERS_PATH="$data/playwright-browsers"
 version=0.72.2
 case "$(uname -s):$(uname -m)" in
     Linux:x86_64)
@@ -92,9 +92,9 @@ fi
 if (( mcp_enabled )); then
     if (( ai_enabled )); then environment=ai-mcp-headless; else environment=mcp-headless; fi
 fi
-identity="$(printf 'catlabel-bootstrap-v1\n%s\n%s\n%s\n%s\n' "$version" "$environment" \
+identity="$(printf 'catlabel-bootstrap-v2\n%s\n%s\n%s\n%s\n' "$version" "$environment" \
     "$(hash_file "$root/pixi.toml")" "$(hash_file "$root/pixi.lock")" | hash_input)"
-stamp="$data/bootstrap-$environment-$identity.sha256"
+stamp="$state/bootstrap-$environment-$identity.sha256"
 pixi="$root/bin/pixi"
 python="$root/.pixi/envs/$environment/bin/python"
 saved_identity=''
@@ -117,7 +117,7 @@ if ! mkdir -- "$lock" 2>/dev/null; then
     for candidate in "$lock"/pid-*; do
         if [[ -f "$candidate" ]]; then
             if [[ -n "$owner_file" ]]; then
-                echo 'Setup lock has multiple owners. Close setup processes before recovery.' >&2
+                echo "Close every CatLabel setup, and then remove this folder: $lock" >&2
                 exit 3
             fi
             owner_file="$candidate"
@@ -128,7 +128,11 @@ if ! mkdir -- "$lock" 2>/dev/null; then
         # The owner-specific filename prevents a competing recovery process
         # from removing a newly acquired lock after this stale owner is gone.
         rm -- "$owner_file"; rmdir -- "$lock"; mkdir -- "$lock"
-    else echo 'Another setup is running. Retry when it finishes.' >&2; exit 3; fi
+    else
+        echo 'Another setup is running. Try again when it has finished.' >&2
+        echo "If none is running, remove this folder first: $lock" >&2
+        exit 3
+    fi
 fi
 owner_file="$lock/pid-$$"
 printf '%s\n' "$$" > "$owner_file"
@@ -166,7 +170,7 @@ if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (
         "$pixi" install --environment "$environment" --locked
     fi
     if (( headless_enabled )); then
-        "$pixi" run --environment "$environment" --locked --no-install python -m playwright install chromium
+        "$pixi" run --environment "$environment" --locked --no-install python -m playwright install --only-shell chromium
     fi
     "$pixi" run --environment "$environment" --locked --no-install \
         python -m tools.bootstrap_runtime --root "$root" --environment "$environment" --stamp "$stamp"

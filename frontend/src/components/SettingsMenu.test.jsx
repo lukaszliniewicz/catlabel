@@ -2,18 +2,22 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { useStore } from '../store';
+import * as apiClient from '../utils/apiClient';
 import { readPreferences } from '../utils/preferences';
 import SettingsMenu from './SettingsMenu';
 
 let root;
+let quitStatus;
 let container;
 const original = useStore.getState();
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
+  quitStatus = { available: false, printing: false };
+  vi.spyOn(apiClient, 'apiJson').mockImplementation(async (url, options) => options?.method === 'POST' ? { status: 'stopping' } : quitStatus);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(() => root.unmount()); container.remove(); useStore.setState(original, true); });
+afterEach(async () => { await act(() => root.unmount()); container.remove(); useStore.setState(original, true); vi.restoreAllMocks(); });
 const click = text => act(() => [...container.querySelectorAll('button, label')].find(item => item.textContent === text).click());
 
 test('appearance and dithering are remembered, and anything odd in storage is ignored', async () => {
@@ -66,4 +70,23 @@ test('Escape closes only the menu, and an entry closes it too', async () => {
   await click('Settings'); await click('Connect AI harness');
   expect(openHarness).toHaveBeenCalledOnce();
   expect(menu.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('CatLabel can be stopped only where it was started, and says what stops with it', async () => {
+  const pressIn = (text) => act(() => [...document.body.querySelectorAll('[role=dialog] button')].find(item => item.textContent === text).click());
+  await act(() => useStore.setState({ items: [{ id: 'new', type: 'text', text: 'New' }] }));
+  await act(() => root.render(<SettingsMenu onOpenHarness={() => {}} />));
+  await click('Settings');
+  expect(container.textContent).not.toContain('Quit CatLabel');
+  quitStatus = { available: true, printing: true };
+  await click('Settings'); await click('Settings'); await click('Quit CatLabel');
+  const dialog = document.querySelector('[role=dialog]');
+  expect(dialog.textContent).toContain('A label is being printed.');
+  expect(dialog.textContent).toContain('This browser keeps a copy');
+  apiClient.apiJson.mockRejectedValueOnce(new Error('Not now'));
+  await pressIn('Quit');
+  expect(dialog.textContent).toContain('Not now');
+  await pressIn('Quit');
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(document.querySelector('[role=alert]').textContent).toContain('CatLabel is closed.');
 });

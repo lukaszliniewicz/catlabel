@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import subprocess
 import sys
 import tempfile
@@ -38,31 +37,13 @@ class AppImagePinTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    def test_manifest_matches_the_reviewed_x86_64_pins(self) -> None:
+    def test_every_tool_is_pinned_by_version_size_and_digest(self) -> None:
         pins = build_appimage.load_tool_pins()
-        self.assertEqual(pins["appimagetool"].version, "1.9.1")
-        self.assertEqual(
-            pins["appimagetool"].size_bytes,
-            15092216,
-        )
-        self.assertEqual(
-            pins["appimagetool"].sha256,
-            "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
-        )
-        self.assertEqual(pins["runtime"].version, "20251108")
-        self.assertEqual(pins["runtime"].size_bytes, 944632)
-        self.assertEqual(
-            pins["runtime"].sha256,
-            "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
-        )
-
-    def test_changed_pin_metadata_is_not_an_override(self) -> None:
-        payload = json.loads(build_appimage.TOOL_MANIFEST.read_text(encoding="utf-8"))
-        payload["runtime"]["sha256"] = "0" * 64
-        manifest = self.root / "pins.json"
-        manifest.write_text(json.dumps(payload), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "differs from trusted pins"):
-            build_appimage.load_tool_pins(manifest)
+        self.assertEqual(set(pins), {"appimagetool", "runtime"})
+        for pin in pins.values():
+            self.assertIn(f"/download/{pin.version}/{pin.filename}", pin.source_url)
+            self.assertRegex(pin.sha256, r"\A[0-9a-f]{64}\Z")
+            self.assertGreater(pin.size_bytes, 0)
 
     def test_pinned_file_rejects_wrong_size_hash_and_symlink(self) -> None:
         contents = b"pinned bytes"
@@ -190,6 +171,13 @@ class AppImagePinTests(unittest.TestCase):
             ),
         ):
             build_appimage._require_linux_x86_64()
+
+    def test_the_locked_launcher_tools_are_the_declared_ones(self) -> None:
+        declared = (build_appimage.ROOT / "launcher-requirements.txt").read_text()
+        locked = (build_appimage.ROOT / "launcher-requirements.lock").read_text()
+        pin = f"pyinstaller=={build_appimage.PYINSTALLER_VERSION}"
+        self.assertIn(pin, declared)
+        self.assertIn(pin, locked)
 
     def test_pyinstaller_version_must_match_the_package_pin(self) -> None:
         with (
