@@ -23,9 +23,9 @@ from ..core.resource_limits import (
     validate_render_budget,
 )
 from ..core.threads import run_in_thread
+from ..rendering.browser import render_via_browser_async
 from ..rendering.image_payload import decode_image_payloads
 from ..rendering.owned_decode import add_copies, decode_owned
-from ..rendering.template import render_via_browser_async
 from . import printers, projects
 from .artifacts import PREVIEW_OWNER, ArtifactStore
 from .documents import (

@@ -1,9 +1,8 @@
-"""Portable checks with an explicit, diagnostic-specific migration baseline."""
+"""Run the same checks on every system."""
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -11,30 +10,13 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ["catlabel", "launcher.py", "tools", "tests", "typings"]
-BASELINE = ROOT / "checks" / "debt.json"
 AUDIT_EXCEPTIONS = ROOT / "checks" / "audit-exceptions.json"
-
-
-def fingerprint(record: dict[str, Any]) -> str:
-    """Positions intentionally remain exact: moving existing debt needs review."""
-    return json.dumps(record, sort_keys=True, ensure_ascii=False)
-
-
-def compare_debt(
-    current: list[dict[str, Any]], allowed: list[dict[str, Any]]
-) -> tuple[list[str], int]:
-    actual = Counter(fingerprint(record) for record in current)
-    previous = Counter(fingerprint(record) for record in allowed)
-    additions = list((actual - previous).elements())
-    resolved = sum((previous - actual).values())
-    return additions, resolved
 
 
 def check_environment() -> dict[str, str]:
@@ -49,7 +31,8 @@ def run(command: list[str], cwd: Path = ROOT) -> subprocess.CompletedProcess[str
         command,
         cwd=cwd,
         env=check_environment(),
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
         check=False,
     )
@@ -127,13 +110,7 @@ def collect_static(*, typing: bool = True) -> dict[str, list[dict[str, Any]]]:
     for line in (formatted.stdout + formatted.stderr).splitlines():
         if line.startswith("Would reformat: "):
             path = line.removeprefix("Would reformat: ")
-            source = (ROOT / path).read_text(encoding="utf-8")
-            findings["format"].append(
-                {
-                    "path": Path(path).as_posix(),
-                    "sha256": hashlib.sha256(source.encode()).hexdigest(),
-                }
-            )
+            findings["format"].append({"path": Path(path).as_posix()})
     if formatted.returncode == 1 and not findings["format"]:
         raise RuntimeError("Formatter failed without recognizable diagnostics")
     if typing:
@@ -395,11 +372,6 @@ def main() -> int:
         default="full",
     )
     parser.add_argument(
-        "--write-baseline",
-        action="store_true",
-        help="Explicit reviewed migration only; never CI",
-    )
-    parser.add_argument(
         "--without-typing",
         action="store_true",
         help="Native matrix lane; Linux owns the typing gate",
@@ -408,8 +380,6 @@ def main() -> int:
         "--report", type=Path, help="Write complete uncapped current diagnostics"
     )
     args = parser.parse_args()
-    if args.write_baseline and args.lane in ("audit", "browser"):
-        parser.error("--write-baseline applies only to static diagnostics")
     try:
         check_versions()
         if args.lane == "audit":
@@ -430,30 +400,11 @@ def main() -> int:
             raise RuntimeError(details or "Public documentation check failed")
         current = collect_static(typing=not args.without_typing)
         write_report(args.report, current)
-        if args.write_baseline:
-            if args.without_typing or os.environ.get("CI"):
-                raise RuntimeError(
-                    "Baseline writes require a complete local Linux review"
-                )
-            if sys.platform != "linux":
-                raise RuntimeError(
-                    "Capture the shared baseline in the Linux check environment"
-                )
-            BASELINE.parent.mkdir(parents=True, exist_ok=True)
-            BASELINE.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
-            print(
-                "Wrote diagnostic-specific baseline; review its diff before committing."
-            )
-        allowed = json.loads(BASELINE.read_text(encoding="utf-8"))
-        passed = True
         for tool, records in current.items():
-            added, resolved = compare_debt(records, allowed.get(tool, []))
-            print(
-                f"{tool}: {len(records)} current, {len(added)} new, {resolved} resolved"
-            )
-            for record in added:
+            print(f"{tool}: {len(records)}")
+            for record in records:
                 print(record)
-            passed = not added and passed
+        passed = not any(current.values())
         if args.lane in ("fast", "full"):
             passed = test_and_build(args.lane) and passed
         return 0 if passed else 1

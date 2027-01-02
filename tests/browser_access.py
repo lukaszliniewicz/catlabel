@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
 
-from catlabel.rendering.template import close_browser_renderer, render_via_browser_async
+from catlabel.rendering.browser import close_browser_renderer, render_via_browser_async
 from catlabel.services.documents import create_document
 from tests.browser_support import EditorTestCase
 

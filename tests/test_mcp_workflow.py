@@ -21,9 +21,8 @@ from sqlalchemy import create_engine
 from sqlmodel import Session, SQLModel
 
 from catlabel.core.models import LabelPreset
-from catlabel.rendering.browser_stream import RenderError
+from catlabel.rendering.browser import RenderBusyError, RenderError
 from catlabel.rendering.image_payload import decode_image_payloads
-from catlabel.rendering.template import RenderBusyError
 from catlabel.services import printers
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import (

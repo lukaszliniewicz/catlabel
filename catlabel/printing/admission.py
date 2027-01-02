@@ -24,6 +24,11 @@ class DeviceAdmission:
         self._claimed_addresses: set[str] = set()
         self._lock = Lock()
 
+    @property
+    def is_busy(self) -> bool:
+        with self._lock:
+            return bool(self._claimed_addresses)
+
     @asynccontextmanager
     async def claim(self, address: str) -> AsyncGenerator[str, None]:
         """Claim an address until the async context exits or is cancelled."""

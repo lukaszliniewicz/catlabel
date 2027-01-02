@@ -42,7 +42,7 @@ case "$state" in
     *) echo 'CATLABEL_BOOTSTRAP_STATE_DIR must be an absolute path.' >&2; exit 2 ;;
 esac
 export CATLABEL_DATA_DIR="$data" PIXI_HOME="$data/pixi_home" PIXI_CACHE_DIR="$data/pixi_cache"
-export PIXI_NO_CONFIG=1 PLAYWRIGHT_BROWSERS_PATH=0
+export PIXI_NO_CONFIG=1 PLAYWRIGHT_BROWSERS_PATH="$data/playwright-browsers"
 version=0.72.2
 case "$(uname -s):$(uname -m)" in
     Linux:x86_64)
@@ -92,19 +92,23 @@ fi
 if (( mcp_enabled )); then
     if (( ai_enabled )); then environment=ai-mcp-headless; else environment=mcp-headless; fi
 fi
-identity="$(printf 'catlabel-bootstrap-v1\n%s\n%s\n%s\n%s\n' "$version" "$environment" \
+identity="$(printf 'catlabel-bootstrap-v2\n%s\n%s\n%s\n%s\n' "$version" "$environment" \
     "$(hash_file "$root/pixi.toml")" "$(hash_file "$root/pixi.lock")" | hash_input)"
-stamp="$data/bootstrap-$environment-$identity.sha256"
+stamp="$state/bootstrap-$environment-$identity.sha256"
 pixi="$root/bin/pixi"
 python="$root/.pixi/envs/$environment/bin/python"
 saved_identity=''
 if [[ -f "$stamp" ]]; then saved_identity="$(cat "$stamp")"; fi
+# Chromium is in the data directory, which can be another one than last time.
+browser_stamp="$PLAYWRIGHT_BROWSERS_PATH/.verified-$identity"
+needs_browser=0
+if (( headless_enabled )) && [[ ! -f "$browser_stamp" ]]; then needs_browser=1; fi
 if (( diagnose )); then
     echo "Code: $root"
     echo "Data: $data"
     echo "Platform: $target; Pixi: $version; environment: $environment"
     if verified_binary "$pixi"; then echo 'Bootstrap binary: verified'; else echo 'Bootstrap binary: missing or invalid'; fi
-    if [[ -f "$python" && "$saved_identity" == "$identity" ]]; then echo 'Environment: previously verified for the current lock'
+    if [[ -f "$python" && "$saved_identity" == "$identity" ]] && (( ! needs_browser )); then echo 'Environment: previously verified for the current lock'
     else echo 'Environment: setup or repair required'; fi
     exit 0
 fi
@@ -117,7 +121,7 @@ if ! mkdir -- "$lock" 2>/dev/null; then
     for candidate in "$lock"/pid-*; do
         if [[ -f "$candidate" ]]; then
             if [[ -n "$owner_file" ]]; then
-                echo 'Setup lock has multiple owners. Close setup processes before recovery.' >&2
+                echo "Close every CatLabel setup, and then remove this folder: $lock" >&2
                 exit 3
             fi
             owner_file="$candidate"
@@ -128,7 +132,11 @@ if ! mkdir -- "$lock" 2>/dev/null; then
         # The owner-specific filename prevents a competing recovery process
         # from removing a newly acquired lock after this stale owner is gone.
         rm -- "$owner_file"; rmdir -- "$lock"; mkdir -- "$lock"
-    else echo 'Another setup is running. Retry when it finishes.' >&2; exit 3; fi
+    else
+        echo 'Another setup is running. Try again when it has finished.' >&2
+        echo "If none is running, remove this folder first: $lock" >&2
+        exit 3
+    fi
 fi
 owner_file="$lock/pid-$$"
 printf '%s\n' "$$" > "$owner_file"
@@ -156,7 +164,7 @@ if ! verified_binary "$pixi"; then
     download=''
 fi
 if [[ ! -x "$pixi" ]]; then chmod 755 -- "$pixi"; fi
-if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (( install_headless || install_ai || install_mcp )); then
+if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (( needs_browser || install_headless || install_ai || install_mcp )); then
     rm -f -- "$stamp"
     if (( repair )); then
         echo "Repairing the locked $environment environment..."
@@ -166,10 +174,11 @@ if (( repair )) || [[ ! -f "$python" || "$saved_identity" != "$identity" ]] || (
         "$pixi" install --environment "$environment" --locked
     fi
     if (( headless_enabled )); then
-        "$pixi" run --environment "$environment" --locked --no-install python -m playwright install chromium
+        "$pixi" run --environment "$environment" --locked --no-install python -m playwright install --only-shell chromium
     fi
     "$pixi" run --environment "$environment" --locked --no-install \
         python -m tools.bootstrap_runtime --root "$root" --environment "$environment" --stamp "$stamp"
+    if (( headless_enabled )); then mkdir -p -- "$PLAYWRIGHT_BROWSERS_PATH"; printf '1\n' > "$browser_stamp"; fi
 fi
 if (( headless_enabled )); then printf '1\n' > "$state/.headless-enabled"
 elif (( skip_headless )); then rm -f -- "$state/.headless-enabled"; fi

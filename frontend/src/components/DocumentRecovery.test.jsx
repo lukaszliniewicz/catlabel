@@ -134,3 +134,17 @@ test('recovering over unsaved edits asks first and never replaces later ones', a
   await click('Recover'); await choose('Replace and recover');
   expect(useStore.getState()).toMatchObject({ currentProjectId: null, items: [{ id: 'recovered' }], isDocumentDirty: true });
 });
+
+test('others can tell whether a copy of the unsaved changes exists', async () => {
+  vi.useFakeTimers();
+  await mount();
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('The storage is full.'); });
+  await edit('first');
+  await act(() => vi.advanceTimersByTime(600));
+  expect(useStore.getState().hasDraftFailed).toBe(true);
+  write.mockRestore();
+  await edit('second');
+  await act(() => vi.advanceTimersByTime(600));
+  expect(useStore.getState().hasDraftFailed).toBe(false);
+  expect(stored()).toEqual({ own: 'second' });
+});

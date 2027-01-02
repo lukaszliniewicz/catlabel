@@ -5,4 +5,26 @@ case "${XDG_DATA_HOME:-}" in
     /*) data_home=$XDG_DATA_HOME ;;
     *) data_home=${HOME:?HOME is required}/.local/share ;;
 esac
-exec "$app_dir/usr/bin/CatLabel-Launcher" --installation-root "$data_home/catlabel" "$@"
+root="$data_home/catlabel"
+launcher="$app_dir/usr/bin/CatLabel-Launcher"
+if [ -t 1 ] || [ "$#" -gt 0 ]; then
+    exec "$launcher" --installation-root "$root" "$@"
+fi
+# A file manager shows no terminal, so say elsewhere what happens.
+tell() {
+    notify-send --app-name=CatLabel --icon=catlabel CatLabel "$1" 2>/dev/null || true
+}
+mkdir -p "$root"
+log="$root/launcher.log"
+if [ -f "$root/active.json" ]; then
+    tell 'CatLabel is starting and will open in your browser.'
+else
+    tell 'CatLabel is being set up. This takes a few minutes, and then it opens in your browser.'
+fi
+if "$launcher" --installation-root "$root" >"$log" 2>&1; then
+    exit 0
+else
+    status=$?
+    tell "CatLabel stopped because of an error. The details are in $log"
+    exit "$status"
+fi

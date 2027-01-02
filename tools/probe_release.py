@@ -11,7 +11,6 @@ import socket
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -19,6 +18,25 @@ from catlabel.core.release_artifacts import (
     load_release_manifest,
     verify_artifact_directory,
 )
+
+# A proxy for the internet cannot reach this computer.
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _fetch(address: str, headers: dict[str, str], limit: int) -> bytes:
+    request = urllib.request.Request(address, headers=headers)
+    with _opener.open(request, timeout=5) as response:
+        return response.read(limit)
+
+
+def _check_mcp(connection: dict[str, object]) -> None:
+    if connection.get("error") or not connection.get("enabled"):
+        reason = connection.get("error") or "It is not enabled."
+        raise RuntimeError(f"The add-on for AI agents did not start. {reason}")
+
+
+def _last_lines(log: Path, count: int = 50) -> str:
+    return "\n".join(log.read_text("utf-8", errors="replace").splitlines()[-count:])
 
 
 def probe(
@@ -48,7 +66,10 @@ def probe(
     token = secrets.token_urlsafe(32)
     environment = {
         key: os.environ[key]
-        for key in ("PATH", "HOME", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR")
+        for key in (
+            *("PATH", "HOME", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR"),
+            *("CATLABEL_MCP_ENABLED", "PLAYWRIGHT_BROWSERS_PATH"),
+        )
         if key in os.environ
     }
     environment.update(
@@ -61,13 +82,13 @@ def probe(
         PYTHON_DOTENV_DISABLED="1",
         LITELLM_MODE="PROD",
         LITELLM_LOCAL_MODEL_COST_MAP="True",
-        PLAYWRIGHT_BROWSERS_PATH="0",
     )
     data_directory.mkdir(parents=True, exist_ok=True)
     process: subprocess.Popen[bytes] | None = None
     deadline = time.monotonic() + deadline_seconds
     headers = {"X-CatLabel-Client": "1", "Authorization": f"Bearer {token}"}
-    with (data_directory / "candidate-startup.log").open("wb") as log:
+    log_path = data_directory / "candidate-startup.log"
+    with log_path.open("wb") as log:
         try:
             process = subprocess.Popen(
                 [
@@ -93,28 +114,31 @@ def probe(
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Candidate health acceptance deadline exceeded")
                 try:
-                    request = urllib.request.Request(
-                        endpoint + "/api/health", headers=headers
+                    health = json.loads(
+                        _fetch(endpoint + "/api/health", headers, 16_384)
                     )
-                    with urllib.request.urlopen(request, timeout=1) as response:
-                        health = json.loads(response.read(16_384))
                     break
-                except urllib.error.URLError:
+                except OSError:  # Not listening yet, or slow on its first answer.
                     time.sleep(0.1)
             if health != {"status": "ok", "release": expected_identity}:
                 raise ValueError(
                     "Candidate health identity differs from selected artifact"
                 )
-            with urllib.request.urlopen(
-                urllib.request.Request(endpoint + "/", headers=headers), timeout=5
-            ) as response:
-                index = response.read(2 * 1024 * 1024 + 1)
+            if environment.get("CATLABEL_MCP_ENABLED") == "1":
+                answer = _fetch(endpoint + "/api/harness/connection", headers, 16_384)
+                _check_mcp(json.loads(answer))
+            index = _fetch(endpoint + "/", headers, 2 * 1024 * 1024 + 1)
             if (
                 hashlib.sha256(index).hexdigest()
                 != manifest.files["frontend/dist/index.html"]
             ):
                 raise ValueError("Served frontend differs from selected artifact")
             verify_artifact_directory(root, manifest)
+        except BaseException:
+            log.flush()
+            # The directory with the log is removed when this ends.
+            print("The new version said:\n" + _last_lines(log_path), file=sys.stderr)
+            raise
         finally:
             if process is not None and process.poll() is None:
                 process.terminate()

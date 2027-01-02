@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import io
 import os
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import launcher
 from catlabel.core.release_artifacts import ReleaseManifest
+from catlabel.core.release_slots import DamagedReleaseError
 from catlabel.core.runtime_lease import RuntimeBusyError
 
 
@@ -22,16 +25,25 @@ class LauncherTests(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.data = self.root / "data"
         self.current = SimpleNamespace(
+            archive_sha256="c" * 64,
             path=self.root / "accepted",
             manifest=SimpleNamespace(release_id="accepted-1"),
         )
         environment = mock.patch.dict(os.environ, {}, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
+        # No test may show a message on the desktop of whoever runs it.
+        notify = mock.patch.object(launcher, "_notify")
+        self.notify = notify.start()
+        self.addCleanup(notify.stop)
 
     def invoke(self, *options: str) -> int:
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            return launcher.main(["--installation-root", str(self.root), *options])
+        output, errors = io.StringIO(), io.StringIO()
+        try:
+            with redirect_stdout(output), redirect_stderr(errors):
+                return launcher.main(["--installation-root", str(self.root), *options])
+        finally:
+            self.output, self.errors = output.getvalue(), errors.getvalue()
 
     def invoke_bundle_install(
         self,
@@ -77,17 +89,14 @@ class LauncherTests(unittest.TestCase):
         with (
             mock.patch.object(launcher, "load_active", return_value=self.current),
             mock.patch.object(launcher, "activate_artifact") as activate,
-            mock.patch.object(launcher, "_bundled_artifact") as bundle,
             mock.patch.object(launcher, "run_app", return_value=8) as run,
         ):
             self.assertEqual(self.invoke(), 8)
         run.assert_called_once_with(self.current.path, self.data, [])
         activate.assert_not_called()
-        bundle.assert_not_called()
 
-    def test_failed_selected_update_preserves_local_release_and_drops_addon_changes(
-        self,
-    ) -> None:
+    def test_a_failed_update_keeps_the_release_and_drops_addon_changes(self) -> None:
+        artifact = ("--artifact", str(self.root / "a.zip"), "--sha256", "a" * 64)
         with (
             mock.patch.object(launcher, "load_active", return_value=self.current),
             mock.patch.object(
@@ -95,19 +104,182 @@ class LauncherTests(unittest.TestCase):
             ),
             mock.patch.object(launcher, "run_app", return_value=0) as run,
         ):
-            self.assertEqual(
-                self.invoke(
-                    "--artifact",
-                    str(self.root / "candidate.zip"),
-                    "--sha256",
-                    "a" * 64,
-                    "--install-ai",
-                    "--setup-only",
+            self.assertEqual(self.invoke(*artifact, "--install-ai"), 0)
+            run.assert_called_once_with(self.current.path, self.data, [])
+            run.reset_mock()
+            self.assertEqual(self.invoke(*artifact, "--setup-only"), 1)
+            run.assert_not_called()
+            self.assertIn("The update failed: bad artifact", self.errors)
+            self.assertIn("CatLabel accepted-1 is still in use", self.errors)
+
+    def _damaged(self, digest: str = "c" * 64) -> DamagedReleaseError:
+        reason = ValueError("run.sh differs from the release")
+        return DamagedReleaseError(digest, self.current.path, reason)
+
+    def test_a_damaged_release_is_explained_and_can_be_left(self) -> None:
+        previous = SimpleNamespace(
+            path=self.root / "previous",
+            manifest=SimpleNamespace(release_id="previous-1"),
+        )
+        with (
+            mock.patch.object(launcher, "load_active", side_effect=self._damaged()),
+            mock.patch.object(launcher, "rollback", return_value=previous),
+            mock.patch.object(
+                launcher, "activate_artifact", return_value=self.current
+            ) as activate,
+            mock.patch.object(launcher, "run_app", return_value=0) as run,
+        ):
+            for options in ((), ("--diagnose",), ("--mcp-doctor",)):
+                self.assertEqual(self.invoke(*options), 1)
+                self.assertIn("run.sh differs from the release", self.errors)
+                self.assertIn("--rollback", self.errors)
+            run.assert_not_called()
+
+            self.assertEqual(self.invoke("--rollback"), 0)
+            self.assertEqual(run.call_args.args[0], previous.path)
+
+            artifact = ("--artifact", "a.zip", "--sha256", "a" * 64)
+            self.assertEqual(self.invoke(*artifact), 0)
+            activate.assert_called_once()
+            self.assertEqual(run.call_args.args[0], self.current.path)
+
+    def test_a_launcher_repairs_only_the_release_that_it_contains(self) -> None:
+        bundle = self.root / "CatLabel-release.zip"
+        for digest, repaired in (("b" * 64, True), ("c" * 64, False)):
+            damaged = self._damaged(digest)
+            with (
+                self.subTest(repaired=repaired),
+                mock.patch.object(launcher, "load_active", side_effect=damaged),
+                mock.patch.object(
+                    launcher, "_bundled_artifact", return_value=(bundle, "b" * 64)
                 ),
-                0,
-            )
-        run.assert_called_once_with(self.current.path, self.data, ["--setup-only"])
-        self.assertFalse(self.data.exists())
+                mock.patch.object(
+                    launcher, "activate_artifact", return_value=self.current
+                ) as activate,
+                mock.patch.object(launcher, "run_app", return_value=0),
+            ):
+                self.assertEqual(self.invoke(), 0 if repaired else 1)
+                self.assertEqual(activate.called, repaired)
+
+    def test_a_newer_launcher_offers_its_release_once(self) -> None:
+        bundle = self.root / "CatLabel-release.zip"
+        manifest = SimpleNamespace(release_id="bundled-2")
+        answers = mock.Mock(side_effect=["n", "y"])
+        with (
+            mock.patch.object(launcher, "load_active", return_value=self.current),
+            mock.patch.object(launcher, "read_archive_manifest", return_value=manifest),
+            mock.patch.object(launcher, "_bundled_artifact") as bundled,
+            mock.patch.object(
+                launcher, "activate_artifact", return_value=self.current
+            ) as activate,
+            mock.patch.object(launcher, "run_app", return_value=0),
+            mock.patch.object(launcher.sys, "stdin") as terminal,
+            mock.patch.object(launcher.platform, "system", return_value="Linux"),
+            mock.patch("builtins.input", answers),
+        ):
+            bundled.return_value = (bundle, "b" * 64)
+            terminal.isatty.return_value = False
+            self.invoke()
+            self.assertIn("contains CatLabel bundled-2", self.output)
+            self.assertIn("--update-bundled", self.output)
+            self.assertIn("contains CatLabel bundled-2", self.notify.call_args[0][0])
+            terminal.isatty.return_value = True
+            self.invoke()
+            self.invoke()
+            self.assertEqual(self.notify.call_count, 1)
+            self.assertEqual(answers.call_count, 1)
+            activate.assert_not_called()
+            bundled.return_value = (bundle, "d" * 64)
+            self.invoke()
+            activate.assert_called_once()
+
+    def test_a_release_that_was_rolled_back_is_not_offered_again(self) -> None:
+        (self.root / "previous").mkdir()
+        previous = SimpleNamespace(
+            archive_sha256="a" * 64,
+            path=self.root / "previous",
+            manifest=SimpleNamespace(release_id="previous-1"),
+        )
+        with (
+            mock.patch.object(launcher, "load_active", return_value=self.current),
+            mock.patch.object(launcher, "rollback", return_value=previous),
+            mock.patch.object(launcher, "run_app", return_value=0),
+        ):
+            self.invoke("--rollback")
+        declined = (self.root / launcher.DECLINED_RELEASE).read_text()
+        self.assertEqual(declined.strip(), self.current.archive_sha256)
+
+    def test_an_installation_goes_on_without_the_default_addon(self) -> None:
+        failure = subprocess.CalledProcessError(1, "run.sh")
+        bundle = self.root / "CatLabel-release.zip"
+        prepared: list[list[str]] = []
+
+        def activate(*arguments: Any) -> SimpleNamespace:
+            with mock.patch.object(launcher, "prepare_release") as prepare:
+                arguments[4](self.root / "slot")
+            prepared.append(prepare.call_args.args[2])
+            if "--install-mcp" in prepared[-1]:
+                raise failure
+            return self.current
+
+        with (
+            mock.patch.object(launcher, "load_active", return_value=None),
+            mock.patch.object(
+                launcher, "_bundled_artifact", return_value=(bundle, "b" * 64)
+            ),
+            mock.patch.object(launcher, "activate_artifact", side_effect=activate),
+            mock.patch.object(launcher, "run_app", return_value=0) as run,
+            mock.patch.object(launcher.sys, "frozen", True, create=True),
+        ):
+            self.assertEqual(self.invoke(), 0)
+            self.assertEqual(prepared, [["--install-mcp"], []])
+            run.assert_called_once()
+            self.assertIn("without it", self.errors)
+            # A person who asked for the add-on is told that it failed.
+            prepared.clear()
+            self.assertEqual(self.invoke("--install-mcp"), 1)
+            self.assertEqual(prepared, [["--install-mcp"]])
+
+    def test_a_failed_update_leaves_the_addons_of_a_kept_release_alone(self) -> None:
+        kept = self.root / "kept"
+        state = kept / ".bootstrap-state"
+        state.mkdir(parents=True)
+        chosen = {".headless-enabled", ".mcp-enabled"}
+        for name in chosen:
+            (state / name).write_text("1\n")
+        (self.current.path / ".bootstrap-state").mkdir(parents=True)
+        (self.current.path / ".bootstrap-state" / ".ai-enabled").touch()
+        seen: list[set[str]] = []
+
+        def activate(*arguments: Any) -> None:
+            arguments[4](kept)
+            seen.append({path.name for path in state.iterdir()})
+            raise ValueError("the probe failed")
+
+        with (
+            mock.patch.object(launcher, "load_active", return_value=self.current),
+            mock.patch.object(launcher, "activate_artifact", side_effect=activate),
+            mock.patch.object(launcher, "_bootstrap_command", return_value=["true"]),
+            mock.patch.object(launcher.subprocess, "run"),
+            mock.patch.object(launcher, "run_app", return_value=0),
+        ):
+            self.invoke("--artifact", "a.zip", "--sha256", "a" * 64)
+        self.assertEqual(seen, [{".ai-enabled"}])
+        self.assertEqual({path.name for path in state.iterdir()}, chosen)
+
+    def test_a_damaged_offer_does_not_stop_the_release_in_use(self) -> None:
+        bundle = self.root / "CatLabel-release.zip"
+        bundle.write_bytes(b"not a ZIP")
+        with (
+            mock.patch.object(launcher, "load_active", return_value=self.current),
+            mock.patch.object(
+                launcher, "_bundled_artifact", return_value=(bundle, "b" * 64)
+            ),
+            mock.patch.object(launcher, "run_app", return_value=0) as run,
+        ):
+            self.assertEqual(self.invoke(), 0)
+        run.assert_called_once()
+        self.assertIn("The release in this launcher cannot be read", self.errors)
 
     def test_busy_runtime_does_not_launch_a_second_server(self) -> None:
         with (
@@ -183,10 +355,14 @@ class LauncherTests(unittest.TestCase):
         (candidate / "run.sh").touch()
         (candidate / "run.ps1").touch()
         (candidate / "release-manifest.json").touch()
+        # The candidate may have been prepared before, with other add-ons.
+        (candidate / ".bootstrap-state").mkdir()
+        (candidate / ".bootstrap-state" / ".mcp-enabled").touch()
         with mock.patch.object(launcher.subprocess, "run") as run:
             launcher.prepare_release(
                 candidate, self.data, ["--skip-ai"], previous_state
             )
+        self.assertFalse((candidate / ".bootstrap-state" / ".mcp-enabled").exists())
         self.assertEqual(
             run.call_args.kwargs["env"]["CATLABEL_BOOTSTRAP_STATE_DIR"],
             str(candidate / ".bootstrap-state"),
@@ -205,6 +381,7 @@ class LauncherTests(unittest.TestCase):
         state.mkdir(parents=True)
         (candidate / "release-manifest.json").touch()
         (state / ".headless-enabled").touch()
+        (state / ".mcp-enabled").touch()
         manifest = ReleaseManifest(
             schema_version=1,
             release_id="candidate",
@@ -218,12 +395,19 @@ class LauncherTests(unittest.TestCase):
             mock.patch.object(launcher.platform, "system", return_value="Linux"),
             mock.patch.object(launcher.subprocess, "run") as run,
         ):
-            launcher.probe_release(candidate, manifest, self.data)
+            launcher.probe_release(candidate, self.data, manifest, self.root / "probe")
         self.assertEqual(
             run.call_args.args[0][0],
-            str(candidate / ".pixi" / "envs" / "headless" / "bin" / "python"),
+            str(candidate / ".pixi" / "envs" / "mcp-headless" / "bin" / "python"),
         )
-        self.assertNotIn("PYTHONPATH", run.call_args.kwargs["env"])
+        environment = run.call_args.kwargs["env"]
+        self.assertNotIn("PYTHONPATH", environment)
+        self.assertEqual(environment["CATLABEL_MCP_ENABLED"], "1")
+        self.assertEqual(environment["CATLABEL_DATA_DIR"], str(self.root / "probe"))
+        self.assertEqual(
+            environment["PLAYWRIGHT_BROWSERS_PATH"],
+            str(self.data / "playwright-browsers"),
+        )
 
     def test_mcp_config_uses_selected_release_state_and_returns_child_status(
         self,
@@ -273,7 +457,10 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse(run.call_args.kwargs["check"])
         child_environment = run.call_args.kwargs["env"]
         self.assertNotIn("PYTHONPATH", child_environment)
-        self.assertEqual(child_environment["PLAYWRIGHT_BROWSERS_PATH"], "0")
+        self.assertEqual(
+            child_environment["PLAYWRIGHT_BROWSERS_PATH"],
+            str(self.data / "playwright-browsers"),
+        )
         self.assertEqual(child_environment["CATLABEL_DATA_DIR"], str(self.data))
         self.assertEqual(child_environment["CATLABEL_BOOTSTRAP_STATE_DIR"], str(state))
         self.assertEqual(child_environment["CATLABEL_MCP_ENABLED"], "1")
@@ -359,20 +546,35 @@ class LauncherTests(unittest.TestCase):
             str(self.data / "playwright-browsers"),
         )
 
-    def test_windows_child_uses_data_directory_for_playwright_cache(self) -> None:
-        data_directory = self.root / "Data directory with spaces"
-        target = self.root / ".releases" / ("a" * 64) / ".pixi" / "deep"
-        with mock.patch.object(launcher.platform, "system", return_value="Windows"):
-            environment = launcher._child_environment(data_directory, target)
-        self.assertEqual(
-            environment["PLAYWRIGHT_BROWSERS_PATH"],
-            str(data_directory / "playwright-browsers"),
-        )
+    def test_all_releases_share_the_browser_in_the_data_directory(self) -> None:
+        for system in ("Windows", "Linux", "Darwin"):
+            with (
+                self.subTest(system),
+                mock.patch.object(launcher.platform, "system", return_value=system),
+            ):
+                environment = launcher._child_environment(self.data, self.root)
+                self.assertEqual(
+                    environment["PLAYWRIGHT_BROWSERS_PATH"],
+                    str(self.data / "playwright-browsers"),
+                )
 
-    def test_nonwindows_child_uses_hermetic_playwright_cache(self) -> None:
-        with mock.patch.object(launcher.platform, "system", return_value="Linux"):
-            environment = launcher._child_environment(self.data, self.root)
-        self.assertEqual(environment["PLAYWRIGHT_BROWSERS_PATH"], "0")
+    def test_an_older_release_goes_on_using_its_own_browser(self) -> None:
+        for library in ("lib/python3.11", "Lib"):
+            with self.subTest(library):
+                release = self.root / library.replace("/", "-")
+                package = f"{library}/site-packages/playwright/driver/package"
+                own = release / ".pixi/envs/headless" / package / ".local-browsers"
+                own.mkdir(parents=True)
+                shared = str(self.data / "playwright-browsers")
+
+                def path(release: Path = release) -> str:
+                    environment = launcher._child_environment(self.data, release)
+                    return environment["PLAYWRIGHT_BROWSERS_PATH"]
+
+                # A checkout keeps that folder when it is brought up to date.
+                self.assertEqual(path(), shared)
+                (release / "release-manifest.json").touch()
+                self.assertEqual(path(), "0")
 
     def test_mcp_missing_runtime_fails_without_launching_or_setup(self) -> None:
         target = self.current.path
@@ -443,7 +645,7 @@ class LauncherTests(unittest.TestCase):
                 mock.patch.object(launcher.platform, "system", return_value="Windows"),
                 mock.patch.object(launcher.subprocess, "run") as run,
             ):
-                launcher.prepare_release(self.root, self.data, [])
+                launcher.prepare_release(self.root, self.data, [], self.data)
                 self.assertEqual(run.call_args.args[0][0], "powershell.exe")
                 environment = run.call_args.kwargs["env"]
                 self.assertFalse(

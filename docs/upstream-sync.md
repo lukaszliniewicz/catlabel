@@ -37,7 +37,8 @@ compatibility; they do not establish physical output.
   unsupported records, and 129 profiles, 51 paper presets and 12 origins.
 - Executable generic families include Tiny,
   Tiny-prefixed, Luck (including PPA2L/PPA2LH), V5G, V5X, V5C,
-  Eleph/TSPL, ToPrint/HPRT ESC, ToPrint/TSPL, Instaprint Core, Funny LX and YK Astra P1 (Orgstra S001).
+  Eleph/TSPL, ToPrint/HPRT ESC, ToPrint/TSPL, Instaprint Core, Funny LX and YK Astra P1 (Orgstra S001 and
+  XEasyLabel HP6-C).
 - Source-backed detection by exact name, prefix and advertisement, with
   unsupported-model vetoes and no marketing-name guessing.
 - Tiny `line_eight`, `professional`, `esc_star`, and `esc_star_eight` packet

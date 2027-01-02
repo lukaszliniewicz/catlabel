@@ -161,7 +161,7 @@ class S001EncoderTests(unittest.TestCase):
         self.assertIs(
             behavior.default_image_pipeline.encoding, ImageEncoding.YK_ASTRA_P1_RAW
         )
-        self.assertEqual(behavior.supported_protocol_variants, ("s001",))
+        self.assertIn("s001", behavior.supported_protocol_variants)
         self.assertEqual(
             behavior.supported_paper_modes,
             (PaperMode.PLAIN, PaperMode.TAG, PaperMode.BLACK_TAG),

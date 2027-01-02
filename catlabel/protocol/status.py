@@ -17,6 +17,7 @@ class PrinterStatusCode(StrEnum):
     OVERHEATED = "overheated"
     LOW_BATTERY = "low_battery"
     RIBBON = "ribbon"
+    CUTTER = "cutter"
     BUSY = "busy"
     NOT_READY = "not_ready"
     PRINTER_ERROR = "printer_error"

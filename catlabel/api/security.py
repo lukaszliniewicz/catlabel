@@ -19,6 +19,16 @@ CLIENT_HEADER = "x-catlabel-client"
 SESSION_COOKIE = "catlabel_session"
 
 
+def _opens_the_editor(request: Request) -> bool:
+    """Tell a link that someone follows from a request that a website makes."""
+    return (
+        request.method == "GET"
+        and request.url.path in {"/", "/index.html"}
+        and request.headers.get("sec-fetch-mode") == "navigate"
+        and request.headers.get("sec-fetch-dest") == "document"
+    )
+
+
 class LocalSecurityMiddleware:
     def __init__(self, app: ASGIApp, settings: ServerSecurity) -> None:
         self.app = app
@@ -121,6 +131,7 @@ class LocalSecurityMiddleware:
         elif (
             headers.get("sec-fetch-site") == "cross-site"
             and origin not in self.settings.allowed_origins
+            and not _opens_the_editor(request)
         ):
             response = JSONResponse(
                 {"detail": "Cross-site requests are not allowed."}, status_code=403

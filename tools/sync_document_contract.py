@@ -66,7 +66,9 @@ def generate() -> dict[Path, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--check", action="store_true", help="report differences")
+    action.add_argument("--write", action="store_true", help="write the files again")
     arguments = parser.parse_args()
     for path, content in generate().items():
         if arguments.check:

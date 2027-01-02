@@ -113,6 +113,25 @@ class LocalSecurityTests(unittest.TestCase):
         )
         self.assertEqual(actions, [])
 
+    def test_a_link_on_another_site_opens_the_editor_and_nothing_else(self) -> None:
+        client, actions = client_for(ServerSecurity())
+        link = {
+            "Sec-Fetch-Site": "cross-site",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Dest": "document",
+        }
+        self.assertEqual(client.get("/", headers=link).status_code, 200)
+        for path, changed in (
+            ("/", {"Sec-Fetch-Dest": "iframe"}),
+            ("/", {"Sec-Fetch-Mode": "no-cors"}),
+            ("/api/action", CLIENT),
+        ):
+            with self.subTest(path=path, changed=changed):
+                response = client.get(path, headers=link | changed)
+                self.assertEqual(response.status_code, 403)
+        self.assertEqual(client.post("/", headers=link).status_code, 403)
+        self.assertEqual(actions, [])
+
     def test_explicit_dev_origin_preflight_and_cookie_access(self) -> None:
         settings = ServerSecurity(allowed_origins=("http://localhost:5173",))
         client, _actions = client_for(settings)

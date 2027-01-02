@@ -71,6 +71,8 @@ class _AstraP1Session(RuntimeSessionFake):
         if self.query_error is not None:
             raise self.query_error
         reply = self.query_replies.pop(0) if self.query_replies else None
+        if reply is not None and self.notification_handler is not None:
+            self.notification_handler(reply)
         self.query_matches.append(
             None if reply_complete is None or reply is None else reply_complete(reply)
         )
@@ -128,6 +130,19 @@ class S001RuntimeTests(unittest.IsolatedAsyncioTestCase):
             {"paper_type": 1, "width": 84, "length": 90, "color": 2},
         )
         self.assertIsNone(controller.runtime_capabilities())
+
+    async def test_the_newest_of_several_statuses_counts(self) -> None:
+        ready, paper_out = 0x0001, 0x0801
+        for statuses in ((ready, paper_out), (paper_out, ready)):
+            with self.subTest(statuses):
+                replies = b"".join(map(_status_packet, statuses))
+                session = _AstraP1Session(query_replies=(replies,))
+                controller = AstraP1RuntimeController()
+                session.connect_controller(controller)
+                await controller.probe_capabilities(session, timeout=0.1)
+                self.assertEqual(
+                    controller.debug_snapshot()["status_bits"], statuses[-1]
+                )
 
     async def test_status_unavailable_and_unusable_status_warn_without_inventing_capabilities(
         self,

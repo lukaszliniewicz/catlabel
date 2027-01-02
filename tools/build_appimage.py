@@ -19,7 +19,6 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parents[1]
 if __package__ in {None, ""}:
@@ -31,28 +30,10 @@ TOOL_MANIFEST = Path(__file__).with_name("appimage_tool.json")
 PYINSTALLER_VERSION = "6.21.0"
 DOWNLOAD_TIMEOUT_SECONDS = 30
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
-MAX_PIN_MANIFEST_BYTES = 16 * 1024
 MAX_SOURCE_BLOB_BYTES = 128 * 1024 * 1024
 MAX_SOURCE_TOTAL_BYTES = 512 * 1024 * 1024
 MAX_APPIMAGE_BYTES = 300 * 1024 * 1024
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
-
-_TRUSTED_TOOL_METADATA: dict[str, dict[str, object]] = {
-    "appimagetool": {
-        "filename": "appimagetool-x86_64.AppImage",
-        "version": "1.9.1",
-        "source_url": "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage",
-        "size_bytes": 15092216,
-        "sha256": "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
-    },
-    "runtime": {
-        "filename": "runtime-x86_64",
-        "version": "20251108",
-        "source_url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
-        "size_bytes": 944632,
-        "sha256": "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
-    },
-}
 
 _REQUIRED_SOURCE_BLOBS = (
     "launcher.py",
@@ -81,45 +62,10 @@ class PinnedTool:
     sha256: str
 
 
-class _DuplicateJSONKey(ValueError):
-    pass
-
-
-def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise _DuplicateJSONKey("duplicate JSON key")
-        result[key] = value
-    return result
-
-
-def load_tool_pins(manifest_path: Path | None = None) -> dict[str, PinnedTool]:
-    """Load the reviewed pin record and reject any unreviewed trust override."""
-    path = TOOL_MANIFEST if manifest_path is None else Path(manifest_path)
-    with path.open("rb") as stream:
-        payload = stream.read(MAX_PIN_MANIFEST_BYTES + 1)
-    if len(payload) > MAX_PIN_MANIFEST_BYTES:
-        raise ValueError("AppImage tool pin manifest is too large")
-    try:
-        decoded = json.loads(
-            payload.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError, _DuplicateJSONKey) as error:
-        raise ValueError("invalid AppImage tool pin manifest") from error
-    if decoded != _TRUSTED_TOOL_METADATA:
-        raise ValueError("AppImage tool pin manifest differs from trusted pins")
-    return {
-        name: PinnedTool(
-            name=name,
-            filename=cast(str, metadata["filename"]),
-            version=cast(str, metadata["version"]),
-            source_url=cast(str, metadata["source_url"]),
-            size_bytes=cast(int, metadata["size_bytes"]),
-            sha256=cast(str, metadata["sha256"]),
-        )
-        for name, metadata in _TRUSTED_TOOL_METADATA.items()
-    }
+def load_tool_pins() -> dict[str, PinnedTool]:
+    """Load the reviewed addresses, sizes and digests of the tools."""
+    pins = json.loads(TOOL_MANIFEST.read_text(encoding="utf-8"))
+    return {name: PinnedTool(name=name, **pin) for name, pin in pins.items()}
 
 
 def verify_pinned_file(

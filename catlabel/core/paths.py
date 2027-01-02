@@ -26,3 +26,4 @@ FRONTEND_DIRECTORY = (
 if not FRONTEND_DIRECTORY.is_absolute():
     raise ValueError("CATLABEL_FRONTEND_DIR must be an absolute path")
 LEGACY_FONTS_DIRECTORY = APPLICATION_ROOT / "fonts"
+BUNDLED_FONTS_DIRECTORY = APPLICATION_ROOT / "catlabel" / "assets" / "fonts"

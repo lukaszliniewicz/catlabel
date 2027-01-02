@@ -55,6 +55,7 @@ export default function DocumentRecovery() {
 
   const persist = useCallback(() => {
     const state = useStore.getState();
+    const report = hasFailed => { if (state.hasDraftFailed !== hasFailed) state.setDraftFailed(hasFailed); };
     try {
       if (state.isDocumentDirty) {
         const value = JSON.stringify({ draft_schema: 1, project_id: state.currentProjectId,
@@ -66,10 +67,12 @@ export default function DocumentRecovery() {
         localStorage.removeItem(ownKey);
       }
       setFailure(null);
+      report(false);
       return true;
     } catch (error) {
       const message = error.message || 'The browser cannot keep a copy of unsaved work. Save the design to keep your changes.';
       setFailure(previous => previous?.message === message ? previous : { message, isDismissed: false });
+      report(true);
       return false;
     }
   }, [ownKey]);

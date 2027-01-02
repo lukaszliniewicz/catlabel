@@ -29,6 +29,11 @@ _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _STATE_FIELDS = {"schema_version", "active", "previous"}
 _MAX_STATE_BYTES = 16 * 1024
 _MANIFEST_NAME = "release-manifest.json"
+# Longer names push the files of add-ons past the path length that Windows allows.
+_SLOT_NAME_LENGTH = 16
+# These belong to the installation, not to the release, and take minutes to make.
+_INSTALLED_DIRECTORIES = (".bootstrap-state", ".pixi", "bin")
+_KEPT_BACKUPS = 5
 
 
 class _DuplicateJSONKey(ValueError):
@@ -49,6 +54,15 @@ class InstalledRelease:
     archive_sha256: str
     path: Path
     manifest: ReleaseManifest
+
+
+class DamagedReleaseError(ValueError):
+    """An installed release has missing or changed files."""
+
+    def __init__(self, archive_sha256: str, path: Path, reason: Exception) -> None:
+        super().__init__(f"The installed files of CatLabel are damaged: {reason}")
+        self.archive_sha256 = archive_sha256
+        self.path = path
 
 
 def _require_sha256(value: object) -> str:
@@ -172,26 +186,23 @@ def _read_manifest(slot_path: Path) -> ReleaseManifest:
         raise ValueError("invalid release manifest") from error
 
 
+def _slot_path(releases: Path, digest: str) -> Path:
+    whole = releases / digest  # Versions up to 0.3.2 used the whole digest.
+    return whole if os.path.lexists(whole) else releases / digest[:_SLOT_NAME_LENGTH]
+
+
 def _load_slot(root: Path, archive_sha256: str) -> InstalledRelease:
     digest = _require_sha256(archive_sha256)
-    root = Path(root)
-    _require_real_directory(root)
-    releases = root / ".releases"
-    _require_real_directory(releases)
-    slot_path = releases / digest
-    _require_real_directory(slot_path)
-    manifest = _read_manifest(slot_path)
-    verify_artifact_directory(slot_path, manifest)
+    releases = Path(root) / ".releases"
+    slot_path = _slot_path(releases, digest)
+    try:
+        for directory in (root, releases, slot_path):
+            _require_real_directory(directory)
+        manifest = _read_manifest(slot_path)
+        verify_artifact_directory(slot_path, manifest)
+    except (OSError, ValueError) as error:
+        raise DamagedReleaseError(digest, slot_path, error) from error
     return InstalledRelease(digest, slot_path, manifest)
-
-
-def _active_release_from_bytes(
-    root: Path, raw_state: bytes | None
-) -> InstalledRelease | None:
-    if raw_state is None:
-        return None
-    active_digest, _ = _parse_state(raw_state)
-    return _load_slot(root, active_digest)
 
 
 def load_active(root: Path) -> InstalledRelease | None:
@@ -203,57 +214,81 @@ def load_active(root: Path) -> InstalledRelease | None:
         return None
     if not stat.S_ISDIR(root_mode):
         raise ValueError("release state root is not a real directory")
-    raw_state = _read_state_bytes(root)
-    return _active_release_from_bytes(root, raw_state)
+    try:
+        raw_state = _read_state_bytes(root)
+        active = None if raw_state is None else _parse_state(raw_state)[0]
+    except ValueError as error:
+        raise DamagedReleaseError("", root / ".releases", error) from error
+    return None if active is None else _load_slot(root, active)
 
 
-def _install_or_reuse_slot(
+def _install_slot(
     root: Path, releases: Path, archive: Path, archive_sha256: str
 ) -> InstalledRelease:
+    """Unpack a release, or repair one that is already there."""
     digest = _require_sha256(archive_sha256)
-    slot_path = releases / digest
-
+    slot_path = _slot_path(releases, digest)
+    stage, archive_manifest = extract_artifact(archive, digest, releases)
     try:
-        slot_path.lstat()
-    except FileNotFoundError:
-        slot_exists = False
-    else:
-        slot_exists = True
-
-    if slot_exists:
-        installed = _load_slot(root, digest)
-        verification_stage: Path | None = None
-        try:
-            verification_stage, archive_manifest = extract_artifact(
-                archive, digest, releases
-            )
-            if archive_manifest.to_dict() != installed.manifest.to_dict():
-                raise ValueError("existing release slot does not match the archive")
-            return installed
-        finally:
-            if verification_stage is not None:
-                shutil.rmtree(verification_stage, ignore_errors=True)
-
-    stage: Path | None = None
-    try:
-        stage, archive_manifest = extract_artifact(archive, digest, releases)
-        # The state lease serializes cooperating writers.  Refuse an already
-        # present destination rather than allowing rename to replace it.
-        try:
-            slot_path.lstat()
-        except FileNotFoundError:
-            pass
+        if os.path.lexists(slot_path):
+            with suppress(DamagedReleaseError):
+                installed = _load_slot(root, digest)
+                if installed.manifest.to_dict() == archive_manifest.to_dict():
+                    return installed
+            _replace_slot(slot_path, stage)
         else:
-            raise ValueError("release slot appeared during installation")
-        stage.rename(slot_path)
-        stage = None
-        installed = _load_slot(root, digest)
-        if installed.manifest.to_dict() != archive_manifest.to_dict():
-            raise ValueError("installed release manifest does not match the archive")
-        return installed
+            stage.rename(slot_path)
+        return _load_slot(root, digest)
     finally:
-        if stage is not None:
-            shutil.rmtree(stage, ignore_errors=True)
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def _replace_slot(slot_path: Path, stage: Path) -> None:
+    """Put fresh files in place of damaged ones, and keep what was installed there."""
+    moved: list[str] = []
+    try:
+        for name in _INSTALLED_DIRECTORIES:
+            with suppress(FileNotFoundError, NotADirectoryError):
+                (slot_path / name).rename(stage / name)
+                moved.append(name)
+        _cleanup_owned_directory(slot_path)
+        stage.rename(slot_path)
+    except BaseException:
+        # The next attempt needs them, and the stage is about to be removed.
+        for name in moved:
+            with suppress(OSError):
+                slot_path.mkdir(exist_ok=True)
+                (stage / name).rename(slot_path / name)
+        raise
+
+
+def _choose_previous(root: Path, selected: str, state: bytes | None) -> str | None:
+    """Find the release to return to: the last one that still has all its files."""
+    try:
+        candidates = _parse_state(state) if state is not None else ()
+    except ValueError:
+        return None
+    for digest in candidates:
+        if digest is not None and digest != selected:
+            with suppress(DamagedReleaseError):
+                return _load_slot(root, digest).archive_sha256
+    return None
+
+
+def _remove_old_releases(
+    releases: Path, data_directory: Path, kept: tuple[str | None, ...]
+) -> None:
+    """Keep what a rollback needs. Each release has its own Python environment."""
+    kept_paths = {_slot_path(releases, digest) for digest in kept if digest}
+    for path in releases.iterdir():
+        if path not in kept_paths:
+            shutil.rmtree(path, ignore_errors=True)
+    backups = (data_directory / "backups").glob("before-update-*.sqlite")
+    by_age = sorted(backups, key=lambda path: path.stat().st_mtime, reverse=True)
+    for backup in by_age[_KEPT_BACKUPS:]:
+        for suffix in ("", "-wal", "-shm"):
+            with suppress(OSError):
+                backup.with_name(backup.name + suffix).unlink()
 
 
 def _make_database_backup(data_directory: Path) -> Path | None:
@@ -349,8 +384,8 @@ def activate_artifact(
     with RuntimeLease(root / ".update-state"), RuntimeLease(data_directory):
         releases = _ensure_release_root(root)
         original_state = _read_state_bytes(root)
-        active = _active_release_from_bytes(root, original_state)
-        installed = _install_or_reuse_slot(root, releases, archive, digest)
+        previous = _choose_previous(root, digest, original_state)
+        installed = _install_slot(root, releases, archive, digest)
         expected_manifest = installed.manifest.to_dict()
 
         database_backup = _make_database_backup(data_directory)
@@ -369,18 +404,8 @@ def activate_artifact(
         finally:
             _cleanup_owned_directory(probe_directory)
 
-        previous_digest: str | None
-        if active is None:
-            previous_digest = None
-        elif active.archive_sha256 == digest:
-            if original_state is None:
-                previous_digest = None
-            else:
-                _, previous_digest = _parse_state(original_state)
-        else:
-            previous_digest = active.archive_sha256
-
-        _publish_state(root, original_state, _state_json(digest, previous_digest))
+        _publish_state(root, original_state, _state_json(digest, previous))
+        _remove_old_releases(releases, data_directory, (digest, previous))
         return installed
 
 
@@ -398,8 +423,7 @@ def rollback(root: Path, data_directory: Path) -> InstalledRelease:
         if previous_digest is None:
             raise ValueError("there is no previous release to restore")
 
-        # Validate both sides before publishing a code-only pointer swap.
-        _load_slot(root, active_digest)
+        # The release to leave may be damaged, which is a reason to go back.
         previous_release = _load_slot(root, previous_digest)
         _publish_state(
             root,

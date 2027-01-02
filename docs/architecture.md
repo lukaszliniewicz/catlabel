@@ -29,6 +29,10 @@ process. It has its own bearer credential and shares the host lifespan, renderer
 printer admission and executor. It does not start another hardware-owning server
 or introduce a second rendering engine. See [MCP](mcp.md) for the wire workflow.
 
+Labels for agents and the print API are drawn by `rendering/browser.py`: a headless
+browser opens the editor's own page in a private window, and the page draws one label
+per request. The browser is shared, and replaced when it stops answering.
+
 ## Layer responsibilities
 
 - `catlabel/vendors/` identifies devices and orchestrates a print requested by

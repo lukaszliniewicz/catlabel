@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 from sqlalchemy import create_engine
 from sqlmodel import SQLModel
 
-from catlabel.rendering.template import close_browser_renderer
+from catlabel.rendering.browser import close_browser_renderer
 from catlabel.services import printers, projects
 from catlabel.services.artifacts import ArtifactStore
 from catlabel.services.documents import create_document

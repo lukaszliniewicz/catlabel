@@ -28,7 +28,7 @@ class GenericCatalogTests(unittest.TestCase):
 
     def test_only_executable_generic_profiles_are_advertised(self) -> None:
         counts = Counter(model.protocol_family for model in self.registry.models)
-        self.assertEqual(len(self.registry.models), 132)
+        self.assertEqual(len(self.registry.models), 133)
         self.assertEqual(counts[ProtocolFamily.PHOMEMO_ESC], 2)
         self.assertEqual(counts[ProtocolFamily.LEGACY], 79)
         self.assertEqual(counts[ProtocolFamily.V5G], 14)
@@ -38,7 +38,7 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertNotIn(ProtocolFamily.ELEPH_HPRT_ESC, counts)
         self.assertEqual(counts[ProtocolFamily.INSTAPRINT_CORE], 1)
         self.assertEqual(counts[ProtocolFamily.FUNNY_LX], 1)
-        self.assertEqual(counts[ProtocolFamily.YK_ASTRA_P1], 1)
+        self.assertEqual(counts[ProtocolFamily.YK_ASTRA_P1], 2)
         self.assertNotIn(ProtocolFamily.DCK, counts)
 
     def test_the_advertisement_tells_v5x_printers_from_v5g_ones(self) -> None:

@@ -15,13 +15,8 @@ from pydantic import ValidationError
 
 from catlabel.api import routes_print
 from catlabel.core.resource_limits import ResourceLimitError
+from catlabel.rendering.browser import RenderBusyError, RendererStoppedError
 from catlabel.rendering.image_payload import decode_image_payloads
-from catlabel.rendering.template import (
-    BrowserRenderer,
-    RenderBusyError,
-    RendererStoppedError,
-    render_via_browser,
-)
 from catlabel.services import print_executor
 
 
@@ -394,13 +389,3 @@ class ImagePayloadTests(unittest.TestCase):
         ):
             decode_image_payloads(["AAAAA"])
         decode.assert_not_called()
-
-    def test_backend_render_limit_rejects_before_browser_creation(self) -> None:
-        with (
-            patch.object(
-                BrowserRenderer, "_ensure_browser", new=AsyncMock()
-            ) as ensure_browser,
-            self.assertRaises(ResourceLimitError),
-        ):
-            render_via_browser({"width": 10000, "height": 10000}, [{}])
-        ensure_browser.assert_not_awaited()

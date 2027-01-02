@@ -24,13 +24,8 @@ publication.
 ## Windows launcher
 
 `build_launcher.ps1 -ReleaseId RELEASE_ID -FrontendSha256 ACCEPTED_FRONTEND_DIGEST`
-builds the selected ZIP, then packages it with pinned PyInstaller. Native Windows
-launcher acceptance must be performed on Windows. The **Windows release assets** GitHub
-Actions workflow builds the launcher on a Windows runner and performs fresh
-installation with MCP and Chromium enabled. Dispatch it with the immutable commit,
-release ID, accepted frontend digest and the SHA-256 of the application ZIP built
-locally. It rejects a ZIP that differs from that accepted artifact. Download the
-`windows-release-assets` workflow artifact only after all steps pass.
+builds the selected ZIP, then packages it with the PyInstaller version locked in
+`launcher-requirements.lock`. Build it on Windows.
 
 ## Linux AppImage
 
@@ -38,7 +33,7 @@ Use Linux x86_64 with Python 3.11, Git, GNU binutils and the `file` utility,
 plus the pinned launcher requirements:
 
 ```sh
-python -m pip install --requirement launcher-requirements.txt
+python -m pip install --require-hashes --requirement launcher-requirements.lock
 python -m tools.build_appimage --source-commit COMMIT --release-id RELEASE_ID \
   --frontend-sha256 ACCEPTED_FRONTEND_DIGEST \
   --output dist/CatLabel-RELEASE_ID-x86_64.AppImage
@@ -57,10 +52,24 @@ runtime bundle. Build on an older supported Linux userland, and verify the froze
 launcher's shared-library requirements before advertising a compatibility floor.
 Check both ordinary/FUSE launch and extract-and-run as appropriate to the host.
 
-Publish the AppImage and its checksum sidecar, not build logs, private acceptance
-reports or diagnostic directories. Inspect installation, repeat launch, MCP
-configuration and explicit update/rollback on disposable data before release.
-The source ZIP and AppImage must identify the same source commit and frontend.
+## Release assets workflow
+
+The **Release assets** workflow on GitHub builds both launchers and tries them.
+Dispatch it with the immutable commit, the release ID, the accepted frontend digest
+and the SHA-256 of the application ZIP built locally. On Windows and Linux it
+
+- builds the ZIP again and stops if it differs from the accepted one. The ZIP is
+  stored without compression, so its bytes are the same on every system;
+- builds the launcher, and on Linux compares `frontend/dist` with a fresh build;
+- runs `python -m tools.rehearse_release`: a new installation with every default
+  add-on, start and quit, then the published release, the update to the new one,
+  the rollback and the update again.
+
+It also runs the installation script with every add-on on macOS and Linux ARM64.
+Download the two `release-assets` artifacts only after all jobs have passed.
+
+Publish the launchers, the ZIP and their checksum sidecars, and no build logs,
+private acceptance reports or diagnostic directories.
 
 ## Publication
 

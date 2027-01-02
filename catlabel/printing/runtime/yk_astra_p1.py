@@ -5,7 +5,8 @@
 # timiniprint/printing/runtime/yk_astra_p1.py
 # Local adaptations: probe_capabilities replaces device preparation; the live
 # listener consumes notifications before matching, so accumulated history is
-# not replayed; each payload start resets active tracking; stop clears buffers.
+# not replayed, and a status that it has heard is not taken again from the reply;
+# each payload start resets active tracking; stop clears buffers.
 
 from __future__ import annotations
 
@@ -71,6 +72,7 @@ class AstraP1RuntimeController(RuntimeController):
                 ),
             )
             return
+        heard_before = self._astra_state.last_status
         reply = await session.query_control_packet(
             pack_status_query(sequence=self._take_sequence()),
             timeout=max(1.0, timeout),
@@ -88,8 +90,11 @@ class AstraP1RuntimeController(RuntimeController):
             )
             return
         self._astra_state.status_probe_available = True
-        self._consume_status(session, status)
-        if self._astra_state.paper_query_on_valid and status.valid_paper:
+        if self._astra_state.last_status is heard_before:
+            self._consume_status(session, status)
+        # Otherwise the listener has it already, perhaps with a newer one behind it.
+        latest = self._astra_state.last_status or status
+        if self._astra_state.paper_query_on_valid and latest.valid_paper:
             await self._query_paper_details(session, timeout=timeout)
 
     async def wait_for_completion(

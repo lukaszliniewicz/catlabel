@@ -15,3 +15,7 @@ Selected post-release interfaces and detection corrections are adapted from
 3bd80bac89f8894e143ee867c63683b6c7f2f02b,
 761bf034ca0ea226f0913035c9fa2079ea2710e2 and
 361af97b7559fd7c8f77323b66ccd6a9388b6b44.
+
+The fonts in catlabel/assets/fonts are licensed under the SIL Open Font License,
+Version 1.1. Each licence is in catlabel/assets/fonts/licences. They come from
+github.com/google/fonts at d50d12f162efc7bde4ce60f64b03949c56c9f317.

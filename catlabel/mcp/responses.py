@@ -9,8 +9,7 @@ from typing import Any, cast
 from mcp.types import CallToolResult, TextContent
 from pydantic import ValidationError
 
-from ..rendering.browser_stream import RenderError
-from ..rendering.template import RenderBusyError
+from ..rendering.browser import RenderBusyError, RenderError
 from ..services.artifacts import ArtifactError
 from ..services.print_jobs import JobError
 from ..services.printers import ServiceError
