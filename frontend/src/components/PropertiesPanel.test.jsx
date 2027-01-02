@@ -81,7 +81,7 @@ test('default draft survives switching properties tabs and custom-font upload is
   const field = [...container.querySelectorAll('select')].find(input => input.name === 'intended_media_type');
   await act(() => { field.value = 'both'; field.dispatchEvent(new Event('change', { bubbles: true })); });
   await act(() => container.querySelector('[aria-label="Batch data"]').click());
-  await act(() => container.querySelector('[aria-label="Canvas and printer"]').click());
+  await act(() => container.querySelector('[aria-label="Label"]').click());
   expect([...container.querySelectorAll('select')].find(input => input.name === 'intended_media_type').value).toBe('both');
   expect(container.querySelector('button[aria-label="Upload custom font"]')).not.toBeNull();
 });

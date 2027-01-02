@@ -34,7 +34,7 @@ export default function CanvasArea() {
     deletePage,
     togglePageForPrint,
     selectedPagesForPrint,
-    printPages,
+    requestPrint,
     selectedPrinterInfo,
     currentDpi,
     paperKey,
@@ -63,7 +63,7 @@ export default function CanvasArea() {
     deletePage: state.deletePage,
     togglePageForPrint: state.togglePageForPrint,
     selectedPagesForPrint: state.selectedPagesForPrint,
-    printPages: state.printPages,
+    requestPrint: state.requestPrint,
     selectedPrinterInfo: state.selectedPrinterInfo,
     currentDpi: state.currentDpi,
     paperKey: state.printerProfile?.paper_preset,
@@ -171,7 +171,7 @@ export default function CanvasArea() {
                   isSelectedForPrint={isSelectedForPrint} rootRef={containerRef}
                   view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode: showsJoins, isRotated: runsAlong, printPx, marginPx, selectedIds }}
                   interactions={{ isPanning, ...interactions }}
-                  actions={{ setCurrentPage, togglePageForPrint, printPages, deletePage }} />
+                  actions={{ setCurrentPage, togglePageForPrint, requestPrint, deletePage }} />
               );
             })}
           </div>

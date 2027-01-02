@@ -4,14 +4,13 @@ import React, { useState, useEffect, useId, useRef } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import {
-  Sliders, Printer, Database, Sparkles, Loader2
+  Sliders, Tag, Database, Sparkles, Loader2
 } from 'lucide-react';
 import TemplateSettings from './properties/TemplateSettings';
 import ElementSettings from './properties/ElementSettings';
 import SelectionSettings from './properties/SelectionSettings';
 import CanvasObjectList from './properties/CanvasObjectList';
 import CanvasSettings from './properties/CanvasSettings';
-import PrinterSettings from './properties/PrinterSettings';
 import GlobalDefaults from './properties/GlobalDefaults';
 import BatchDataPanel from './BatchDataPanel';
 import { useAiRequest } from './useAiRequestOwner';
@@ -141,7 +140,7 @@ export default function PropertiesPanel() {
       <div className="flex shrink-0 border-b border-neutral-200 dark:border-neutral-800" role="tablist" aria-label="Properties sections">
         {[
           { id: 'element', label: 'Element and layout', Icon: Sliders },
-          { id: 'canvas', label: 'Canvas and printer', Icon: Printer },
+          { id: 'canvas', label: 'Label', Icon: Tag },
           { id: 'data', label: 'Batch data', Icon: Database },
           { id: 'assistant', label: isAssistantBusy ? 'AI assistant, working' : 'AI assistant', Icon: isAssistantBusy ? Loader2 : Sparkles }
         ].map(({ id, label, Icon }, index, tabs) => (
@@ -166,10 +165,9 @@ export default function PropertiesPanel() {
       </div>
       <div role="tabpanel" id={`${tabId}-panel-${activeTab}`} aria-labelledby={`${tabId}-tab-${activeTab}`} className="p-6 overflow-y-auto flex-1 flex flex-col gap-6">
 
-        {/* === CANVAS & PRINTER TAB === */}
+        {/* === LABEL TAB === */}
         {activeTab === 'canvas' && <>
           <CanvasSettings multCopies={multCopies} setMultCopies={setMultCopies} />
-          <PrinterSettings />
           <GlobalDefaults localSettings={localSettings} setLocalSettings={setLocalSettings} />
         </>}
 

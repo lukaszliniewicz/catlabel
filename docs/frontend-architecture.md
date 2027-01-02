@@ -49,9 +49,15 @@ Saving checks the structure of a design; the render budget applies only to previ
 and printing.
 
 The checked-in TypeScript document contract is generated from the backend schema.
-External saved revisions produce a reload notice without replacing a dirty canvas
-or resetting its undo history. Managed images load through the authenticated API
+`OutsideChangeNotice` says when somebody else has saved the open design, without replacing
+a dirty canvas or resetting its undo history. Managed images load through the authenticated API
 client and release temporary blob URLs after decoding.
+
+`TopBar` holds what should never need looking for: the design and its state, undo, zoom,
+the printer and Print. `PrintPanel` holds everything that decides what comes out of the
+printer. What Print sends, and why it cannot, is worked out in `domain/printRequest.js`;
+the store keeps the last result (`lastPrintReceipt`) and the last failure (`printProblem`).
+Appearance and dithering belong to the browser and are kept by `utils/preferences.js`.
 
 ## Safety boundaries
 

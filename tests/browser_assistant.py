@@ -111,10 +111,10 @@ class AssistantTests(EditorTestCase):
         self.assertTrue(sent[1]["image_url"]["url"].startswith("data:image/png"))
 
         # Other settings, and a closed panel, used to end the request in silence.
-        page.get_by_role("tab", name="Canvas and printer").click()
+        page.get_by_role("tab", name="Label").click()
         expect(page.get_by_role("tab", name="AI assistant, working")).to_be_visible()
         page.set_viewport_size({"width": 1100, "height": 900})
-        expect(page.get_by_role("tab", name="Canvas and printer")).to_be_hidden()
+        expect(page.get_by_role("tab", name="Label")).to_be_hidden()
         element = design["items"][0]["id"]
         self.model.answer(op="update_element", id=element, patch={"text": "Plum"})
         self.model.requests.get(timeout=30)

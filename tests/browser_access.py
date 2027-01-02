@@ -101,6 +101,7 @@ class DamagedCredentialTests(EditorTestCase):
     def test_the_editor_opens_and_says_why_harnesses_cannot_connect(self) -> None:
         self.page.goto(self.url)
         self.page.get_by_role("button", name="Start designing").click()
+        self.page.get_by_role("button", name="Settings").click()
         self.page.get_by_role("button", name="Connect AI harness").click()
         panel = self.page.get_by_role("dialog", name="Connect AI harness")
         expect(panel.get_by_role("alert")).to_contain_text(

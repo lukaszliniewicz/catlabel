@@ -40,6 +40,7 @@ const InlineEdit = ({ initialValue, onSave, onCancel }) => {
       e.preventDefault();
       submit(val.trim());
     } else if (e.key === 'Escape') {
+      e.stopPropagation(); // Leave the name, not the drawer around it.
       submit('');
     }
   };

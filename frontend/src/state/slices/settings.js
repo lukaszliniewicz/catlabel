@@ -4,14 +4,14 @@ import { apiFetch, apiJson, isArrayPayload, isObjectPayload } from '../../utils/
 import { errorMessage } from '../errors';
 import { scaleItem } from '../../domain/geometry';
 import { buildTemplateHtml } from '../../domain/normalization';
+import { readPreferences, storePreferences } from '../../utils/preferences';
 
 // Text may get another size with other fonts, but nobody has edited the design.
 const REMEASURED = { history: 'skip', document: 'remeasured' };
 
 export const createSettingsSlice = (set, get) => ({
-  theme: 'auto',
-  dither: true,
-  setDither: (val) => set({ dither: val }),
+  ...readPreferences(),
+  setDither: (dither) => { set({ dither }); storePreferences(get()); },
   fonts: [],
   labelPresets: [],
   addresses: [],
@@ -173,7 +173,7 @@ export const createSettingsSlice = (set, get) => ({
       set({ apiError: errorMessage(e, 'Failed to upload the font file.') });
     }
   },
-  setTheme: (theme) => set({ theme }),
+  setTheme: (theme) => { set({ theme }); storePreferences(get()); },
   setSettings: (settings) => set({ settings }),
   updateSettingsAPI: async (newSettings) => {
     const previous = get();

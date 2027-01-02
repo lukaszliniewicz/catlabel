@@ -3,11 +3,11 @@ import { useStore } from '../store';
 import { serializeCanvasDocument } from '../domain/document';
 import { newId } from '../utils/newId';
 import ConfirmActionDialog from './ConfirmActionDialog';
+import { bannerButton, bannerClass } from './styles';
 
 // Every visit keeps its draft under a key of its own, which begins like this.
 const DRAFT_KEY = 'catlabel_document_draft_v1';
 const MAX_DRAFT_CHARACTERS = 1_500_000;
-const BUTTON = 'min-h-9 border border-neutral-500 px-3 text-sm hover:bg-amber-100 dark:hover:bg-amber-900';
 
 const parseDraft = raw => {
   try {
@@ -134,16 +134,14 @@ export default function DocumentRecovery() {
 
   const isFailing = failure && !failure.isDismissed;
   return <>
-    {(draft || isFailing) && <div className="shrink-0 space-y-2 border-b border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-50">
-      {draft && <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-64">{describe(draft)}{drafts.length > 1 && ` ${drafts.length - 1} more will be offered after this.`} {notice}</p>
-        {!draft.invalid && <button type="button" onClick={() => recover()} className={BUTTON}>Recover</button>}
-        <button type="button" onClick={discard} className={BUTTON}>Discard</button>
-      </div>}
-      {isFailing && <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-64">{failure.message}</p>
-        <button type="button" onClick={() => setFailure({ ...failure, isDismissed: true })} className={BUTTON}>Dismiss</button>
-      </div>}
+    {draft && <div role="status" className={bannerClass}>
+      <p className="min-w-0 flex-1 basis-64">{describe(draft)}{drafts.length > 1 && ` ${drafts.length - 1} more will be offered after this.`} {notice}</p>
+      {!draft.invalid && <button type="button" onClick={() => recover()} className={bannerButton}>Recover</button>}
+      <button type="button" onClick={discard} className={bannerButton}>Discard</button>
+    </div>}
+    {isFailing && <div role="alert" className={bannerClass}>
+      <p className="min-w-0 flex-1 basis-64">{failure.message}</p>
+      <button type="button" onClick={() => setFailure({ ...failure, isDismissed: true })} className={bannerButton}>Dismiss</button>
     </div>}
     {confirmation && <ConfirmActionDialog title="Replace your unsaved edits?" message="Recovering opens the earlier work in place of the edits you have not saved. Save them first if you want to keep them."
       actionLabel="Replace and recover" cancelLabel="Keep editing" onClose={() => setConfirmation(null)} onConfirm={() => recover(confirmation)} />}

@@ -44,9 +44,10 @@ const detailText = (value: unknown): string => {
     return value
       .map((item: unknown) => {
         if (isRecord(item)) {
-          return stringField(item, 'msg')
-            || stringField(item, 'message')
-            || detailText(item);
+          const problem = stringField(item, 'msg') || stringField(item, 'message');
+          const field: unknown = Array.isArray(item.loc) ? item.loc.at(-1) : undefined;
+          if (problem) return typeof field === 'string' && field !== 'body' ? `${field}: ${problem}` : problem;
+          return detailText(item);
         }
         return detailText(item);
       })
@@ -136,43 +137,52 @@ const isNetworkFetchError = (error: unknown): boolean => (
   || /failed to fetch|networkerror|network request failed|load failed/i.test(errorMessage(error) || '')
 );
 
+export interface PrintProblem {
+  message: string;
+  /** What the user can do about it. */
+  advice?: string;
+  /** For whoever looks for the cause. */
+  details?: string[];
+}
+
+const CHECK_PAPER = 'Look at what came out before you print again, or you may get labels twice.';
+
 export const describePrintError = async (
   error: unknown,
   healthCheck: () => boolean | Promise<boolean> = checkServerHealth,
-): Promise<string> => {
+): Promise<PrintProblem> => {
   if (error instanceof ApiRequestError) {
-    const lines = [error.message];
-    if (error.stage === 'frontend_request') {
-      lines.push('The browser stopped waiting, but the printer may still be working. Check the physical output before submitting again; retrying can produce duplicate labels.');
-    }
-    if (error.technicalDetail && error.technicalDetail !== error.message) {
-      lines.push(`Technical detail: ${error.technicalDetail}`);
-    }
-    if (error.suggestion) lines.push(`Next step: ${error.suggestion}`);
-
-    const reference = [
-      error.stage ? `stage: ${error.stage}` : null,
-      error.status ? `HTTP ${error.status}` : null,
-      error.errorId ? `reference: ${error.errorId}` : null,
-    ].filter(Boolean).join(', ');
-    if (reference) lines.push(`Diagnostic: ${reference}`);
-    return lines.join('\n\n');
+    const advice = [
+      error.stage === 'frontend_request'
+        ? `The browser stopped waiting, but the printer may still be working. ${CHECK_PAPER}` : undefined,
+      error.suggestion,
+    ].filter(Boolean).join(' ');
+    return {
+      message: error.message,
+      ...(advice ? { advice } : {}),
+      details: [
+        error.technicalDetail && error.technicalDetail !== error.message ? error.technicalDetail : null,
+        error.stage ? `Stage: ${error.stage}` : null,
+        error.status ? `HTTP ${error.status}` : null,
+        error.errorId ? `Reference: ${error.errorId}` : null,
+      ].filter(line => line !== null),
+    };
   }
 
   if (isNetworkFetchError(error)) {
-    const serverIsRunning = await healthCheck();
-    if (!serverIsRunning) {
-      return [
-        'The CatLabel server stopped responding while the print request was running.',
-        'Some labels may already have printed. Check the physical output before resubmitting; retrying can produce duplicates. Reopen CatLabel and check the launcher window for the underlying Python or Bluetooth error.',
-      ].join('\n\n');
-    }
-    return [
-      'The browser lost the print request, although the CatLabel server is responding again.',
-      'The printer may still be working. Check the physical output before resubmitting; retrying can produce duplicates. Check the launcher window for the underlying Bluetooth error.',
-      `Browser detail: ${errorMessage(error) || 'Network request failed'}`,
-    ].join('\n\n');
+    const details = [`Browser: ${errorMessage(error) || 'Network request failed'}`];
+    return await healthCheck()
+      ? {
+        message: 'The browser lost contact with CatLabel while it was printing.',
+        advice: `The printer may still be working. ${CHECK_PAPER} The CatLabel window shows any Bluetooth error.`,
+        details,
+      }
+      : {
+        message: 'CatLabel stopped while it was printing.',
+        advice: `Some labels may already have printed. ${CHECK_PAPER} Start CatLabel again; its window shows what went wrong.`,
+        details,
+      };
   }
 
-  return errorMessage(error) || 'An unknown print error occurred.';
+  return { message: errorMessage(error) || 'An unknown error occurred while printing.' };
 };

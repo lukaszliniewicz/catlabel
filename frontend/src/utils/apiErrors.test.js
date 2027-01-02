@@ -25,19 +25,20 @@ test('structured print errors retain the backend stage and cause', async () => {
   expect(error.stage).toBe('connect');
   expect(error.technicalDetail).toBe('Access is denied.');
 
-  const message = await describePrintError(error);
-  expect(message).toMatch(/Access is denied/);
-  expect(message).toMatch(/reference: deadbeef/);
-  expect(message).toMatch(/HTTP 503/);
+  expect(await describePrintError(error)).toEqual({
+    message: 'Could not connect to the printer.',
+    advice: 'Pair the printer first.',
+    details: ['Access is denied.', 'Stage: connect', 'HTTP 503', 'Reference: deadbeef'],
+  });
 });
 
 test('network failures distinguish a stopped server from an API error', async () => {
-  const message = await describePrintError(
+  const problem = await describePrintError(
     new TypeError('Failed to fetch'),
     async () => false,
   );
-  expect(message).toMatch(/server stopped responding/i);
-  expect(message).not.toMatch(/^Failed to fetch$/);
+  expect(problem.message).toBe('CatLabel stopped while it was printing.');
+  expect(problem.details).toEqual(['Browser: Failed to fetch']);
 });
 
 test('plain-text HTTP failures are still useful', async () => {
@@ -54,10 +55,9 @@ test('lost responses and timeouts warn about uncertain delivery', async () => {
     new TypeError('Failed to fetch'),
     new ApiRequestError('Request timed out.', { stage: 'frontend_request' }),
   ]) {
-    const message = await describePrintError(error, async () => true);
-    expect(message).toMatch(/physical output/i);
-    expect(message).toMatch(/duplicate/i);
-    expect(message).not.toMatch(/scan.*and retry/i);
+    const { advice } = await describePrintError(error, async () => true);
+    expect(advice).toContain('printer may still be working.');
+    expect(advice).toContain('you may get labels twice');
   }
 });
 
@@ -82,7 +82,7 @@ test('validation-list details remain readable', async () => {
     ] }),
   });
 
-  expect(error.message).toBe('Field required; Input should be a valid list');
+  expect(error.message).toBe('mac_address: Field required; images: Input should be a valid list');
 });
 
 test('malformed structured error metadata is narrowed defensively', async () => {

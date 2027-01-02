@@ -1,0 +1,24 @@
+import { useEffect, useRef, useState } from 'react';
+
+/** Open and close a small list. Escape closes only the list, not the panel around it, and goes back to its button. */
+export function usePopover() {
+  const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const press = event => { if (!ref.current?.contains(event.target)) setIsOpen(false); };
+    const key = event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setIsOpen(false);
+      ref.current?.querySelector('[aria-expanded]')?.focus();
+    };
+    document.addEventListener('pointerdown', press);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', press);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [isOpen]);
+  return { ref, isOpen, setIsOpen };
+}

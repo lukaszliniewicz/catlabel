@@ -29,7 +29,7 @@ export const createUiSlice = (set) => ({
   propertiesTab: 'canvas',
   setPropertiesTab: (tab) => set({ propertiesTab: tab }),
   /** Follow the selection, but leave the data and the assistant open while they are in use. */
-  showElementSettings: () => set(state => state.propertiesTab === 'canvas' ? { propertiesTab: 'element' } : state),
+  showElementSettings: () => set(state => ({ isPrintPanelOpen: false, ...(state.propertiesTab === 'canvas' ? { propertiesTab: 'element' } : {}) })),
   isNarrowLayout: initiallyNarrow,
   setLayoutViewport: (narrow) => set(state => state.isNarrowLayout === narrow ? state : {
     isNarrowLayout: narrow, isSidebarCollapsed: narrow, isPropertiesOpen: !narrow
@@ -37,6 +37,9 @@ export const createUiSlice = (set) => ({
   isSidebarCollapsed: initiallyNarrow,
   toggleSidebar: () => set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed,
     ...(state.isNarrowLayout && state.isSidebarCollapsed ? { isPropertiesOpen: false } : {}) })),
+  isPrintPanelOpen: false,
+  setPrintPanelOpen: open => set(state => ({ isPrintPanelOpen: open,
+    ...(open && state.isNarrowLayout ? { isSidebarCollapsed: true, isPropertiesOpen: false } : {}) })),
   isPropertiesOpen: !initiallyNarrow,
   toggleProperties: () => set((state) => ({ isPropertiesOpen: !state.isPropertiesOpen,
     ...(state.isNarrowLayout && !state.isPropertiesOpen ? { isSidebarCollapsed: true } : {}) })),

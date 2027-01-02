@@ -49,3 +49,10 @@ test('an element without a position can be moved like any other', () => {
   useStore.getState().hydrateCanvasState({ items: [{ id: 'lost', type: 'text', y: 4, children: null }] }, { resetHistory: true });
   expect(useStore.getState().items[0]).toMatchObject({ x: 0, y: 4 });
 });
+
+test('a mistyped number of copies cannot freeze the editor', () => {
+  useStore.getState().multiplyWorkspace(1e6);
+  expect(useStore.getState().items).toHaveLength(101);
+  useStore.getState().duplicateItem('group', 1e6, 1);
+  expect(useStore.getState().items).toHaveLength(201);
+});

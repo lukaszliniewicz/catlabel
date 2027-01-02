@@ -81,7 +81,7 @@ test('printing waits for changed settings and stops when they cannot be stored',
   await act(async () => { printing = useStore.getState().printPages([0]); });
   expect(useStore.getState().isPreparingForPrint).toBe(false);
   await pending[0].reject(new Error('offline')); await act(() => printing);
-  expect(useStore.getState()).toMatchObject({ isPreparingForPrint: false, apiError: expect.stringContaining('Nothing was printed') });
+  expect(useStore.getState()).toMatchObject({ isPreparingForPrint: false, printProblem: { message: expect.stringContaining('Nothing was printed') } });
   await act(async () => { printing = useStore.getState().printPages([0]); });
   await pending[1].resolve(); await act(() => printing);
   expect(useStore.getState().isPreparingForPrint).toBe(true);
@@ -106,9 +106,8 @@ test('PD01 explains its speed limitation without advertising an unsupported defa
   useStore.setState({ selectedPrinterInfo: { protocol_family: 'v5g', capabilities: {
     speed: { available: false }, density: { available: true, scale: 'raw', min: 1, max: 200, default: 130 } } } });
   await mount();
-  expect(container.textContent).toContain('does not expose a speed control');
-  expect(container.textContent).toContain('Density 130');
-  expect(container.textContent).not.toContain('Speed Auto');
+  expect(container.textContent).toContain('This printer chooses its own speed.');
+  expect(container.textContent).toContain('From 1 to 200, usually 130.');
   expect(container.querySelector('input[name=speed]')).toBeNull();
 });
 
@@ -117,7 +116,7 @@ test('a printer without a default darkness offers Auto and shows it', async () =
   await mount();
   const select = container.querySelector('select[name=energy]');
   expect(select.selectedOptions[0].textContent).toBe('Auto');
-  expect([...select.options].map(option => option.textContent)).toContain('3 - Normal');
+  expect([...select.options].map(option => option.textContent)).toContain('3, normal');
 });
 
 test('a printer with several papers of one type lets the user choose the exact one', async () => {

@@ -4,10 +4,11 @@ import Toolbar from './components/Toolbar';
 import CanvasArea from './components/CanvasArea';
 import CanvasCapture from './components/CanvasCapture';
 import PropertiesPanel from './components/PropertiesPanel';
-import DocumentHeader from './components/DocumentHeader';
 import DocumentRecovery from './components/DocumentRecovery';
-import DocumentStatus from './components/DocumentStatus';
+import OutsideChangeNotice from './components/OutsideChangeNotice';
+import PrintPanel from './components/PrintPanel';
 import ProjectSwitchDialog from './components/ProjectSwitchDialog';
+import TopBar from './components/TopBar';
 import LazyFeature from './components/LazyFeature';
 import HeadlessRenderer from './HeadlessRenderer';
 import { useStore } from './store';
@@ -19,10 +20,8 @@ const AIConfigModal = lazy(() => import('./components/AIConfigModal'));
 const LocalBatchRenderer = lazy(() => import('./components/LocalBatchRenderer'));
 
 function App() {
-  const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [isHarnessOpen, setIsHarnessOpen] = useState(false);
   const [siteTools, setSiteTools] = useState({ state: 'unavailable', count: 0 });
-  const [statusNeedsAttention, setStatusNeedsAttention] = useState(false);
   const theme = useStore((state) => state.theme);
   const fetchFonts = useStore((state) => state.fetchFonts);
   const settingsLoaded = useStore((state) => state.settingsLoaded);
@@ -37,16 +36,7 @@ function App() {
   const clearApiError = useStore((state) => state.clearApiError);
   const pendingProjectLoad = useStore(state => state.pendingProjectLoad);
   const completeOnboarding = useStore(state => state.completeOnboarding);
-  const isNarrowLayout = useStore(state => state.isNarrowLayout);
-  const isSidebarCollapsed = useStore(state => state.isSidebarCollapsed);
-  const isPropertiesOpen = useStore(state => state.isPropertiesOpen);
-  const toggleSidebar = useStore(state => state.toggleSidebar);
-  const toggleProperties = useStore(state => state.toggleProperties);
   const isHeadless = new URLSearchParams(window.location.search).get('mode') === 'headless';
-  const openStatus = () => {
-    if (isNarrowLayout) useStore.setState({ isSidebarCollapsed: true, isPropertiesOpen: false });
-    setIsStatusOpen(true);
-  };
 
   useEffect(() => {
     const context = siteToolContext(document.modelContext, navigator.modelContext);
@@ -102,14 +92,15 @@ function App() {
 
   useEffect(() => {
     const root = window.document.documentElement;
-    root.classList.remove('light', 'dark');
-
-    if (theme === 'auto') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      root.classList.add(systemTheme);
-    } else {
-      root.classList.add(theme);
-    }
+    const system = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const isDark = theme === 'auto' ? system.matches : theme === 'dark';
+      root.classList.toggle('dark', isDark);
+      root.classList.toggle('light', !isDark);
+    };
+    apply();
+    system.addEventListener('change', apply);
+    return () => system.removeEventListener('change', apply);
   }, [theme]);
 
   if (isHeadless) {
@@ -117,27 +108,24 @@ function App() {
   }
 
   return (
-    <main className="flex h-screen w-full bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 overflow-hidden font-sans transition-colors duration-300">
-      {isNarrowLayout && <h1 className="sr-only">CatLabel Studio</h1>}
-      <Sidebar onOpenHarness={() => setIsHarnessOpen(true)} onOpenStatus={openStatus} statusNeedsAttention={statusNeedsAttention} />
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
-        {isNarrowLayout && <div className="flex shrink-0 justify-between gap-2 border-b border-neutral-300 px-2 py-1 dark:border-neutral-700">
-          <button type="button" aria-expanded={!isSidebarCollapsed} onClick={toggleSidebar} className="min-h-10 rounded-sm border border-neutral-400 px-3 text-sm">Projects and printers</button>
-          <button type="button" aria-expanded={isStatusOpen} onClick={openStatus} className="min-h-10 rounded-sm border border-neutral-400 px-3 text-sm">Status{statusNeedsAttention && <span className="ml-1 text-amber-600" aria-label="Needs attention">●</span>}</button>
-          <button type="button" aria-expanded={isPropertiesOpen} onClick={toggleProperties} className="min-h-10 rounded-sm border border-neutral-400 px-3 text-sm">Properties</button>
-        </div>}
-        <DocumentHeader />
-        <DocumentRecovery />
-        <Toolbar />
-        <CanvasArea />
+    <main className="flex h-screen w-full flex-col bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 overflow-hidden font-sans transition-colors duration-300">
+      <TopBar onOpenHarness={() => setIsHarnessOpen(true)} />
+      <DocumentRecovery />
+      <OutsideChangeNotice />
+      <div className="relative flex min-h-0 flex-1">
+        <Sidebar />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Toolbar />
+          <CanvasArea />
+        </div>
+        <PropertiesPanel />
+        <PrintPanel />
       </div>
-      <PropertiesPanel />
       <CanvasCapture />
-      <DocumentStatus open={isStatusOpen} onClose={() => setIsStatusOpen(false)} onAttentionChange={setStatusNeedsAttention} />
       {pendingProjectLoad && <ProjectSwitchDialog />}
       {apiError && (
         <div role="alert" className="fixed bottom-4 left-1/2 z-100 flex max-w-xl -translate-x-1/2 items-start gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 shadow-xl dark:border-red-800 dark:bg-red-950 dark:text-red-100">
-          <span className="flex-1">{apiError}</span>
+          <span className="flex-1 whitespace-pre-line">{apiError}</span>
           <button type="button" onClick={clearApiError} className="font-bold" aria-label="Dismiss error">×</button>
         </div>
       )}

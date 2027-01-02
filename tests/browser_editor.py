@@ -41,7 +41,7 @@ class EditorTests(EditorTestCase):
         expect(self.page.get_by_label("Size (mm)")).to_be_visible()
         dithered = self._dark_pixels()
         self.assertGreater(dithered, 500)
-        self.page.get_by_role("tab", name="Canvas and printer").click()
+        self.page.get_by_role("button", name="Choose a printer").click()
         self.page.get_by_label("Dithering").uncheck()
         self.assertEqual(self._dark_pixels(), dithered)
 
@@ -66,10 +66,10 @@ class EditorTests(EditorTestCase):
         expect(first).to_be_visible()
         # One inch stays one inch.
         expect(self.page.get_by_label("Width (mm)")).to_have_value("25.4")
-        expect(self.page.get_by_role("button", name="Print all (2)")).to_be_visible()
+        expect(self.page.get_by_role("button", name="Print 2 labels")).to_be_visible()
         self.page.get_by_role("button", name="Undo").click()
         expect(first).to_be_hidden()
-        expect(self.page.get_by_role("button", name="Print all (2)")).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Print 2 labels")).to_be_hidden()
 
     def test_an_exported_project_can_be_imported_after_it_was_deleted(self) -> None:
         page = self.page
@@ -170,7 +170,7 @@ class EditorTests(EditorTestCase):
         page.get_by_role("button", name="QR code", exact=True).click()
         page.get_by_role("button", name="Text: Text").press("Shift+Space")
         page.get_by_label("Group", exact=True).click()
-        page.get_by_role("tab", name="Canvas and printer").click()
+        page.get_by_role("tab", name="Label").click()
         page.get_by_role("button", name="Duplicate page").click()
         page.get_by_role("tab", name="Batch data").click()
         page.get_by_role("button", name="Import CSV").click()
@@ -189,14 +189,14 @@ class EditorTests(EditorTestCase):
         naming.get_by_label("Name").fill("Jam")
         naming.get_by_role("button", name="Save").click()
         expect(naming).to_be_hidden()
-        expect(header.get_by_role("heading")).to_have_text("Jam")
-        expect(header.get_by_role("status")).to_have_text("Saved")
+        expect(header.get_by_role("heading", level=2)).to_have_text("Jam")
+        expect(header.get_by_role("status").first).to_have_text("Saved")
 
         page.reload()
-        expect(header.get_by_role("heading")).to_have_text("Untitled design")
+        expect(header.get_by_role("heading", level=2)).to_have_text("Untitled design")
         page.get_by_role("treeitem", name="Jam").get_by_text("Jam").click()
-        expect(header.get_by_role("heading")).to_have_text("Jam")
-        expect(header.get_by_role("status")).to_have_text("Saved")
+        expect(header.get_by_role("heading", level=2)).to_have_text("Jam")
+        expect(header.get_by_role("status").first).to_have_text("Saved")
         groups = page.evaluate(
             """async () => {
                 const load = async path => (await fetch(path, { headers: { 'X-CatLabel-Client': '1' } })).json();
@@ -292,7 +292,7 @@ class EditorTests(EditorTestCase):
     def test_the_preview_shows_the_dots_with_and_without_dithering(self) -> None:
         page = self.page
         page.get_by_role("button", name="Add text").click()
-        page.get_by_role("tab", name="Canvas and printer").click()
+        page.get_by_role("button", name="Choose a printer").click()
         page.get_by_role("button", name="Preview in black and white").click()
         dialog = page.get_by_role("dialog", name="Preview in black and white")
         picture = dialog.get_by_role("img", name="The label as the printer draws it")
