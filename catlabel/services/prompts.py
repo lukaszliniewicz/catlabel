@@ -14,6 +14,7 @@ from .harness_views import SHOWN_RECORDS, show_document
 JsonObject = dict[str, Any]
 
 _RULES = """You design labels for thermal printers in CatLabel, by calling tools. Answer briefly, in the user's language.
+set_geometry, set_border, apply_template, set_page_html and add_element are operations of edit_design, not tools.
 
 The user's last message ends with the current design as JSON. Change what is there, and keep what the user did not mention. Never rebuild a design or add a second copy of an element to change it. A tool that answers "Error:" has changed nothing: correct the call.
 
@@ -93,18 +94,25 @@ def build_system_prompt(context: JsonObject, printer: str) -> str:
     )
 
 
-def describe_state(document: JsonObject, project_id: object = None) -> str:
+def describe_state(
+    document: JsonObject, project_id: object = None, *, all_records: bool = False
+) -> str:
     """The design as the model reads it, after the user's own words."""
     records = len(cast(list[Any], document.get("batchRecords") or [{}]))
     notes = [
         f"Open project: ID {project_id}." if project_id else "It is not saved yet.",
         *(
-            [f"It has {records} records, of which these are the first {SHOWN_RECORDS}."]
-            if records > SHOWN_RECORDS
+            [
+                f"It has {records} records, of which these are the first "
+                f"{SHOWN_RECORDS}. Call show_batch_records before you replace them."
+            ]
+            if records > SHOWN_RECORDS and not all_records
             else []
         ),
     ]
     content = json.dumps(
-        show_document(document), ensure_ascii=False, separators=(",", ":")
+        show_document(document, all_records=all_records),
+        ensure_ascii=False,
+        separators=(",", ":"),
     )
     return f"The current design. {' '.join(notes)}\n{content}"

@@ -76,7 +76,7 @@ class PrinterSettingsTests(EditorTestCase):
         page.get_by_role("button", name="Print label", exact=True).click()
         panel = page.get_by_role("region", name="Print")
         panel.get_by_role("button", name="Find printers").click()
-        panel.get_by_label("D110-1").click()
+        panel.get_by_role("button", name="D110-1").click()
         panel.get_by_label("Copies").fill("2")
         panel.get_by_label("Copies").press("Enter")
         panel.get_by_role("button", name="Print 2 labels").click()

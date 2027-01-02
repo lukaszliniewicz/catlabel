@@ -46,6 +46,15 @@ test('a label that would shrink is shown first and printed from the panel', asyn
   expect(useStore.getState().isPreparingForPrint).toBe(true);
 });
 
+test('the panel prints the one label that was asked for', async () => {
+  useStore.setState({ isRotated: false, pageLayouts: [0, 1].map(pageIndex => ({ pageIndex })) });
+  await mount();
+  await act(() => useStore.getState().requestPrint([1]));
+  expect(useStore.getState().isPreparingForPrint).toBe(false);
+  await act(async () => [...panel().querySelectorAll('button')].at(-1).click());
+  expect(useStore.getState().pendingPrintJob.pageIndices).toEqual([1]);
+});
+
 test('preparation shows its progress and can be stopped without an error', async () => {
   await mount();
   await act(() => useStore.setState({ isPreparingForPrint: true, pendingPrintJob: { id: 88 }, printPreparationProgress: { completed: 1, total: 5 } }));

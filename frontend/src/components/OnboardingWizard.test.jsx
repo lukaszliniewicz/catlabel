@@ -94,7 +94,19 @@ test('the print panel waits for an explicit scan and discovery preserves the sel
   expect(api).toHaveBeenCalledTimes(1);
   expect(useStore.getState().selectedPrinter).toBe(offline.address);
   expect(container.textContent).toContain('Found one printer.');
-  expect([...container.querySelectorAll('input[type=radio]')].map(input => input.checked)).toEqual([false, true]);
+  expect([...container.querySelectorAll('li button[aria-current]')].map(item => item.textContent)).toEqual([expect.stringContaining('PD01')]);
+});
+
+test('the keyboard focus follows when the list of printers opens and closes', async () => {
+  const printers = ['First', 'Second'].map((name, index) => ({ ...pd01, ...device, name, address: String(index) }));
+  useStore.setState({ selectedPrinter: '0', selectedPrinterInfo: printers[0], printerScan: { ...useStore.getState().printerScan, devices: printers } });
+  server();
+  await mount(PrinterChooser);
+  await click('Change printer');
+  expect(document.activeElement.textContent).toContain('First');
+  await click('Second');
+  expect(useStore.getState().selectedPrinter).toBe('1');
+  expect(document.activeElement).toBe(button('Change printer'));
 });
 
 test('a scan that finds nothing, or only part of it works, says so', async () => {

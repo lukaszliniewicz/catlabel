@@ -84,3 +84,15 @@ test('imported pictures are one undo step', () => {
   useStore.getState().undo();
   expect(names()).toBe('a');
 });
+
+test('undo brings back which of two presets of one size was chosen', () => {
+  const preset = { width_mm: 50, height_mm: 30, is_rotated: false, split_mode: false };
+  useStore.setState({ labelPresets: [{ ...preset, id: 1, name: 'Plain', border: 'none' }, { ...preset, id: 2, name: 'Framed', border: 'box' }] });
+  const [plain, framed] = useStore.getState().labelPresets;
+  useStore.getState().applyPreset(plain); pause();
+  useStore.getState().applyPreset(framed); pause();
+  useStore.getState().undo();
+  expect(useStore.getState()).toMatchObject({ canvasBorder: 'none', chosenPresetId: 1 });
+  useStore.getState().redo();
+  expect(useStore.getState()).toMatchObject({ canvasBorder: 'box', chosenPresetId: 2 });
+});

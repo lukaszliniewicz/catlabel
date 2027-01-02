@@ -40,3 +40,13 @@ test('external revision notice preserves dirty canvas and undo history', async (
   expect(container.textContent).toBe('');
   vi.unstubAllGlobals();
 });
+
+test('a dismissed version of one project does not hide the same number of another', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ revision: 3 }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  useStore.setState({ currentProjectId: 42, currentProjectRevision: 2 });
+  await mount(); await click('Not now');
+  expect(container.textContent).toBe('');
+  await act(async () => useStore.setState({ currentProjectId: 43 }));
+  expect(container.textContent).toContain('This design was saved somewhere else');
+  vi.unstubAllGlobals();
+});

@@ -7,9 +7,12 @@ import copy
 import importlib
 import json
 import logging
+from contextlib import suppress
 from functools import partial
+from ipaddress import ip_address
 from types import ModuleType
 from typing import Any, cast
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -75,6 +78,21 @@ def _check_vertex_credentials(api_key: str) -> None:
         raise ValueError("Vertex credentials must contain a string private_key")
 
 
+def check_environment_key(name: str, address: str) -> None:
+    """Refuse to send a key from the environment where others could read it."""
+    url = urlsplit(address)
+    host = url.hostname or ""
+    with suppress(ValueError):
+        if ip_address(host).is_loopback:
+            return
+    if url.scheme == "http" and host != "localhost":
+        raise ValueError(
+            f"The key from the environment would travel to {name or 'this server'} "
+            "unprotected. Use an address with https://, or switch the environment "
+            "variables off for it in AI settings."
+        )
+
+
 def provider_options(provider: AIProvider, model: AIModelConfig) -> JsonObject:
     """Translate the saved settings for LiteLLM."""
     options: JsonObject = {"model": f"{provider.provider}/{model.model_name}"}
@@ -92,6 +110,7 @@ def provider_options(provider: AIProvider, model: AIModelConfig) -> JsonObject:
     if provider.provider == "vertex_ai" and provider.vertex_region:
         options["vertex_location"] = provider.vertex_region
     if provider.use_env:
+        check_environment_key(provider.name, provider.base_url)
         return options
     if provider.provider == "vertex_ai":
         # Both Gemini and legacy Vertex accept inline JSON, so no file is needed.

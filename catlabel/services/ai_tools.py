@@ -29,7 +29,8 @@ from .documents import (
     normalize_document,
 )
 from .embedded_data import restore_pictures
-from .harness_views import describe_change, show_document
+from .harness_views import describe_change
+from .prompts import describe_state
 from .schemas import compact_schema, explain_validation, inline_definitions
 
 JsonObject = dict[str, Any]
@@ -41,6 +42,8 @@ _PROJECT_ID = "__project_id__"
 _REVISION = "__project_revision__"
 
 PREVIEW_TOOL = "request_visual_preview"
+RECORDS_TOOL = "show_batch_records"
+_MOST_RECORDS_TO_READ = 500
 
 
 @dataclass(frozen=True)
@@ -253,6 +256,19 @@ def set_batch_records(
 
 
 @_tool
+def show_batch_records(canvas: JsonObject) -> str:
+    """Show all records. The design shows only the first 20, and whoever changes one
+    record has to send all of them."""
+    records = cast(list[JsonObject], canvas.get("batchRecords") or [{}])
+    if len(records) > _MOST_RECORDS_TO_READ:
+        raise ValueError(
+            f"These are {len(records)} records, too many to rewrite here. Leave them "
+            "as they are, and tell the user to change them under Data."
+        )
+    return _text(records)
+
+
+@_tool
 def clear_canvas(canvas: JsonObject) -> str:
     """Start a new, empty design of the same size. The open project stays as it was saved."""
     canvas.update(
@@ -302,7 +318,7 @@ def load_project(canvas: JsonObject, project_id: int) -> str:
         **{_ACTIONS: actions, _PROJECT_ID: project.id, _REVISION: project.revision},
     )
     _report_project(canvas, "loaded_project_id", project.name)
-    return f"Opened '{project.name}': {_text(show_document(document))}"
+    return f"Opened '{project.name}'. {describe_state(document, project.id)}"
 
 
 def _report_project(canvas: JsonObject, action: str, name: str) -> None:

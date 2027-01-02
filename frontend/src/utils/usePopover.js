@@ -9,6 +9,9 @@ export function usePopover() {
     const press = event => { if (!ref.current?.contains(event.target)) setIsOpen(false); };
     const key = event => {
       if (event.key !== 'Escape') return;
+      // A dialog that opened over the list closes first.
+      const dialog = event.target.closest?.('[aria-modal="true"]');
+      if (dialog && !dialog.contains(ref.current)) return;
       event.stopPropagation();
       setIsOpen(false);
       ref.current?.querySelector('[aria-expanded]')?.focus();

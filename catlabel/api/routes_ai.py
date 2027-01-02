@@ -23,14 +23,14 @@ from ..core.models import (
 )
 from ..core.threads import run_in_thread
 from ..services.agent_context import build_agent_context
-from ..services.ai_chat import ChatRequest, chat
+from ..services.ai_chat import ChatRequest, chat, check_environment_key
 from ..services.ai_secrets import (
     known_environment_secrets,
     redact_secrets,
     sanitize_trace,
     secret_values,
 )
-from ..services.ai_tools import design_of, execute_tool, tool_schemas
+from ..services.ai_tools import RECORDS_TOOL, design_of, execute_tool, tool_schemas
 from ..services.prompts import build_system_prompt, describe_printer, describe_state
 from .disconnect import run_until_disconnect
 
@@ -250,6 +250,11 @@ def _check_address(payload: ProviderDTO, saved: AIProvider | None) -> None:
             status_code=400,
             detail=f"Enter the base URL of {name}. It starts with http:// or https://.",
         )
+    if payload.use_env:
+        try:
+            check_environment_key(payload.name, payload.base_url)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
     if saved is None or not saved.api_key or payload.api_key or payload.clear_api_key:
         return
     if (payload.provider, payload.base_url) != (saved.provider, saved.base_url):
@@ -459,10 +464,13 @@ def build_manual_prompt(req: ManualPromptRequest):
             tools="\n".join(
                 json.dumps(tool["function"], ensure_ascii=False, separators=(",", ":"))
                 for tool in tool_schemas(can_see=False)
+                if tool["function"]["name"] != RECORDS_TOOL  # All are in the prompt.
             ),
             intent=req.intent.strip(),
             state=describe_state(
-                design_of(req.canvas_state), req.canvas_state.get("__project_id__")
+                design_of(req.canvas_state),
+                req.canvas_state.get("__project_id__"),
+                all_records=True,
             ),
         )
     }

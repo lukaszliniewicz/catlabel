@@ -61,3 +61,14 @@ test('a new address asks for the key again, because the old one is not sent ther
   await type('API key', 'new');
   expect(status()).not.toContain('Enter the key again');
 });
+
+test('nothing can be typed while saving, because it would be lost', async () => {
+  let finish;
+  onSave.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const address = document.querySelector('input[type=url]');
+  expect(address.matches(':disabled')).toBe(false);
+  await click('Save AI settings');
+  expect(address.matches(':disabled')).toBe(true);
+  await act(async () => finish({ id: 3 }));
+  expect(onClose).toHaveBeenCalledOnce();
+});

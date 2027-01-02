@@ -57,6 +57,15 @@ test.each(['edit', 'project', 'page', 'printer', 'mode', 'new-chat'])('a noncoop
   expect(api.json.mock.calls.filter(([url, init]) => url.includes('/history/') && init?.method === 'PUT')).toHaveLength(0);
 });
 
+test.each([[7, true], [null, false]])('a reply for project %s is dropped after Save as: %s', async (currentProjectId, isDropped) => {
+  const response = deferred(); api.handler = url => url === '/api/ai/chat' ? response.promise : url === '/api/ai/history' ? [] : { status: 'ok' };
+  useStore.setState({ currentProjectId });
+  await mount(); await send();
+  await act(() => useStore.setState({ currentProjectId: 8 }));
+  expect(api.json.mock.calls.find(([url]) => url === '/api/ai/chat')[1].signal.aborted).toBe(isDropped);
+  await act(() => response.resolve(chat()));
+});
+
 test('duplicate submits share one request and accepted replies apply only after acknowledged history save', async () => {
   const response = deferred(); api.handler = url => url === '/api/ai/chat' ? response.promise : url === '/api/ai/history' ? [] : { status: 'ok' };
   await mount(); await send(); await send(); expect(api.json.mock.calls.filter(([url]) => url === '/api/ai/chat')).toHaveLength(1);

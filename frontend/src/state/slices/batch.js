@@ -4,7 +4,7 @@ import { isPrintReceipt } from '../../domain/print';
 import { isPreparedPrintReceipt } from '../../domain/preparedPrint';
 import { serializeCanvasDocument } from '../../domain/document';
 import { labelFit } from '../../domain/labelFit';
-import { countLabels, printObstacle } from '../../domain/printRequest';
+import { countLabels, pagesToPrint, printObstacle } from '../../domain/printRequest';
 import { buildBatchMatrix, buildBatchSequence, getRenderPixelCount, MAX_BATCH_RECORDS, MAX_PRINT_COPIES, MAX_PRINT_JOBS, MAX_RENDER_PIXELS } from '../../utils/batchData';
 
 let nextPrintJobId = 0;
@@ -39,8 +39,11 @@ export const createBatchSlice = (set, get) => ({
     const state = get();
     const shrinks = Boolean(state.selectedPrinterInfo?.width_px)
       && labelFit(state, state.selectedPrinterInfo, state.printerProfile?.paper_preset).kind === 'shrinks';
-    if (!state.isPrintPanelOpen && (printObstacle(state) || shrinks)) state.setPrintPanelOpen(true);
-    else await state.printPages(pageIndices);
+    if (!state.isPrintPanelOpen && (printObstacle(state) || shrinks)) {
+      // The panel prints the ticked labels, so tick the ones that were asked for.
+      if (pageIndices.join() !== pagesToPrint(state).join()) set({ selectedPagesForPrint: pageIndices });
+      state.setPrintPanelOpen(true);
+    } else await state.printPages(pageIndices);
   },
   cancelPrintPreparation: () => {
     if (get().isPreparingForPrint) set({ isPreparingForPrint: false, printPreparationProgress: null, pendingPrintJob: null });

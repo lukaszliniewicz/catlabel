@@ -12,12 +12,14 @@ const DOCUMENT_KEYS = [
   'pageLayouts',
   'batchRecords'
 ];
+// Restored with each step, but never an edit by themselves.
+const DETAIL_KEYS = ['chosenPresetId'];
 // Restored when undo changes the pages, but never an edit by themselves.
 const VIEW_KEYS = ['currentPage', 'selectedPagesForPrint'];
 const HISTORY_LIMIT = 50;
 const PAUSE_MS = 400;
 
-const snapshot = state => Object.fromEntries([...DOCUMENT_KEYS, ...VIEW_KEYS].map(key => [key, state[key]]));
+const snapshot = state => Object.fromEntries([...DOCUMENT_KEYS, ...DETAIL_KEYS, ...VIEW_KEYS].map(key => [key, state[key]]));
 const isSameDocument = (left, right) => DOCUMENT_KEYS.every(key => left[key] === right[key]);
 
 const pagesOf = ({ items, pageLayouts }) => getPageIndices({ items, pageLayouts }).join();

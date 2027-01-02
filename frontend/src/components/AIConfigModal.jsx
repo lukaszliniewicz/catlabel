@@ -243,7 +243,9 @@ export default function AIConfigModal({ onClose }) {
 
   const modalContent = (
     <div className="fixed inset-0 bg-black/50 z-60 flex items-center justify-center p-4 backdrop-blur-xs">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="AI provider settings" tabIndex={-1} className="bg-white dark:bg-neutral-950 w-full max-w-4xl rounded-xl shadow-2xl flex border border-neutral-200 dark:border-neutral-800 h-[85vh] max-h-[700px] overflow-hidden">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="AI provider settings" tabIndex={-1} className="bg-white dark:bg-neutral-950 w-full max-w-4xl rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-800 h-[85vh] max-h-[700px] overflow-hidden">
+        {/* What is typed while saving would be lost when the window closes. */}
+        <fieldset disabled={saving} className="flex h-full min-w-0">
         <div className="w-1/3 border-r border-neutral-100 dark:border-neutral-800 flex flex-col bg-neutral-50 dark:bg-neutral-900/50">
           <div className="p-4 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
             <h3 className="font-serif text-base dark:text-white">AI providers</h3>
@@ -425,6 +427,7 @@ export default function AIConfigModal({ onClose }) {
             </button>
           </div>
         </div>
+        </fieldset>
       </div>
       {isDiscarding && <ConfirmActionDialog title="Close without saving?" message="Your changes to the AI settings, including any keys you typed, will be lost."
         actionLabel="Discard changes" cancelLabel="Keep editing" onClose={() => setIsDiscarding(false)} onConfirm={onClose} />}

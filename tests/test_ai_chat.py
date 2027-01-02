@@ -364,6 +364,20 @@ class ToolTests(AssistantTestCase):
             self.assertTrue(result.startswith("Error: "), result)
         self.assertEqual(canvas["batchRecords"], [{"name": "Ann"}])
 
+    def test_long_data_is_read_before_it_is_replaced(self) -> None:
+        records = [{"name": f"Jar {number}"} for number in range(21)]
+        canvas = design(batchRecords=records)
+        self.choose_model()
+        self.chat(canvas, reply("Done."))
+        shown = self.sent[0]["messages"][-1]["content"]
+        self.assertNotIn("Jar 20", shown)
+        self.assertIn("Call show_batch_records before you replace them", shown)
+        self.assertEqual(
+            json.loads(execute_tool("show_batch_records", {}, canvas)), records
+        )
+        canvas["batchRecords"] = records * 30
+        self.assertIn("tell the user", execute_tool("show_batch_records", {}, canvas))
+
     def test_opening_a_project_shows_it_and_forgets_nothing(self) -> None:
         saved = projects.create_project(
             projects.ProjectCreate(
@@ -469,6 +483,30 @@ class ProviderTests(AssistantTestCase):
             self.assertEqual(response.status_code, 400)
             self.assertIn("Enter the base URL of Local", response.json()["detail"])
 
+    def test_the_environment_key_travels_only_protected(self) -> None:
+        model = AIModelConfig(provider_id=1, model_name="qwen")
+        for address, is_allowed in (
+            ("http://192.168.1.20:1234/v1", False),
+            ("HTTP://example.invalid/v1", False),
+            ("https://example.invalid/v1", True),
+            ("http://localhost:1234/v1", True),
+            ("http://[::1]:1234/v1", True),
+        ):
+            with self.subTest(address=address):
+                payload = self.payload(base_url=address, use_env=True)
+                response = self.client.post("/api/ai/config", json=payload)
+                self.assertEqual(response.status_code, 200 if is_allowed else 400)
+                saved = AIProvider(
+                    name="Old", provider="custom", base_url=address, use_env=True
+                )
+                if is_allowed:
+                    ai_chat.provider_options(saved, model)
+                    continue
+                with self.assertRaisesRegex(ValueError, "would travel to Old"):
+                    ai_chat.provider_options(saved, model)
+                saved.use_env = False
+                ai_chat.provider_options(saved, model)
+
     def test_a_saved_key_never_follows_to_another_server(self) -> None:
         created = self.client.post(
             "/api/ai/config", json=self.payload(api_key="first-key")
@@ -512,6 +550,7 @@ class ExternalPromptTests(AssistantTestCase):
         html = f"<p>start</p><img src='{PHOTO}'>{'<i>x</i>' * 800}<p>end</p>"
         canvas = design(
             pageLayouts=[{"pageIndex": 0, "htmlContent": html}],
+            batchRecords=[{"name": f"Jar {number}"} for number in range(21)],
             __project_id__=3,
         )
         prompt = self.client.post(
@@ -520,6 +559,8 @@ class ExternalPromptTests(AssistantTestCase):
         ).json()["prompt"]
         self.assertIn("<p>start</p>", prompt)
         self.assertIn("<p>end</p>", prompt)
+        self.assertIn("Jar 20", prompt)
+        self.assertNotIn("show_batch_records", prompt)
         self.assertNotIn("A" * 300, prompt)
         self.assertIn("Make the end bigger", prompt)
         self.assertNotIn("request_visual_preview", prompt)

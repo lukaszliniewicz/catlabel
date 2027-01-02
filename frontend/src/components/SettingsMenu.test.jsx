@@ -27,6 +27,19 @@ test('appearance and dithering are remembered, and anything odd in storage is ig
   expect(readPreferences()).toEqual({ theme: 'auto', dither: true });
 });
 
+test('Escape in a dialog over the menu is for the dialog', async () => {
+  const outer = vi.fn();
+  const dialog = document.createElement('div');
+  dialog.setAttribute('aria-modal', 'true'); document.body.append(dialog);
+  await act(() => root.render(<SettingsMenu onOpenHarness={() => {}} />));
+  await click('Settings');
+  document.addEventListener('keydown', outer);
+  await act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  document.removeEventListener('keydown', outer); dialog.remove();
+  expect(outer).toHaveBeenCalledOnce();
+  expect(container.querySelector('button').getAttribute('aria-expanded')).toBe('true');
+});
+
 test('Escape closes only the menu, and an entry closes it too', async () => {
   const outer = vi.fn();
   const openHarness = vi.fn();

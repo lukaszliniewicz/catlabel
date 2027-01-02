@@ -6,7 +6,9 @@ import { useStore } from '../store';
 const snapshot = state => ({
   documentSessionId: state.documentSessionId, documentRevision: state.documentRevision,
   currentPage: state.currentPage, aiConvId: state.aiConvId, aiSessionVersion: state.aiSessionVersion,
-  aiMode: state.aiMode, selectedPrinter: state.selectedPrinter, selectedPrinterInfo: state.selectedPrinterInfo
+  aiMode: state.aiMode, selectedPrinter: state.selectedPrinter, selectedPrinterInfo: state.selectedPrinterInfo,
+  // "Save as" makes the design another project. The first save of a new design changes nothing for the reply.
+  ...(state.currentProjectId == null ? {} : { currentProjectId: state.currentProjectId })
 });
 const matches = (state, expected) => Object.keys(expected).every(key => state[key] === expected[key]);
 

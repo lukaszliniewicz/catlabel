@@ -29,11 +29,12 @@ export default function OutsideChangeNotice() {
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', check); };
   }, [projectId, openRevision]);
 
-  const isNewer = found?.projectId === projectId && found.revision > openRevision && found.revision !== dismissed;
+  const isNewer = found?.projectId === projectId && found.revision > openRevision
+    && !(dismissed?.projectId === projectId && dismissed.revision === found.revision);
   if (projectId == null || isSaving || !isNewer) return null;
   return <div role="status" className={bannerClass}>
     <p className="min-w-0 flex-1 basis-64">This design was saved somewhere else, for example by an AI app. You still see your own version.</p>
     <button type="button" onClick={() => useStore.getState().loadProject({ id: projectId })} className={bannerButton}>Open the new version</button>
-    <button type="button" onClick={() => setDismissed(found.revision)} className={bannerButton}>Not now</button>
+    <button type="button" onClick={() => setDismissed(found)} className={bannerButton}>Not now</button>
   </div>;
 }
