@@ -11,27 +11,35 @@ class NiimbotManifest(VendorManifest):
     def display_name(self) -> str:
         return "Niimbot"
 
-    def _build_capabilities(self) -> dict:
+    def _darkness(self, *, highest: int, default: int) -> dict:
         return {
-            "speed": {"available": False},
-            "energy": {"available": False},
-            "density": {"available": True, "min": 1, "max": 5, "default": 3},
-            "feed": {"available": False},
+            "capabilities": {
+                "speed": {"available": False},
+                "energy": {"available": False},
+                "density": {
+                    "available": True,
+                    "min": 1,
+                    "max": highest,
+                    "default": default,
+                },
+                "feed": {"available": False},
+            },
+            "default_energy": default,
+            "max_density": highest,
         }
 
     def get_supported_models(self) -> list[dict]:
         base = {
             "vendor": "niimbot",
             "vendor_display": self.display_name,
-            "capabilities": self._build_capabilities(),
             "media_type": "pre-cut",
             "protocol_family": "niimbot",
-            "default_energy": 3,
-            "max_density": 5,
         }
+        small_head = {**base, **self._darkness(highest=3, default=2)}
+        large_head = {**base, **self._darkness(highest=5, default=3)}
         return [
             {
-                **base,
+                **small_head,
                 "name": "D11/D110 (15mm)",
                 "model_id": "D110",
                 "protocol_variant": "d110",
@@ -40,7 +48,7 @@ class NiimbotManifest(VendorManifest):
                 "dpi": 203,
             },
             {
-                **base,
+                **small_head,
                 "name": "D11S (experimental, 203 DPI)",
                 "model_id": "D11S",
                 "protocol_variant": "d11_v1",
@@ -49,7 +57,7 @@ class NiimbotManifest(VendorManifest):
                 "dpi": 203,
             },
             {
-                **base,
+                **small_head,
                 "name": "D101 (25mm)",
                 "model_id": "D101",
                 "width_px": 200,
@@ -57,7 +65,7 @@ class NiimbotManifest(VendorManifest):
                 "dpi": 203,
             },
             {
-                **base,
+                **small_head,
                 "name": "B18",
                 "model_id": "B18",
                 "width_px": 112,
@@ -65,7 +73,7 @@ class NiimbotManifest(VendorManifest):
                 "dpi": 203,
             },
             {
-                **base,
+                **large_head,
                 "name": "B1/B21",
                 "model_id": "B1",
                 "width_px": 384,
@@ -73,7 +81,7 @@ class NiimbotManifest(VendorManifest):
                 "dpi": 203,
             },
             {
-                **base,
+                **large_head,
                 "name": "B3S/B24",
                 "model_id": "B3S",
                 "width_px": 576,

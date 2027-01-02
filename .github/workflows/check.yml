@@ -61,6 +61,14 @@ jobs:
       - name: Native tests and shared checks
         if: runner.os != 'Linux'
         run: python -m tools.check --lane full --without-typing --report check-results/static.json
+      - name: Printer output and detection against upstream
+        if: runner.os == 'Linux'
+        run: |
+          read -r repository commit < <(python -c "import json; d = json.load(open('checks/upstream-differences.json')); print(d['repository'], d['commit'])")
+          git init --quiet "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" fetch --quiet --depth 1 "$repository" "$commit"
+          git -C "$RUNNER_TEMP/upstream" checkout --quiet FETCH_HEAD
+          python -m tools.compare_upstream --upstream "$RUNNER_TEMP/upstream"
       - name: Editor in Chromium
         if: runner.os == 'Linux'
         run: |

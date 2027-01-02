@@ -1,7 +1,7 @@
 import { resolveDpi, scaleItemForDpi } from '../../domain/document';
 import { rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
-import { changedPrinterSettings, isPrinterProfile } from '../../domain/printer';
+import { changedPrinterSettings, isPrinterProfile, shownDarkness } from '../../domain/printer';
 import { errorMessage } from '../errors';
 
 const EMPTY_PROFILE = { speed: 0, energy: 0, feed_lines: 50, paper_mode: null };
@@ -198,18 +198,8 @@ export const createPrinterSlice = (set, get) => ({
       const caps = info?.capabilities || {};
       const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
-      const profileEnergy = Number(profile?.energy);
-      const hasProfileEnergy = profile?.energy !== null && profile?.energy !== undefined && Number.isFinite(profileEnergy);
-      const zeroIsADensity = caps.density?.min === 0 && !caps.density.allow_auto;
-      const hasDensityOverride = hasProfileEnergy && (profileEnergy > 0 || zeroIsADensity);
       const normalizedEnergy = caps.density?.available
-        ? (caps.density.allow_auto && !hasDensityOverride
-            ? 0
-            : clamp(
-                hasDensityOverride ? profileEnergy : (caps.density.default ?? caps.density.min ?? 1),
-                caps.density.min ?? 1,
-                caps.density.max ?? 8
-              ))
+        ? shownDarkness(profile?.energy, caps.density)
         : (caps.energy?.available
             ? clamp(
                 (profile?.energy > 0 ? profile.energy : caps.energy.default) || 5000,
@@ -227,20 +217,24 @@ export const createPrinterSlice = (set, get) => ({
         : 0;
 
       const normalizedFeed = caps.feed?.available
-        ? Math.max(0, profile?.feed_lines ?? (caps.feed.default || 50))
+        ? Math.max(0, profile?.feed_lines ?? (caps.feed.default ?? 50))
         : 0;
       const supportedPaperModes = Array.isArray(info?.supported_paper_modes) ? info.supported_paper_modes : [];
       const supportedPaperValues = supportedPaperModes.map((mode) => mode.value).filter(Boolean);
       const normalizedPaperMode = supportedPaperValues.length > 0
         ? (supportedPaperValues.includes(profile?.paper_mode) ? profile.paper_mode : supportedPaperValues[0])
         : null;
+      const papers = info?.papers || [];
+      const paper = papers.find(({ key }) => key === profile?.paper_preset)
+        || papers.find(({ paper_mode }) => paper_mode === normalizedPaperMode);
 
       if (requestId !== printerProfileRequestId || get().selectedPrinter !== mac) return;
       const shown = {
         speed: normalizedSpeed,
         energy: normalizedEnergy,
         feed_lines: normalizedFeed,
-        paper_mode: normalizedPaperMode
+        paper_mode: normalizedPaperMode,
+        paper_preset: paper?.key ?? null
       };
       set({ printerProfile: shown, savedPrinterProfile: shown });
     } catch (e) {

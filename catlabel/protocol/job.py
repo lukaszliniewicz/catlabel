@@ -50,7 +50,7 @@ class PrinterProtocol:
         *,
         is_text: bool,
         blackening: int = 3,
-        feed_padding: int = 0,
+        feed_padding: int | None = None,
         paper_mode: PaperMode | None = None,
         lsb_first: bool | None = None,
         image_pipeline: ImagePipelineConfig | None = None,

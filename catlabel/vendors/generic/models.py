@@ -6,14 +6,21 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ...protocol.families import get_protocol_definition
 from ...protocol.family import ProtocolFamily
 from ...protocol.types import ImageEncoding, ImagePipelineConfig
 from ...raster import PixelFormat
 from .catalog_snapshot import load_snapshot
-from .catalog_updates import LUCK_UPDATE_FILENAME, apply_luck_updates
+from .catalog_updates import (
+    HEAT_UPDATE_COMMIT,
+    LUCK_UPDATE_FILENAME,
+    P11_UPDATE_COMMIT,
+    apply_heat_update,
+    apply_luck_updates,
+    apply_p11_update,
+)
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 MODELS_PATH = DATA_DIR / "catalog_models.json"
@@ -447,6 +454,20 @@ class PrinterModel:
     def width(self) -> int:
         return self.print_size
 
+    def heat_at(self, darkness: int) -> int:
+        """Return the heat for a darkness from 1 to 5. Zero leaves it to the printer."""
+        if darkness <= 2:
+            return self.thin_energy
+        return self.deepen_energy if darkness >= 4 else self.moderation_energy
+
+    def density_at(self, darkness: int) -> int | None:
+        """Return the density for a darkness from 1 to 5, if this model has one."""
+        if self.profile_density is None:
+            return None
+        densities = cast(Mapping[str, int], self.profile_density["image"])
+        tier = "low" if darkness <= 2 else "high" if darkness >= 4 else "middle"
+        return _tier(densities, tier, _middle(densities, 0))
+
     def paper_preset(self, key: str | None = None) -> PaperPreset:
         if not self.paper_presets:
             raise ValueError(f"Printer model {self.model_no!r} has no paper presets")
@@ -555,11 +576,26 @@ class PrinterModelRegistry:
                     "Luck A4 updates",
                 )
                 bundle = apply_luck_updates(bundle, updates)
+                bundle = apply_p11_update(apply_heat_update(bundle))
                 selected_updates.append(
                     {
                         "commit": str(updates["commit"]),
                         "base_commit": str(updates["base_commit"]),
                         "scope": "Luck A4",
+                    }
+                )
+                selected_updates.append(
+                    {
+                        "commit": HEAT_UPDATE_COMMIT,
+                        "base_commit": str(updates["base_commit"]),
+                        "scope": "MX02 and MX03 heat",
+                    }
+                )
+                selected_updates.append(
+                    {
+                        "commit": P11_UPDATE_COMMIT,
+                        "base_commit": str(updates["base_commit"]),
+                        "scope": "ToPrint P11",
                     }
                 )
             catalogs = _mapping(bundle["catalogs"], "catalogs")
@@ -933,6 +969,10 @@ class PrinterModelRegistry:
         speeds = _optional_mapping(defaults.get("speed"), "print speeds")
         energy = _optional_mapping(defaults.get("energy"), "print energy")
         image_energy = _integer_tiers(energy.get("image"), "image energy")
+        heat_levels = [
+            _tier(image_energy, level, _middle(image_energy, 0))
+            for level in ("low", "middle", "high")
+        ]
         text_energy = _integer_tiers(energy.get("text"), "text energy")
         image_speed = int(speeds.get("image") or 0)
         text_speed = int(speeds.get("text") or image_speed)
@@ -1087,8 +1127,10 @@ class PrinterModelRegistry:
             default_density=default_density,
             max_density=maximum_density,
             max_speed=max(image_speed, text_speed, 1),
-            min_energy=max(1, _tier(image_energy, "low", 1)),
-            max_energy=max(1, _tier(image_energy, "high", _middle(image_energy, 1))),
+            # Some printers use more heat for the light level than for the normal one.
+            # No heat at all means that the printer uses its own.
+            min_energy=max(1, min(heat_levels)) if any(heat_levels) else 0,
+            max_energy=max(heat_levels),
             testing=family is ProtocolFamily.PHOMEMO_ESC,
             testing_note=(
                 "PrintMaster recipe and reply handling verified with fixtures; physical printing is unverified."

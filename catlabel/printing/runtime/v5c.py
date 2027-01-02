@@ -382,9 +382,8 @@ class V5CRuntimeController(RuntimeController):
         *,
         timeout: float,
     ) -> bool:
-        phases = self._parse_raw_job(data)
-        await self._send_phases(session, phases, timeout=timeout)
-        return True
+        _ = session, data, timeout
+        raise ValueError("V5C jobs must keep their setup, raster and finalize steps")
 
     async def send_protocol_steps(
         self,
@@ -437,92 +436,22 @@ class V5CRuntimeController(RuntimeController):
             with self._lock:
                 self._raise_scope_error(scope)
 
-    def _parse_raw_job(self, data: bytes) -> tuple[bytes, bytes, bytes]:
-        packets = self._decode_complete_frames(data)
-        return self._group_packets(packets)
-
     @staticmethod
-    def _decode_complete_frames(data: bytes) -> tuple[PrefixedPacket, ...]:
-        decoder = PrefixedPacketStreamDecoder(ProtocolFamily.V5C)
-        packets = decoder.feed(data)
-        if not packets or b"".join(packet.raw for packet in packets) != data:
-            raise ValueError("V5C payload must contain only complete valid frames")
-        return packets
-
-    @classmethod
     def _validate_steps(
-        cls, steps: tuple[ProtocolStep, ...]
+        steps: tuple[ProtocolStep, ...],
     ) -> tuple[bytes, bytes, bytes]:
-        if len(steps) != 3:
-            raise ValueError("V5C plans must contain exactly three phases")
         if tuple(step.label for step in steps) != _PHASE_LABELS:
-            raise ValueError("V5C plan phases have unexpected names")
+            raise ValueError("V5C plans must contain setup, raster and finalize steps")
         if any(
             step.operation is not ProtocolStepOperation.SEND
             or step.write_channel is not ProtocolWriteChannel.STANDARD
             or not step.include_in_payload
+            or not step.data
             for step in steps
         ):
             raise ValueError("V5C phases must be included standard SEND steps")
-        packets_by_phase = tuple(
-            cls._decode_complete_frames(step.data) for step in steps
-        )
-        grouped = cls._group_packets(
-            tuple(packet for group in packets_by_phase for packet in group)
-        )
-        if grouped != tuple(step.data for step in steps):
-            raise ValueError("V5C step data does not match setup/raster/finalize order")
-        return grouped
-
-    @staticmethod
-    def _group_packets(
-        packets: tuple[PrefixedPacket, ...],
-    ) -> tuple[bytes, bytes, bytes]:
-        opcodes = tuple(packet.opcode for packet in packets)
-        if len(packets) < 5 or opcodes[:2] != (0xA2, 0xA3):
-            raise ValueError("V5C job must start with A2 settings and A3 start")
-        if opcodes[-2:] != (0xA6, 0xA1):
-            raise ValueError("V5C job must end with A6 finalizer and A1 status query")
-        raster_opcodes = opcodes[2:-2]
-        if (
-            not raster_opcodes
-            or len(set(raster_opcodes)) != 1
-            or raster_opcodes[0] not in (0xA4, 0xA5)
-        ):
-            raise ValueError("V5C job requires one or more uniform A4/A5 raster frames")
-        if (
-            packets[0].flags != 0
-            or len(packets[0].payload) != 2
-            or packets[0].payload[0] not in (0x01, 0x02, 0x03)
-            or packets[0].payload[1] not in (0x01, 0x02)
-        ):
-            raise ValueError("V5C A2 settings packet has an invalid shape")
-        if packets[1].flags != 0 or packets[1].payload != b"\x01":
-            raise ValueError("V5C A3 start packet has an invalid shape")
-        for packet in packets[2:-2]:
-            if packet.flags != 0 or not packet.payload:
-                raise ValueError("V5C raster frame has an invalid shape")
-            if packet.opcode == 0xA5:
-                if len(packet.payload) < 5:
-                    raise ValueError("V5C A5 raster frame has an invalid shape")
-                raw_length = int.from_bytes(packet.payload[:2], "little")
-                compressed_length = int.from_bytes(packet.payload[2:4], "little")
-                if raw_length == 0 or compressed_length != len(packet.payload) - 4:
-                    raise ValueError("V5C A5 raster lengths do not match its payload")
-        if (
-            raster_opcodes[0] == 0xA4
-            and len({len(packet.payload) for packet in packets[2:-2]}) != 1
-        ):
-            raise ValueError("V5C A4 raster rows must have a consistent width")
-        if packets[-2].flags != 0 or packets[-2].payload != b"\x30\x00":
-            raise ValueError("V5C A6 finalizer packet has an invalid shape")
-        if packets[-1].raw != V5C_QUERY_STATUS_PACKET:
-            raise ValueError("V5C final A1 packet must be the status query")
-        return (
-            b"".join(packet.raw for packet in packets[:2]),
-            b"".join(packet.raw for packet in packets[2:-2]),
-            b"".join(packet.raw for packet in packets[-2:]),
-        )
+        setup, raster, finalize = (step.data for step in steps)
+        return setup, raster, finalize
 
     def _update_max_print_height(self, raw: bytes) -> None:
         if len(raw) < 4:

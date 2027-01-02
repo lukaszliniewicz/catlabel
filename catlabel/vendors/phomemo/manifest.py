@@ -11,39 +11,40 @@ class PhomemoManifest(VendorManifest):
     def display_name(self) -> str:
         return "Phomemo"
 
-    def _build_capabilities(self) -> dict:
+    def _controls(self, *, darkness: int = 8, normal: int = 6, feed=False) -> dict:
+        """Describe the settings that a printer's recipe really uses."""
         return {
-            "speed": {"available": False},
-            "energy": {"available": False},
-            "density": {"available": True, "min": 1, "max": 8, "default": 6},
-            "feed": {"available": True, "default": 32},
+            "capabilities": {
+                "speed": {"available": False},
+                "energy": {"available": False},
+                "density": {
+                    "available": darkness > 0,
+                    "min": 1,
+                    "max": darkness,
+                    "default": normal,
+                },
+                "feed": {"available": feed, "max": 255, "default": 32},
+            },
+            "default_energy": normal,
+            "max_density": darkness,
         }
 
     def get_supported_models(self) -> list[dict]:
         base = {
             "vendor": "phomemo",
             "vendor_display": self.display_name,
-            "capabilities": self._build_capabilities(),
-            "default_energy": 6,
-            "max_density": 8,
         }
-        compact = {
-            **base,
-            "default_energy": 2,
-            "max_density": 4,
-            "capabilities": {
-                **self._build_capabilities(),
-                "density": {"available": True, "min": 1, "max": 4, "default": 2},
-                "feed": {"available": False},
-            },
-        }
+        plain = {**base, **self._controls()}
+        compact = {**base, **self._controls(darkness=4, normal=2)}
+        with_feed = {**base, **self._controls(feed=True)}
+        tape = {**base, **self._controls(darkness=0)}
         # Selected upstream correction 3bd80ba (included in pinned 7be93f5):
         # M110/M120 redirect to PrintMaster; M220 is unsupported. Do not assign
         # their names, or the former unconfirmed M221/M260 aliases, to compact
         # Phomemo. The pure recipes remain reference fixtures, not model claims.
         return [
             {
-                **base,
+                **tape,
                 "name": "P12 / P12 Pro",
                 "model_id": "P12",
                 "width_px": 96,
@@ -53,7 +54,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_p12",
             },
             {
-                **base,
+                **tape,
                 "name": "A30",
                 "model_id": "A30",
                 "width_px": 120,
@@ -97,7 +98,7 @@ class PhomemoManifest(VendorManifest):
                 "default_feed": 0,
             },
             {
-                **base,
+                **plain,
                 "name": "M02 Pro",
                 "model_id": "M02_PRO",
                 "width_px": 624,
@@ -107,7 +108,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_m02",
             },
             {
-                **base,
+                **with_feed,
                 "name": "M03",
                 "model_id": "M03",
                 "width_px": 432,
@@ -117,7 +118,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_m",
             },
             {
-                **base,
+                **with_feed,
                 "name": "M04S / M04AS",
                 "model_id": "M04S",
                 "width_px": 1232,
@@ -127,7 +128,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_m04",
             },
             {
-                **base,
+                **with_feed,
                 "name": "M200 / M250",
                 "model_id": "M200",
                 "width_px": 608,
@@ -148,7 +149,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_m",
             },
             {
-                **base,
+                **plain,
                 "name": "D30 / D35 / D50",
                 "model_id": "D30",
                 "width_px": 120,
@@ -158,7 +159,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_d",
             },
             {
-                **base,
+                **plain,
                 "name": "Q30 / Q30S",
                 "model_id": "Q30",
                 "width_px": 120,
@@ -168,7 +169,7 @@ class PhomemoManifest(VendorManifest):
                 "protocol_family": "phomemo_d",
             },
             {
-                **base,
+                **plain,
                 "name": "PM-241-BT (Shipping)",
                 "model_id": "PM241",
                 "width_px": 816,

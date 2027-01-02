@@ -8,6 +8,7 @@ from catlabel.protocol.types import ImageEncoding
 from catlabel.raster import PixelFormat
 from catlabel.vendors.generic.manifest import GenericManifest
 from catlabel.vendors.generic.models import DetectionRule, PrinterModelRegistry
+from catlabel.vendors.registry import VendorRegistry
 from catlabel.vendors.utils import extract_raw_hardware_info
 
 
@@ -27,13 +28,13 @@ class GenericCatalogTests(unittest.TestCase):
 
     def test_only_executable_generic_profiles_are_advertised(self) -> None:
         counts = Counter(model.protocol_family for model in self.registry.models)
-        self.assertEqual(len(self.registry.models), 137)
+        self.assertEqual(len(self.registry.models), 138)
         self.assertEqual(counts[ProtocolFamily.PHOMEMO_ESC], 2)
         self.assertEqual(counts[ProtocolFamily.LEGACY], 79)
         self.assertEqual(counts[ProtocolFamily.V5G], 14)
         self.assertEqual(counts[ProtocolFamily.ELEPH_TSPL], 1)
         self.assertEqual(counts[ProtocolFamily.TOPRINT_TSPL], 1)
-        self.assertEqual(counts[ProtocolFamily.TOPRINT_HPRT_ESC], 1)
+        self.assertEqual(counts[ProtocolFamily.TOPRINT_HPRT_ESC], 2)
         self.assertNotIn(ProtocolFamily.ELEPH_HPRT_ESC, counts)
         self.assertEqual(counts[ProtocolFamily.INSTAPRINT_CORE], 1)
         self.assertEqual(counts[ProtocolFamily.FUNNY_LX], 1)
@@ -141,6 +142,14 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertEqual(model.protocol_variant, "line_eight")
         self.assertEqual(
             model.paper_preset("a4sheet_1600r_1624p_24pl").left_padding_px, 24
+        )
+
+    def test_toprint_p11_is_laid_out_for_its_narrow_head(self) -> None:
+        hardware = VendorRegistry.identify_device("P11", None, "00:11:22:33:44:55")
+        self.assertEqual((hardware["width_px"], hardware["dpi"]), (88, 203))
+        self.assertEqual(
+            [mode["value"] for mode in hardware["supported_paper_modes"]],
+            ["tag", "black_tag"],
         )
 
     def test_v5g_tuned_density_is_not_reported_as_protocol_limit(self) -> None:

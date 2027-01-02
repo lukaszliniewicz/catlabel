@@ -25,6 +25,7 @@ from ..core.resource_limits import (
     MAX_UPLOAD_BYTES,
     validate_render_budget,
 )
+from ..printing.admission import same_device_address
 from ..rendering.image_payload import decode_image_payloads
 from ..rendering.template import render_via_browser_async
 from . import printers, projects
@@ -192,15 +193,8 @@ class HarnessServices:
         if not sources:
             raise ValueError("No labels supplied.")
         scan = await printers.scan_printers()
-        from ..printing.admission import canonical_device_address
-
         target = next(
-            (
-                d
-                for d in scan["devices"]
-                if canonical_device_address(d["address"])
-                == canonical_device_address(address)
-            ),
+            (d for d in scan["devices"] if same_device_address(d["address"], address)),
             None,
         )
         if target is None:
@@ -214,10 +208,9 @@ class HarnessServices:
             )
         with Session(self.engine) as session:
             settings = session.get(Settings, 1) or Settings()
-        profile = printers.get_printer_profile(address, db_engine=self.engine)
-        assert profile is not None
+        profile = printers.get_printer_profile(target["address"], db_engine=self.engine)
         manifest = {
-            "printer_address": address,
+            "printer_address": target["address"],
             "settings": settings.model_dump(),
             "profile": profile.model_dump(),
             "hardware": {
@@ -397,14 +390,11 @@ class HarnessServices:
                 "Another CatLabel version made this preview. Create a new preview."
             )
         scan = await printers.scan_printers()
-        from ..printing.admission import canonical_device_address
-
         target = next(
             (
                 d
                 for d in scan["devices"]
-                if canonical_device_address(d["address"])
-                == canonical_device_address(printer_address)
+                if same_device_address(d["address"], printer_address)
             ),
             None,
         )
@@ -419,12 +409,11 @@ class HarnessServices:
         )
         with Session(self.engine) as session:
             settings = session.get(Settings, 1) or Settings()
-        profile = printers.get_printer_profile(printer_address, db_engine=self.engine)
-        assert profile is not None
+        profile = printers.get_printer_profile(target["address"], db_engine=self.engine)
         manifest = {
             "preview_id": preview_id,
             "preview_hash": expected_preview_hash,
-            "printer_address": printer_address,
+            "printer_address": target["address"],
             "hardware": {
                 "vendor": target["vendor"],
                 "model_id": target["model_id"],

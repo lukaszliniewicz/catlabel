@@ -28,6 +28,13 @@ interface PaperModeOption {
   [metadata: string]: unknown;
 }
 
+interface Paper {
+  key: string;
+  label: string;
+  paper_mode: string | null;
+  [metadata: string]: unknown;
+}
+
 interface HardwareInfo {
   name: string;
   vendor: string;
@@ -53,6 +60,8 @@ interface HardwareInfo {
   support_state?: string;
   support_note?: string | null;
   supported_paper_modes?: PaperModeOption[];
+  /** Listed only for a printer that takes several papers of the same type. */
+  papers?: Paper[];
   detection_status?: DetectionStatus;
   detection_candidates?: string[];
   [metadata: string]: unknown;
@@ -88,10 +97,11 @@ export interface PrinterProfile {
   energy: number | null;
   feed_lines: number | null;
   paper_mode: string | null;
+  paper_preset?: string | null;
   [metadata: string]: unknown;
 }
 
-const PRINTER_SETTINGS = ['speed', 'energy', 'feed_lines', 'paper_mode'] as const;
+const PRINTER_SETTINGS = ['speed', 'energy', 'feed_lines', 'paper_mode', 'paper_preset'] as const;
 
 export type PrinterSettings = Pick<PrinterProfile, typeof PRINTER_SETTINGS[number]>;
 
@@ -109,10 +119,34 @@ export const changedPrinterSettings = (
     energy: !capabilities?.density?.available || Boolean(capabilities.density.allow_auto),
     feed_lines: false,
     paper_mode: false,
+    paper_preset: false,
   };
   return Object.fromEntries(PRINTER_SETTINGS
     .filter(name => edited[name] !== saved[name])
     .map(name => [name, edited[name] === 0 && zeroIsAutomatic[name] ? null : edited[name]]));
+};
+
+/**
+ * Return the darkness to show: the saved one if it fits this printer, otherwise the default.
+ * Older versions stored a heat of several thousand in the same setting. Zero stands for automatic.
+ */
+export const shownDarkness = (saved: number | null | undefined, density: PrinterCapability): number => {
+  const min = density.min ?? 1;
+  const max = density.max ?? 5;
+  const fallback = density.default ?? (density.allow_auto ? 0 : min);
+  if (saved == null || (saved === 0 && min > 0)) return density.allow_auto ? 0 : fallback;
+  if (density.scale === 'level') return saved >= min && saved <= max ? saved : fallback;
+  return Math.min(Math.max(saved, min), max);
+};
+
+/** Name a level by its distance from the printer's normal one. */
+export const darknessName = (level: number, density: PrinterCapability): string => {
+  const min = density.min ?? 1;
+  const max = density.max ?? 5;
+  const normal = density.default ?? Math.round((min + max) / 2);
+  if (level === normal) return 'Normal';
+  if (level < normal) return level === min && normal - min > 1 ? 'Lightest' : 'Light';
+  return level === max && max - normal > 1 ? 'Darkest' : 'Dark';
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -171,6 +205,10 @@ const isPrinterCapability = (value: unknown): value is PrinterCapability => (
   && hasOptionalField(value, 'scale', isString)
 );
 
+const isPaper = (value: unknown): value is Paper => (
+  isRecord(value) && isString(value.key) && isString(value.label) && isNullableString(value.paper_mode)
+);
+
 const isPrinterCapabilities = (value: unknown): value is PrinterCapabilities => (
   isRecord(value)
   && isPrinterCapability(value.speed)
@@ -205,6 +243,7 @@ const isHardwareInfo = (value: unknown): value is HardwareInfo => (
   && hasOptionalField(value, 'support_state', isString)
   && hasOptionalField(value, 'support_note', isNullableString)
   && hasOptionalField(value, 'supported_paper_modes', isPaperModeOptionArray)
+  && hasOptionalField(value, 'papers', (item): item is Paper[] => Array.isArray(item) && item.every(isPaper))
   && hasOptionalField(
     value,
     'detection_status',
@@ -252,4 +291,5 @@ export const isPrinterProfile = (value: unknown): value is PrinterProfile => (
   && isNullableFiniteNumber(value.energy)
   && isNullableFiniteNumber(value.feed_lines)
   && isNullableString(value.paper_mode)
+  && hasOptionalField(value, 'paper_preset', isNullableString)
 );

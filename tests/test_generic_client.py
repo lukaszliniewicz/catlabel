@@ -184,6 +184,46 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(backend.disconnects, 1)
         sleep.assert_not_awaited()
 
+    async def test_heat_follows_the_darkness_and_the_printer(self) -> None:
+        for name, chosen, expected in (
+            ("X8", None, 3500),  # Its light level uses more heat than the others.
+            ("X8", 1, 5000),
+            ("X8", 5, 4000),
+            ("X8", 9000, 3500),  # A heat saved by an older version.
+            ("JX001", None, None),  # No heat of its own, so the printer decides.
+            ("JX001", 5, None),
+        ):
+            with self.subTest(name=name, chosen=chosen):
+                device = SimpleNamespace(name=name, address="00:11:22:33:44:55")
+                hardware = GenericManifest().identify_device(name)
+                assert hardware is not None
+                client = GenericClient(
+                    device,
+                    hardware,
+                    SimpleNamespace(
+                        paper_mode=None, speed=None, energy=chosen, feed_lines=0
+                    ),
+                    SimpleNamespace(speed=0, energy=0, feed_lines=0),
+                )
+                jobs = []
+
+                async def capture(_model, _connection, job, jobs=jobs, **_) -> None:
+                    jobs.append(job.payload)
+
+                with (
+                    patch("catlabel.vendors.generic.client.send_prepared_job", capture),
+                    Image.new("L", (64, 1), "black") as label,
+                ):
+                    await client.print_images([label], dither=False)
+                [payload] = jobs
+                heat = payload.find(b"\x51\x78\xaf\x00\x02\x00")
+                sent = (
+                    None
+                    if heat < 0
+                    else int.from_bytes(payload[heat + 6 : heat + 8], "little")
+                )
+                self.assertEqual(sent, expected)
+
     async def test_luck_model_defaults_and_explicit_zero_reach_wire(self) -> None:
         for name, override, expected in (
             ("APA41_123", None, 2),
@@ -494,7 +534,7 @@ class GenericClientTests(unittest.IsolatedAsyncioTestCase):
                 )
                 for call in build_calls
             ],
-            [(1, 2, 0), (2, 2, 23)],
+            [(1, 2, 23), (2, 2, 23)],
         )
         self.assertEqual(
             [job.payload for job in sent_jobs],

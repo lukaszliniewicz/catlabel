@@ -25,7 +25,6 @@ from catlabel.protocol.families.v5c import (
     V5C_QUERY_STATUS_PACKET,
     _build_a4_frames,
     _build_a5_frames,
-    _settings_payload,
     build_job,
 )
 from catlabel.protocol.packet import make_packet
@@ -216,11 +215,12 @@ class V5CProtocolPlanTests(unittest.TestCase):
             ):
                 request = _request(raster, encoding)
                 plan = build_job(request)
+                # Mode 1 prints black and white rows, mode 2 compressed grey ones.
+                # The start packet ends with 01 where a checksum would be 07.
+                mode = 2 if encoding is ImageEncoding.V5C_A5 else 1
                 old_setup = make_packet(
-                    0xA2,
-                    _settings_payload(request.blackening, request.is_text),
-                    request.protocol_family,
-                ) + make_packet(0xA3, b"\x01", request.protocol_family)
+                    0xA2, bytes((2, mode)), request.protocol_family
+                ) + bytes.fromhex("5688A30001000101FF")
                 old_raster = (
                     _build_a5_frames(request)
                     if encoding is ImageEncoding.V5C_A5
@@ -269,22 +269,13 @@ class V5CRuntimeTests(unittest.IsolatedAsyncioTestCase):
             )
         return active
 
-    async def test_protocol_and_raw_jobs_send_same_three_phases_in_job_scope(
-        self,
-    ) -> None:
-        plan_job = _job()
-        raw_job = ProtocolJob(payload=plan_job.payload, wait_for_completion=False)
-        for job in (plan_job, raw_job):
-            with self.subTest(has_steps=bool(job.steps)):
-                connection = _V5CConnection(
-                    notifications_by_write=((), (), (_status(0x00),))
-                )
-                await self._send(connection, job)
-                self.assertEqual(
-                    connection.writes, [step.data for step in plan_job.steps]
-                )
-                self.assertEqual(connection.active_at_write, [True, True, True])
-                self.assertFalse(connection.bound_controller.debug_snapshot()["active"])
+    async def test_a_job_sends_its_three_phases_in_job_scope(self) -> None:
+        job = _job()
+        connection = _V5CConnection(notifications_by_write=((), (), (_status(0x00),)))
+        await self._send(connection, job)
+        self.assertEqual(connection.writes, [step.data for step in job.steps])
+        self.assertEqual(connection.active_at_write, [True, True, True])
+        self.assertFalse(connection.bound_controller.debug_snapshot()["active"])
 
     async def test_fresh_idle_during_finalizer_completes_without_waiting_again(
         self,
@@ -513,29 +504,8 @@ class V5CRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 finalize,
             ),
             (setup, replace(raster, operation=ProtocolStepOperation.QUERY), finalize),
-            (
-                setup,
-                replace(raster, data=make_packet(0xA4, b"", ProtocolFamily.V5C)),
-                finalize,
-            ),
-            (
-                setup,
-                replace(
-                    raster,
-                    data=make_packet(0xA4, b"x", ProtocolFamily.V5C)
-                    + make_packet(0xA4, b"xy", ProtocolFamily.V5C),
-                ),
-                finalize,
-            ),
-            (
-                replace(
-                    setup,
-                    data=make_packet(0xA2, b"\x09\xff", ProtocolFamily.V5C)
-                    + make_packet(0xA3, b"\x01", ProtocolFamily.V5C),
-                ),
-                raster,
-                finalize,
-            ),
+            (setup, replace(raster, data=b""), finalize),
+            (raster, setup, finalize),
             (setup, raster),
         )
         for steps in invalid_plans:
@@ -548,25 +518,14 @@ class V5CRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     )
                 self.assertEqual(connection.writes, [])
 
-    async def test_raw_payload_rejects_extra_or_corrupt_frames_before_write(
-        self,
-    ) -> None:
-        valid = _job(wait=False)
-        for payload in (
-            valid.payload + _status(0x00),
-            valid.payload[:-1],
-            valid.payload[: len(valid.steps[0].data)]
-            + _status(0x00)
-            + b"".join(step.data for step in valid.steps[1:]),
-        ):
-            with self.subTest(size=len(payload)):
-                connection = _V5CConnection()
-                with self.assertRaises(ValueError):
-                    await self._send(
-                        connection,
-                        ProtocolJob(payload=payload, wait_for_completion=False),
-                    )
-                self.assertEqual(connection.writes, [])
+    async def test_a_job_without_its_phases_is_rejected_before_write(self) -> None:
+        connection = _V5CConnection()
+        payload = _job(wait=False).payload
+        with self.assertRaisesRegex(ValueError, "must keep"):
+            await self._send(
+                connection, ProtocolJob(payload=payload, wait_for_completion=False)
+            )
+        self.assertEqual(connection.writes, [])
 
     async def test_standard_write_failure_is_not_retried(self) -> None:
         connection = _V5CConnection(fail_write_index=2)

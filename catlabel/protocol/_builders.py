@@ -93,7 +93,7 @@ def _build_request(
     lsb_first: bool,
     protocol_family: ProtocolFamily | str,
     protocol_variant: str | None,
-    feed_padding: int,
+    feed_padding: int | None,
     dev_dpi: int,
     can_print_label: bool,
     post_print_feed_count: int,
@@ -264,7 +264,7 @@ def _build_job(
     blackening: int,
     lsb_first: bool,
     protocol_family: ProtocolFamily | str,
-    feed_padding: int,
+    feed_padding: int | None,
     dev_dpi: int,
     can_print_label: bool = False,
     post_print_feed_count: int = 2,
@@ -315,7 +315,7 @@ def _build_job_from_raster(
     blackening: int,
     lsb_first: bool,
     protocol_family: ProtocolFamily | str,
-    feed_padding: int,
+    feed_padding: int | None,
     dev_dpi: int,
     can_print_label: bool = False,
     post_print_feed_count: int = 2,
@@ -365,7 +365,7 @@ def _build_job_from_raster_set(
     blackening: int,
     lsb_first: bool,
     protocol_family: ProtocolFamily | str,
-    feed_padding: int,
+    feed_padding: int | None,
     dev_dpi: int,
     can_print_label: bool = False,
     post_print_feed_count: int = 2,
@@ -416,7 +416,7 @@ def _build_job_model_from_raster_set(
     blackening: int,
     lsb_first: bool,
     protocol_family: ProtocolFamily | str,
-    feed_padding: int,
+    feed_padding: int | None,
     dev_dpi: int,
     can_print_label: bool = False,
     post_print_feed_count: int = 2,
@@ -478,10 +478,10 @@ def _build_job_model_from_raster_set(
         page_count=request.page_count,
         page_flow=request.page_flow,
     )
-    if request.feed_padding > 0:
-        job += feed_cmd(request.feed_padding, request.protocol_family)
-    elif request.post_print_feed_count > 0:
-        for _ in range(max(0, request.post_print_feed_count)):
+    if request.feed_padding is None:
+        for _ in range(request.post_print_feed_count):
             job += paper_cmd(request.dev_dpi, request.protocol_family)
+    elif request.feed_padding > 0:
+        job += feed_cmd(request.feed_padding, request.protocol_family)
     job += dev_state_cmd(request.protocol_family)
     return bytes(job), ()

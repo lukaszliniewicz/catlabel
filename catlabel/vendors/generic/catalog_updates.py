@@ -1,4 +1,4 @@
-"""Apply the explicitly selected Luck A4 update to the immutable base catalog."""
+"""Apply the explicitly selected upstream updates to the immutable base catalog."""
 
 from __future__ import annotations
 
@@ -10,6 +10,20 @@ from .catalog_snapshot import validate_snapshot
 BASE_COMMIT = "f676917257b5d1f869e0f13beff03785258e2a2e"
 LUCK_UPDATE_COMMIT = "76b3171bb956603277f7d97863d7e607d3de2e89"
 LUCK_UPDATE_FILENAME = "luck_a4_updates.json"
+HEAT_UPDATE_COMMIT = "fea985b20dbfe06067be122b4b28c5e39b8fb48a"
+# The base catalog prints these two at twice their normal heat.
+HEAT_UPDATE: dict[str, dict[str, dict[str, int]]] = {
+    profile_key: {
+        "image": {"low": 10000, "middle": 10000, "high": 15000},
+        "text": {"low": 15000, "middle": 15000, "high": 20000},
+    }
+    for profile_key in ("mx02", "mx03")
+}
+P11_UPDATE_COMMIT = "8ad78ebb6394235bd39ffef23dabe83885158f6d"
+P11_PAPERS = {
+    "toprint_p11_tag": ("Label", "tag"),
+    "toprint_p11_black_mark": ("Black mark", "black_tag"),
+}
 ALLOWED_MODEL_KEYS = frozenset({"luck_apa41", "luck_apa49"})
 BASE_PROFILE_KEYS = frozenset(
     {
@@ -244,3 +258,48 @@ def apply_luck_updates(bundle: object, updates: object) -> dict[str, Any]:
     catalogs["catalog_paper_presets.json"].update(copy.deepcopy(presets))
     # Deep-copy replacements too: returned mutable JSON must never alias the overlay.
     return validate_snapshot(copy.deepcopy(merged))
+
+
+def apply_heat_update(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Return the bundle with the corrected heat of the MX02 and MX03."""
+    merged = copy.deepcopy(bundle)
+    for profile in merged["catalogs"]["catalog_profiles.json"]:
+        heat = HEAT_UPDATE.get(profile["profile_key"])
+        if heat is not None:
+            profile["print_defaults"]["energy"] = copy.deepcopy(heat)
+    return merged
+
+
+def apply_p11_update(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Return the bundle with the 12 mm ToPrint P11 split from the 48 mm models."""
+    merged = copy.deepcopy(bundle)
+    catalogs = merged["catalogs"]
+    models = catalogs["catalog_models.json"]
+    profiles = catalogs["catalog_profiles.json"]
+    wide = next(m for m in models if m["model_key"] == "toprint_hprt_esc_zl1")
+    wide["detections"][0]["prefixes"].remove("P11")
+    recipe = next(p for p in profiles if p["profile_key"] == wide["profile_key"])
+    key = "toprint_hprt_esc_p11"
+    models.append(
+        {
+            **copy.deepcopy(wide),
+            "model_key": key,
+            "profile_key": key,
+            "detections": [{"prefixes": ["P11"]}],
+        }
+    )
+    profiles.append(
+        {
+            **copy.deepcopy(recipe),
+            "profile_key": key,
+            "paper_presets": list(P11_PAPERS),
+        }
+    )
+    for paper, (label, paper_mode) in P11_PAPERS.items():
+        catalogs["catalog_paper_presets.json"][paper] = {
+            "label": label,
+            "paper_mode": paper_mode,
+            "paper_width_px": 88,
+            "render_width_px": 88,
+        }
+    return merged

@@ -30,14 +30,13 @@ def apply_paper_layout_to_raster_set(
 
 def _pad_raster(raster: RasterBuffer, left: int, right: int) -> RasterBuffer:
     white = 255 if raster.pixel_format is PixelFormat.GRAY8 else 0
-    pixels: list[int] = []
-    for row in range(raster.height):
-        start = row * raster.width
-        pixels.extend([white] * left)
-        pixels.extend(raster.pixels[start : start + raster.width])
-        pixels.extend([white] * right)
+    before, after = bytes([white]) * left, bytes([white]) * right
+    rows = (
+        before + bytes(raster.slice_rows(row, 1).pixels) + after
+        for row in range(raster.height)
+    )
     return RasterBuffer(
-        pixels=pixels,
+        pixels=b"".join(rows),
         width=raster.width + left + right,
         pixel_format=raster.pixel_format,
     )

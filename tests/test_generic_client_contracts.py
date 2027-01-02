@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi import HTTPException
 
@@ -11,6 +12,7 @@ from catlabel.vendors.generic.client import (
     _blackening_level_for_density,
     _GenericBackendConnection,
 )
+from catlabel.vendors.generic.models import PrinterModelRegistry
 
 
 class _AttachBackend(SppBackend):
@@ -37,18 +39,17 @@ class GenericClientContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(backend.attach_calls, [(controller, 0.25)])
 
-    def test_effective_image_pipeline_rejects_missing_model(self) -> None:
-        client = GenericClient(
-            SimpleNamespace(name="", address="", model=None),
-            {"model_id": "missing"},
-            SimpleNamespace(paper_mode=None),
-            SimpleNamespace(speed=0, energy=0, feed_lines=0),
-        )
-        client.model = None
-
-        with self.assertRaises(HTTPException) as raised:
-            client._effective_image_pipeline()
-
+    def test_a_catalog_without_any_model_is_refused(self) -> None:
+        with (
+            patch.object(PrinterModelRegistry, "get", return_value=None),
+            self.assertRaises(HTTPException) as raised,
+        ):
+            GenericClient(
+                SimpleNamespace(name="", address="", model=None),
+                {"model_id": "missing"},
+                None,
+                None,
+            )
         self.assertEqual(raised.exception.status_code, 500)
         self.assertEqual(raised.exception.detail, "Unable to resolve printer model.")
 

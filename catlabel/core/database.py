@@ -20,6 +20,11 @@ def create_db_and_tables():
         "ALTER TABLE printerprofile ADD COLUMN paper_mode VARCHAR",
     )
     _ensure_column(
+        "printerprofile",
+        "paper_preset",
+        "ALTER TABLE printerprofile ADD COLUMN paper_preset VARCHAR",
+    )
+    _ensure_column(
         "project",
         "revision",
         "ALTER TABLE project ADD COLUMN revision INTEGER NOT NULL DEFAULT 1",

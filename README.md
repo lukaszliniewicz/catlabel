@@ -169,9 +169,8 @@ not currently implemented.
   a matrix of combinations.
 - **HTML/CSS designs:** compose sanitized layouts alongside canvas elements.
   Auto-fitting text and dynamic code elements make dense labels easier to build.
-- **Printer profiles:** save per-printer density/energy, feed and supported speed
-  or paper-mode controls. Availability and ranges depend on the model; a speed
-  control is not supported by every printer.
+- **Printer profiles:** save the darkness, feed, speed and paper mode for each
+  printer. Only the controls that a printer really uses are shown.
 - **Long or oversized layouts:** rotate a continuous-roll design for a banner,
   or use split mode to print a wider design in strips. Keep pre-cut labels within
   their physical dimensions.

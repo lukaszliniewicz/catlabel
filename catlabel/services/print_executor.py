@@ -11,7 +11,7 @@ from typing import Any
 
 from PIL import Image
 from sqlalchemy.engine import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from ..core.database import engine as default_engine
 from ..core.models import PrinterProfile, Settings
@@ -21,11 +21,13 @@ from ..printing.admission import (
     DeviceBusyError,
     canonical_device_address,
     printer_admission,
+    same_device_address,
 )
 from ..transport.bluetooth import SppBackend
 from ..vendors import VendorRegistry
 from .printers import (
     ServiceError,
+    find_printer_profile,
     hardware_catalog_hash,
     scan_recognized_devices,
     scanned_devices_cache,
@@ -111,10 +113,7 @@ def _db_settings_and_profile(
 ) -> tuple[Settings, PrinterProfile | None]:
     with Session(db_engine) as session:
         settings = session.get(Settings, 1) or Settings()
-        profile = session.exec(
-            select(PrinterProfile).where(PrinterProfile.mac_address == mac_address)
-        ).first()
-        return settings, profile
+        return settings, find_printer_profile(session, mac_address)
 
 
 def _snapshot_object(values: Mapping[str, Any]) -> SimpleNamespace:
@@ -194,7 +193,7 @@ async def execute_claimed_print_jobs(
         (
             device
             for device in target_cache
-            if _same_device_address(device.address, mac_address)
+            if same_device_address(device.address, mac_address)
         ),
         None,
     )
@@ -220,7 +219,7 @@ async def execute_claimed_print_jobs(
             (
                 device
                 for device in recognized
-                if _same_device_address(device.address, mac_address)
+                if same_device_address(device.address, mac_address)
             ),
             None,
         )
@@ -388,13 +387,6 @@ async def execute_claimed_print_jobs(
         "job_id": job_id,
         "message": "Label data sent. Check the printer for the physical output.",
     }
-
-
-def _same_device_address(left: str, right: str) -> bool:
-    try:
-        return canonical_device_address(left) == canonical_device_address(right)
-    except ValueError:
-        return False
 
 
 async def _disconnect_owned(client: Any, job_id: str) -> None:
