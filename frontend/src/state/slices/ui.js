@@ -1,4 +1,5 @@
 import { limitZoom } from '../../domain/zoom';
+import { readPreferences, storePreferences } from '../../utils/preferences';
 
 const readOnboardingComplete = () => {
   try { return typeof window !== 'undefined' && localStorage.getItem('catlabel_onboarding_completed_v1') === '1'; }
@@ -7,15 +8,13 @@ const readOnboardingComplete = () => {
 const initiallyNarrow = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(max-width: 1279px)').matches : false;
 
-export const createUiSlice = (set) => ({
+export const createUiSlice = (set, get) => ({
   onboardingComplete: readOnboardingComplete(),
-  showOnboarding: false,
-  setShowOnboarding: (value) => set({ showOnboarding: value }),
   completeOnboarding: () => {
     let apiError = '';
     try { localStorage.setItem('catlabel_onboarding_completed_v1', '1'); }
     catch { apiError = 'Setup is complete for this session. Browser storage is unavailable, so the welcome screen may return after restart.'; }
-    set({ onboardingComplete: true, showOnboarding: false, ...(apiError ? { apiError } : {}) });
+    set({ onboardingComplete: true, ...(apiError ? { apiError } : {}) });
   },
   /** The chosen zoom, or null to show the whole label. */
   zoomScale: null,
@@ -28,21 +27,37 @@ export const createUiSlice = (set) => ({
   setZoomScale: (scale) => set({ zoomScale: scale === null ? null : limitZoom(scale) }),
   propertiesTab: 'canvas',
   setPropertiesTab: (tab) => set({ propertiesTab: tab }),
-  /** Follow the selection, but leave the data and the assistant open while they are in use. */
-  showElementSettings: () => set(state => ({ isPrintPanelOpen: false, ...(state.propertiesTab === 'canvas' ? { propertiesTab: 'element' } : {}) })),
+  /** Show the settings of what was just selected. In a narrow window nothing may cover it. */
+  showElementSettings: () => set(state => ({
+    isPrintPanelOpen: false, propertiesTab: 'element', ...(state.isNarrowLayout ? { leftPanel: null } : {})
+  })),
+  /** The open panel next to the rail: add, templates, data, projects, assistant or null. */
+  leftPanel: initiallyNarrow ? null : readPreferences().dockedPanel,
+  setLeftPanel: panel => {
+    if (get().isNarrowLayout) {
+      set({ leftPanel: panel, ...(panel ? { isPrintPanelOpen: false, isPropertiesOpen: false } : {}) });
+    } else {
+      // In a wide window the panel has a place of its own and stays as it was left.
+      set({ leftPanel: panel, dockedPanel: panel });
+      storePreferences(get());
+    }
+  },
+  /** In a narrow window the panel lies on the label, so it makes room once it has done its work. */
+  finishLeftPanel: () => set(state => state.isNarrowLayout ? { leftPanel: null } : state),
+  openFolders: [],
+  setFolderOpen: (id, isOpen) => set(state => ({
+    openFolders: isOpen ? [...new Set([...state.openFolders, id])] : state.openFolders.filter(folder => folder !== id)
+  })),
   isNarrowLayout: initiallyNarrow,
   setLayoutViewport: (narrow) => set(state => state.isNarrowLayout === narrow ? state : {
-    isNarrowLayout: narrow, isSidebarCollapsed: narrow, isPropertiesOpen: !narrow
+    isNarrowLayout: narrow, leftPanel: narrow ? null : state.dockedPanel, isPropertiesOpen: !narrow
   }),
-  isSidebarCollapsed: initiallyNarrow,
-  toggleSidebar: () => set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed,
-    ...(state.isNarrowLayout && state.isSidebarCollapsed ? { isPropertiesOpen: false } : {}) })),
   isPrintPanelOpen: false,
   setPrintPanelOpen: open => set(state => ({ isPrintPanelOpen: open,
-    ...(open && state.isNarrowLayout ? { isSidebarCollapsed: true, isPropertiesOpen: false } : {}) })),
+    ...(open && state.isNarrowLayout ? { leftPanel: null, isPropertiesOpen: false } : {}) })),
   isPropertiesOpen: !initiallyNarrow,
   toggleProperties: () => set((state) => ({ isPropertiesOpen: !state.isPropertiesOpen,
-    ...(state.isNarrowLayout && !state.isPropertiesOpen ? { isSidebarCollapsed: true } : {}) })),
+    ...(state.isNarrowLayout && !state.isPropertiesOpen ? { leftPanel: null, isPrintPanelOpen: false } : {}) })),
   aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
   aiInput: '',
   aiConvId: null,

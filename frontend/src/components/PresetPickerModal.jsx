@@ -70,7 +70,8 @@ function PresetSection({ title, presets, ...card }) {
   );
 }
 
-export default function PresetPickerModal({ onClose }) {
+/** Choose a label size. `onSelect` takes the choice instead of resizing the design at once. */
+export default function PresetPickerModal({ onClose, onSelect, activeId }) {
   const { labelPresets, applyPreset, selectedPrinterInfo, paperKey } = useStore(useShallow((state) => ({
     labelPresets: state.labelPresets, applyPreset: state.applyPreset, selectedPrinterInfo: state.selectedPrinterInfo,
     paperKey: state.printerProfile?.paper_preset
@@ -87,7 +88,7 @@ export default function PresetPickerModal({ onClose }) {
   const universalPresets = labelPresets.filter((p) => p.media_type !== 'continuous' && p.media_type !== 'pre-cut' && !recommendedPresets.includes(p));
 
   const handleSelect = (preset) => {
-    applyPreset(preset);
+    (onSelect || applyPreset)(preset);
     onClose();
   };
 
@@ -98,7 +99,7 @@ export default function PresetPickerModal({ onClose }) {
     setDeletion({ ...deletion, busy: false, error: useStore.getState().apiError || 'The preset could not be deleted.' });
     clearApiError();
   };
-  const card = { activePresetId: activePreset?.id, printerMediaType: selectedPrinterInfo?.media_type, onSelect: handleSelect,
+  const card = { activePresetId: activeId ?? activePreset?.id, printerMediaType: selectedPrinterInfo?.media_type, onSelect: handleSelect,
     onDelete: preset => setDeletion({ preset, busy: false, error: '' }) };
 
   return <Dialog title="Choose a label size" width="max-w-3xl" onClose={onClose}>

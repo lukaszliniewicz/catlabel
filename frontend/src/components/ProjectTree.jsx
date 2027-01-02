@@ -8,12 +8,14 @@ import MoveToFolderDialog from './MoveToFolderDialog';
 import ProjectActionsDialog from './ProjectActionsDialog';
 import FileUploadButton from './FileUploadButton';
 import {
-  Folder, FolderInput, FolderOpen, FileText, MoreVertical,
-  Copy, Download, Upload, Plus, Trash, Edit2, Save, Play
+  Folder, FolderInput, FolderOpen, FolderPlus, FileText, MoreVertical,
+  Copy, Download, Upload, Trash, Edit2, Save, Play
 } from 'lucide-react';
 
 // The form around a file takes a little room of its own.
 const MAX_IMPORT_BYTES = limits.max_request_bytes - 65_536;
+
+const toolButton = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap border border-neutral-300 px-1 text-sm hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800';
 
 // --- Inline Edit Component ---
 const InlineEdit = ({ initialValue, onSave, onCancel }) => {
@@ -53,7 +55,7 @@ const InlineEdit = ({ initialValue, onSave, onCancel }) => {
       onChange={(e) => setVal(e.target.value)}
       onKeyDown={handleKeyDown}
       onBlur={() => submit(val.trim() && val !== initialValue ? val.trim() : '')}
-      className="flex-1 bg-white dark:bg-neutral-900 border border-blue-500 px-1 py-0.5 text-xs outline-hidden text-neutral-900 dark:text-white rounded-xs w-full"
+      className="flex-1 bg-white dark:bg-neutral-900 border border-blue-500 px-1 py-1 text-sm outline-hidden text-neutral-900 dark:text-white rounded-xs w-full"
       onClick={e => e.stopPropagation()}
       onDragStart={e => e.preventDefault()}
     />
@@ -69,7 +71,7 @@ const moveDropped = (event, folderId, onMove) => {
 };
 
 const MenuItem = ({ icon: Icon, children, isDanger = false, ...button }) => <button type="button" {...button}
-  className={`flex min-h-11 items-center gap-2 px-3 py-2 text-left text-xs ${isDanger ? 'text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20' : 'hover:bg-neutral-100 dark:text-white dark:hover:bg-neutral-800'}`}>
+  className={`flex min-h-11 items-center gap-2 px-3 py-2 text-left text-sm ${isDanger ? 'text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20' : 'hover:bg-neutral-100 dark:text-white dark:hover:bg-neutral-800'}`}>
   <Icon size={12} /> {children}
 </button>;
 const MenuRule = () => <div className="my-1 h-px shrink-0 bg-neutral-100 dark:bg-neutral-800" />;
@@ -88,7 +90,8 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
     deleteCategory: state.deleteCategory, saveProject: state.saveProject, duplicateProject: state.duplicateProject
   })));
 
-  const [isOpen, setIsOpen] = useState(false);
+  const isOpen = useStore(state => state.openFolders.includes(node.id)) && node.type === 'category';
+  const setIsOpen = open => useStore.getState().setFolderOpen(node.id, open);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuCoords, setMenuCoords] = useState({ top: null, bottom: null, left: 0, maxHeight: 320 });
   const [isEditing, setIsEditing] = useState(false);
@@ -143,6 +146,25 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
     } catch (error) { setConfirmation({ ...confirmation, busy: false, error: error.message || 'The action failed.' }); }
   };
 
+  const openMenu = () => {
+    const rect = actionTrigger.current.getBoundingClientRect();
+    const [menuWidth, edge, likelyHeight] = [240, 8, 420];
+    const below = window.innerHeight - rect.bottom - edge;
+    const above = rect.top - edge;
+    const isAbove = below < likelyHeight && above > below;
+    setMenuCoords({
+      left: Math.max(edge, Math.min(rect.left, window.innerWidth - menuWidth - edge)),
+      top: isAbove ? null : rect.bottom + 4,
+      bottom: isAbove ? window.innerHeight - rect.top + 4 : null,
+      maxHeight: Math.max(140, isAbove ? above : below)
+    });
+    setMenuOpen(true);
+  };
+  const activate = () => {
+    if (isFolder) setIsOpen(!isOpen);
+    else loadProject(node);
+  };
+
   const handleDragStart = (e) => {
     e.stopPropagation();
     e.dataTransfer.setData('application/catlabel-node', JSON.stringify({ id: node.id, type: node.type, parent_id: parentId }));
@@ -179,7 +201,7 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
         onFocus={event => { if (event.target === event.currentTarget) onFocusNode(nodeKey); }}
         aria-expanded={isFolder ? isOpen : undefined}
         aria-current={isLoaded ? 'page' : undefined}
-        className={`flex items-center justify-between py-1.5 px-2 group cursor-pointer border border-transparent transition-colors
+        className={`flex min-h-11 items-center justify-between px-2 group cursor-pointer border border-transparent transition-colors
           ${isLoaded ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-800' : isDragOver ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-300 dark:border-blue-600' : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'}
         `}
         style={{ paddingLeft: `${level * 12 + 8}px` }}
@@ -190,8 +212,13 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
         onDrop={handleDrop}
         onClick={() => {
           onFocusNode(nodeKey);
-          if (isFolder) setIsOpen(!isOpen);
-          else loadProject(node);
+          activate();
+        }}
+        onContextMenu={event => {
+          if (isEditing) return;
+          event.preventDefault();
+          onFocusNode(nodeKey);
+          openMenu();
         }}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return;
@@ -216,10 +243,11 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
             else document.getElementById(row.closest('[role=group]')?.getAttribute('aria-labelledby'))?.focus();
             return;
           }
-          if (event.key !== 'Enter' && event.key !== ' ') return;
+          // The menu key and Shift+F10 arrive as a right click.
+          const action = { Enter: activate, ' ': activate, F2: () => setIsEditing(true), Delete: () => requestConfirmation('delete') }[event.key];
+          if (!action) return;
           event.preventDefault();
-          if (isFolder) setIsOpen(!isOpen);
-          else loadProject(node);
+          action();
         }}
       >
         <div className="flex items-center gap-2 overflow-hidden">
@@ -238,7 +266,7 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
               onCancel={() => setIsEditing(false)}
             />
           ) : (
-            <span className={`text-xs truncate ${isLoaded ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
+            <span className={`text-sm truncate ${isLoaded ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
               {node.name}
             </span>
           )}
@@ -251,32 +279,8 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
             ref={actionTrigger}
             aria-haspopup="dialog"
             aria-expanded={menuOpen}
-            onClick={(e) => {
-              if (menuOpen) {
-                setMenuOpen(false);
-                return;
-              }
-
-              const rect = e.currentTarget.getBoundingClientRect();
-              const menuWidth = 240;
-              const viewportPadding = 8;
-              const estimatedMenuHeight = 420;
-              const availableBelow = window.innerHeight - rect.bottom - viewportPadding;
-              const availableAbove = rect.top - viewportPadding;
-              const renderAbove = availableBelow < estimatedMenuHeight && availableAbove > availableBelow;
-              const leftPos = Math.max(
-                viewportPadding,
-                Math.min(rect.left, window.innerWidth - menuWidth - viewportPadding)
-              );
-
-              setMenuCoords({
-                left: leftPos,
-                top: renderAbove ? null : rect.bottom + 4,
-                bottom: renderAbove ? window.innerHeight - rect.top + 4 : null,
-                maxHeight: Math.max(140, renderAbove ? availableAbove : availableBelow)
-              });
-              setMenuOpen(true);
-            }}
+            tabIndex={focusedKey === nodeKey ? 0 : -1}
+            onClick={() => menuOpen ? setMenuOpen(false) : openMenu()}
             className={`min-h-8 min-w-8 p-1 rounded-sm transition-colors ${menuOpen ? 'bg-neutral-200 dark:bg-neutral-700 text-neutral-900 dark:text-white' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700'}`}
           >
             <MoreVertical size={14} />
@@ -286,7 +290,7 @@ const TreeNode = ({ node, level, onImport, onMove, focusedKey, onFocusNode }) =>
             {isFolder ? <>
               <MenuItem icon={Folder} onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'category' }); }}>New subfolder</MenuItem>
               <MenuItem icon={Save} onClick={() => { setMenuOpen(false); setIsOpen(true); setCreating({ type: 'project' }); }}>Save current design here</MenuItem>
-              <FileUploadButton label="Import package here" accept=".json" className="min-h-11 flex items-center gap-2 px-3 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onChange={event => { setMenuOpen(false); setIsOpen(true); onImport(event, node.id); }}><Upload size={12} /> Import here</FileUploadButton>
+              <FileUploadButton label="Import package here" accept=".json" className="min-h-11 flex items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left dark:text-white" onChange={event => { setMenuOpen(false); setIsOpen(true); onImport(event, node.id); }}><Upload size={12} /> Import here</FileUploadButton>
             </> : <>
               <MenuItem icon={Play} onClick={() => { setMenuOpen(false); loadProject(node); }}>Open</MenuItem>
               <MenuItem icon={Save} onClick={() => requestConfirmation('overwrite')}>Overwrite with current design</MenuItem>
@@ -423,28 +427,18 @@ function ProjectTree() {
   };
 
   return (
-    <div className="flex flex-col gap-2 mt-2 w-full select-none">
-      <div className="flex gap-1 mb-1">
-        <button
-          onClick={() => setCreatingRoot({ type: 'category' })}
-          className="flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-xs font-medium"
-        >
-          <Plus size={12} /> Folder
-        </button>
-        <button
-          onClick={() => setCreatingRoot({ type: 'project' })}
-          className="flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-xs font-medium"
-        >
-          <Save size={12} /> Save as
-        </button>
-        <FileUploadButton label="Import project package" accept=".json" disabled={isImporting} className="min-h-8 flex-1 flex items-center justify-center gap-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors text-xs font-medium" onChange={event => handleImport(event, null)}><Upload size={12} /> Import</FileUploadButton>
+    <div className="flex w-full select-none flex-col gap-3">
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setCreatingRoot({ type: 'project' })} className={toolButton}><Save size={16} aria-hidden="true" /> Save as</button>
+        <button type="button" onClick={() => setCreatingRoot({ type: 'category' })} className={toolButton}><FolderPlus size={16} aria-hidden="true" /> Folder</button>
+        <FileUploadButton label="Import project package" accept=".json" disabled={isImporting} className={toolButton} onChange={event => handleImport(event, null)}><Upload size={16} aria-hidden="true" /> Import</FileUploadButton>
       </div>
 
-      {isImporting && <p role="status" className="text-xs">Importing project package…</p>}
-      {importError && <p role="alert" className="text-xs text-red-800 dark:text-red-300">{importError}</p>}
-      <div 
+      {isImporting && <p role="status" className="text-sm">Importing project package…</p>}
+      {importError && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{importError}</p>}
+      <div
         role="tree" aria-label="Saved projects and folders"
-        className={`flex flex-col flex-1 max-h-64 overflow-y-auto border border-neutral-100 dark:border-neutral-800 rounded-sm transition-colors ${isRootDragOver ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-300 dark:border-blue-700' : 'bg-white dark:bg-neutral-950'}`}
+        className={`flex min-h-24 flex-col border transition-colors ${isRootDragOver ? 'border-blue-400 bg-blue-50 dark:border-blue-700 dark:bg-blue-950' : 'border-transparent'}`}
         onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsRootDragOver(true); }}
         onDragLeave={(e) => { e.stopPropagation(); setIsRootDragOver(false); }}
         onDrop={handleRootDrop}
@@ -463,7 +457,7 @@ function ProjectTree() {
           </div>
         )}
         {treeNodes.length === 0 ? (
-          <div className="text-xs text-neutral-400 text-center py-4 pointer-events-none">No projects saved yet. Drag items here to move them to the root.</div>
+          !creatingRoot && <p className="pointer-events-none py-4 text-sm text-neutral-700 dark:text-neutral-300">Nothing saved yet. Save a design to find it here.</p>
         ) : (
           treeNodes.map(node => (
             <TreeNode key={`${node.type}-${node.id}`} node={node} level={0} onImport={handleImport} onMove={handleMove} focusedKey={effectiveFocusedKey} onFocusNode={setFocusedKey} />

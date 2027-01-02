@@ -246,6 +246,7 @@ export const createPersistenceSlice = (set, get) => ({
         resetHistory: true,
         dirty: proj.isSaved === false
       });
+      get().finishLeftPanel();
     } catch (error) {
       if (requestId !== projectLoadRequestId) return;
       set({ apiError: errorMessage(error, 'Failed to open the project.') }, false, { history: 'skip' });

@@ -10,16 +10,18 @@ const limitError = (kind, count, limit) => new RangeError(
   `${kind} would create ${count.toLocaleString()} entries; the safety limit is ${limit.toLocaleString()}.`
 );
 
-export const buildBatchMatrix = (matrixDefinition, limit = MAX_BATCH_RECORDS) => {
+/** Combine all values. A variable without any keeps what the only row of data has, or stays blank. */
+export const buildBatchMatrix = (matrixDefinition, records = [], limit = MAX_BATCH_RECORDS) => {
   const keys = Object.keys(matrixDefinition || {});
   if (keys.length === 0) return [{}];
+  const only = records.length === 1 ? records[0] : {};
 
   const valuesByKey = keys.map((key) => {
     const values = String(matrixDefinition[key] || '')
       .split(',')
       .map((value) => value.trim())
       .filter(Boolean);
-    return values.length > 0 ? values : [''];
+    return values.length > 0 ? values : [only[key] ?? ''];
   });
 
   const combinationCount = valuesByKey.reduce((count, values) => {
@@ -34,17 +36,13 @@ export const buildBatchMatrix = (matrixDefinition, limit = MAX_BATCH_RECORDS) =>
     throw limitError('This matrix', combinationCount, limit);
   }
 
-  let records = [{}];
-  keys.forEach((key, keyIndex) => {
-    records = records.flatMap((record) => valuesByKey[keyIndex].map((value) => ({
-      ...record,
-      [key]: value
-    })));
-  });
-  return records;
+  return keys.reduce((rows, key, index) => (
+    rows.flatMap((row) => valuesByKey[index].map((value) => ({ ...row, [key]: value })))
+  ), [{}]);
 };
 
-export const buildBatchSequence = (definition, limit = MAX_BATCH_RECORDS) => {
+/** Number the rows of data, and add as many as the numbers need. A single row is repeated with all its values. */
+export const buildBatchSequence = (definition, existing = [], limit = MAX_BATCH_RECORDS) => {
   const { varName, start, end, prefix = '', suffix = '', padding = 0 } = definition || {};
   if (!String(varName || '').trim()) return [{}];
 
@@ -55,19 +53,21 @@ export const buildBatchSequence = (definition, limit = MAX_BATCH_RECORDS) => {
 
   const pad = Math.max(0, Number.parseInt(padding, 10) || 0);
   const step = sequenceStart <= sequenceEnd ? 1 : -1;
-  const records = [];
+  const values = [];
 
   for (
     let value = sequenceStart;
     step > 0 ? value <= sequenceEnd : value >= sequenceEnd;
     value += step
   ) {
-    records.push({
-      [String(varName).trim()]: `${prefix}${String(value).padStart(pad, '0')}${suffix}`
-    });
+    values.push(`${prefix}${String(value).padStart(pad, '0')}${suffix}`);
   }
 
-  return records.length ? records : [{}];
+  const name = String(varName).trim();
+  const blank = existing.length === 1 ? existing[0] : Object.fromEntries(existing.flatMap(Object.keys).map(key => [key, '']));
+  return Array.from({ length: Math.max(values.length, existing.length) }, (_, index) => ({
+    ...(existing[index] ?? blank), ...(index < values.length ? { [name]: values[index] } : {})
+  }));
 };
 
 export const getPrintJobCount = ({ records = 1, copies = 1, pages = 1 } = {}) => (

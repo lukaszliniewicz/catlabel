@@ -1,5 +1,5 @@
 import React from 'react';
-import { Settings, Sparkles, Copy, Check, History, Plus } from 'lucide-react';
+import { Settings, Copy, Check, History, Plus } from 'lucide-react';
 import { useStore } from '../store';
 import LiveChatPanel from './ai/LiveChatPanel';
 import ExternalAiPanel from './ai/ExternalAiPanel';
@@ -19,22 +19,7 @@ export default function AIAssistant() {
     externalLoading: Boolean(owner.busyKind?.startsWith('external')), busy: Boolean(owner.busyKind) };
   return (
     <div className="flex flex-col h-full bg-white dark:bg-neutral-950">
-
-
       <div className="pb-3 border-b border-neutral-100 dark:border-neutral-800 space-y-3 shrink-0">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-lg font-serif tracking-tight text-neutral-900 dark:text-white">
-            <Sparkles size={18} className="text-blue-500" /> AI assistant
-          </h2>
-          <button
-            onClick={() => useStore.getState().setShowAiConfig(true)}
-            className="min-h-11 min-w-11 p-1.5 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white transition-colors"
-            title="AI Settings"
-          >
-            <Settings size={16} />
-          </button>
-        </div>
-
         <div className="flex bg-neutral-100 dark:bg-neutral-900 p-1 rounded-md text-xs font-medium">
           <button
             onClick={() => selectAiMode('live')}
@@ -69,7 +54,14 @@ export default function AIAssistant() {
             <div className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
               {live.runtime?.model ? `Model: ${live.runtime.model}` : 'Uses your own AI provider'}
             </div>
-            <div className="flex gap-1">
+            <div className="flex">
+              <button
+                onClick={() => useStore.getState().setShowAiConfig(true)}
+                className="min-h-11 min-w-11 p-1.5 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white transition-colors"
+                title="AI settings"
+              >
+                <Settings size={16} />
+              </button>
               <button
                 onClick={() => {
                   live.resetAiChat();

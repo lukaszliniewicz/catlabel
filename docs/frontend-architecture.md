@@ -21,8 +21,12 @@ pages. Copy elements with `cloneItem`, which gives a group's contents new IDs to
 Elements are measured, resized, scaled and centred only in `domain/geometry.ts`. A
 design may give sizes in percent of the label. They become printer dots when it is
 opened, so the editor calculates with numbers alone.
-Toolbar buttons add elements with `insertItem`, which makes them fit the label and puts
-them in the middle.
+`components/AddPanel.jsx` adds elements with `insertItem`, which makes them fit the label
+and puts them in the middle.
+
+`components/LeftRail.jsx` shows one panel at a time beside the canvas: Add, Templates,
+Data, Projects or Assistant. Imports belong to the rail, so they go on when the panel
+changes. Below 1280 px a panel lies over the canvas and closes once it has done its work.
 
 `domain/variables.js` fills in `{{ }}` tags, and only when a label is drawn, so dates are
 those of the day. Use `applyVarsToHtml` for HTML. `domain/fonts.js` names fonts for CSS

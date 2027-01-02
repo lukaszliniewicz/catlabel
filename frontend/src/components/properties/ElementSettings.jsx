@@ -6,7 +6,7 @@ import { AlignCenter, MoveHorizontal, Maximize2, Bold, Italic, Underline } from 
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
 import { buildElementChange, fitElementWidth } from '../../domain/elementEditing';
 import { centreItem } from '../../domain/geometry';
-import { inputClass, labelClass } from '../styles';
+import { inputClass, labelClass, secondaryButton } from '../styles';
 import LazyFeature from '../LazyFeature';
 import CodeCheck from './CodeCheck';
 import FontField from './FontField';
@@ -35,6 +35,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
     updateItem: state.updateItem, deleteItem: state.deleteItem, canvasWidth: state.canvasWidth,
     canvasHeight: state.canvasHeight, settings: state.settings
   })));
+  const { moveItemZ, ungroupSelected } = useStore.getState();
   const itemWidth = Number(selectedItem.width) || 0;
   const itemHeight = Number(selectedItem.height) || 0;
   const [showIconPicker, setShowIconPicker] = useState(false);
@@ -79,6 +80,11 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                       <Maximize2 size={16} />
                     </button>
                   )}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => moveItemZ('up')} className={`${secondaryButton} flex-1 !px-2`}>Forwards</button>
+                  <button type="button" onClick={() => moveItemZ('down')} className={`${secondaryButton} flex-1 !px-2`}>Backwards</button>
+                  {selectedItem.type === 'group' && <button type="button" onClick={ungroupSelected} className={`${secondaryButton} flex-1 !px-2`}>Ungroup</button>}
                 </div>
               </div>
 

@@ -1,6 +1,6 @@
 import React, { lazy, useEffect, useState } from 'react';
-import Sidebar from './components/Sidebar';
-import Toolbar from './components/Toolbar';
+import LeftRail from './components/LeftRail';
+import OnboardingWizard from './components/OnboardingWizard';
 import CanvasArea from './components/CanvasArea';
 import CanvasCapture from './components/CanvasCapture';
 import PropertiesPanel from './components/PropertiesPanel';
@@ -14,7 +14,6 @@ import HeadlessRenderer from './HeadlessRenderer';
 import { useStore } from './store';
 import { registerSiteTools, siteToolContext } from './utils/siteTools';
 
-const OnboardingWizard = lazy(() => import('./components/OnboardingWizard'));
 const HarnessConnection = lazy(() => import('./components/HarnessConnection'));
 const AIConfigModal = lazy(() => import('./components/AIConfigModal'));
 const LocalBatchRenderer = lazy(() => import('./components/LocalBatchRenderer'));
@@ -26,7 +25,6 @@ function App() {
   const fetchFonts = useStore((state) => state.fetchFonts);
   const settingsLoaded = useStore((state) => state.settingsLoaded);
   const onboardingComplete = useStore(state => state.onboardingComplete);
-  const showOnboarding = useStore(state => state.showOnboarding);
   const showAiConfig = useStore((state) => state.showAiConfig);
   const setShowAiConfig = useStore((state) => state.setShowAiConfig);
   const isPreparingForPrint = useStore((state) => state.isPreparingForPrint);
@@ -35,7 +33,6 @@ function App() {
   const apiError = useStore((state) => state.apiError);
   const clearApiError = useStore((state) => state.clearApiError);
   const pendingProjectLoad = useStore(state => state.pendingProjectLoad);
-  const completeOnboarding = useStore(state => state.completeOnboarding);
   const isHeadless = new URLSearchParams(window.location.search).get('mode') === 'headless';
 
   useEffect(() => {
@@ -112,10 +109,9 @@ function App() {
       <TopBar onOpenHarness={() => setIsHarnessOpen(true)} />
       <DocumentRecovery />
       <OutsideChangeNotice />
-      <div className="relative flex min-h-0 flex-1">
-        <Sidebar />
+      <div className="relative flex min-h-0 flex-1 max-[900px]:flex-col-reverse">
+        <LeftRail />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Toolbar />
           <CanvasArea />
         </div>
         <PropertiesPanel />
@@ -130,7 +126,7 @@ function App() {
         </div>
       )}
       {isPreparingForPrint && <LazyFeature fallback={null} label="print preparation" onError={error => onLocalRenderComplete([], error, pendingPrintJob?.id)}><LocalBatchRenderer onComplete={onLocalRenderComplete} /></LazyFeature>}
-      {settingsLoaded && (!onboardingComplete || showOnboarding) && <LazyFeature label="welcome setup" onClose={completeOnboarding}><OnboardingWizard /></LazyFeature>}
+      {settingsLoaded && !onboardingComplete && <OnboardingWizard />}
       {isHarnessOpen && <LazyFeature label="harness connection" onClose={() => setIsHarnessOpen(false)}><HarnessConnection onClose={() => setIsHarnessOpen(false)} siteTools={siteTools} /></LazyFeature>}
       {showAiConfig && <LazyFeature label="AI settings" onClose={() => setShowAiConfig(false)}><AIConfigModal onClose={() => setShowAiConfig(false)} /></LazyFeature>}
     </main>

@@ -94,13 +94,13 @@ class AssistantTests(EditorTestCase):
 
     def test_it_changes_the_label_while_the_user_looks_elsewhere(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="Text", exact=True).click()
         page.get_by_role("textbox", name="Content").fill("Strawberry")
-        page.get_by_role("tab", name="AI assistant").click()
+        self._open_panel("Assistant")
         expect(page.get_by_text("Choose an AI provider and a model")).to_be_visible()
         self._choose_model()
-        page.get_by_role("tab", name="Batch data").click()
-        page.get_by_role("tab", name="AI assistant").click()
+        self._open_panel("Data")
+        self._open_panel("Assistant")
         expect(page.get_by_text("Model: Test model")).to_be_visible()
 
         page.get_by_role("textbox", name="Message to AI assistant").fill("Make it plum")
@@ -112,7 +112,8 @@ class AssistantTests(EditorTestCase):
 
         # Other settings, and a closed panel, used to end the request in silence.
         page.get_by_role("tab", name="Label").click()
-        expect(page.get_by_role("tab", name="AI assistant, working")).to_be_visible()
+        self._open_panel("Projects")
+        expect(page.get_by_role("button", name="Assistant, working")).to_be_visible()
         page.set_viewport_size({"width": 1100, "height": 900})
         expect(page.get_by_role("tab", name="Label")).to_be_hidden()
         element = design["items"][0]["id"]
@@ -122,9 +123,9 @@ class AssistantTests(EditorTestCase):
         self.model.answer(f"{reply}\n\nIt says plum now.")
 
         page.set_viewport_size({"width": 1440, "height": 900})
-        page.get_by_role("tab", name="AI assistant", exact=True).click()
+        self._open_panel("Assistant")
         expect(page.get_by_text("It says plum now.")).to_be_in_viewport()
-        page.get_by_role("tab", name="Element and layout").click()
+        page.get_by_role("tab", name="Elements").click()
         page.get_by_role("button", name="Text: Plum").click()
         expect(page.get_by_role("textbox", name="Content")).to_have_value("Plum")
         page.get_by_role("button", name="Undo").click()

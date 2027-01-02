@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { apiJson, isObjectPayload } from '../utils/apiClient';
 import { getPageIndices } from '../utils/canvasPages';
@@ -64,6 +64,7 @@ const validPdfImages = value => {
 export default function useMediaImport() {
   const task = useRef(null);
   const [status, setStatus] = useState({ busy: false, message: '', error: '' });
+  const clear = useCallback(() => setStatus(current => current.busy ? current : { busy: false, message: '', error: '' }), []);
   useEffect(() => {
     const unsubscribe = useStore.subscribe(state => {
       const active = task.current;
@@ -127,6 +128,6 @@ export default function useMediaImport() {
       if (task.current === active) task.current = null;
     }
   };
-  return { ...status, importImage: event => importFile(event, 'image'), importPdf: event => importFile(event, 'pdf'),
+  return { ...status, clear, importImage: event => importFile(event, 'image'), importPdf: event => importFile(event, 'pdf'),
     cancel: () => task.current?.controller.abort(new Error('Import cancelled before adding anything to the canvas.')) };
 }

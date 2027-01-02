@@ -20,11 +20,11 @@ test('appearance and dithering are remembered, and anything odd in storage is ig
   await act(() => root.render(<SettingsMenu onOpenHarness={() => {}} />));
   await click('Settings'); await click('Dark');
   await act(() => useStore.getState().setDither(false));
-  expect(readPreferences()).toEqual({ theme: 'dark', dither: false });
+  expect(readPreferences()).toEqual({ theme: 'dark', dither: false, dockedPanel: 'add' });
   localStorage.setItem('catlabel_preferences_v1', '{"theme":"neon","dither":1}');
-  expect(readPreferences()).toEqual({ theme: 'auto', dither: true });
+  expect(readPreferences()).toEqual({ theme: 'auto', dither: true, dockedPanel: 'add' });
   localStorage.setItem('catlabel_preferences_v1', 'broken');
-  expect(readPreferences()).toEqual({ theme: 'auto', dither: true });
+  expect(readPreferences()).toEqual({ theme: 'auto', dither: true, dockedPanel: 'add' });
 });
 
 test('Escape in a dialog over the menu is for the dialog', async () => {

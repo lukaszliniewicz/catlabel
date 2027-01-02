@@ -2,7 +2,8 @@ import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { MAX_PRINT_COPIES } from '../../utils/batchData';
 import { useShallow } from 'zustand/react/shallow';
-import { inputClass, labelClass } from '../styles';
+import { headingClass, inputClass, labelClass } from '../styles';
+import LabelSize from '../LabelSize';
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
 
 export default function CanvasSettings({ multCopies, setMultCopies }) {
@@ -27,7 +28,8 @@ export default function CanvasSettings({ multCopies, setMultCopies }) {
   const isStripsDisabled = isPreCut && !splitMode;
   return <>
     <div className="space-y-4">
-      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Dimensions</h2>
+      <h2 className={headingClass}>Label size</h2>
+      <LabelSize />
 
       <label className={`flex items-center gap-2 text-xs font-medium mt-2 cursor-pointer border px-3 py-2 rounded w-full transition-colors ${
         isStripsDisabled
@@ -75,7 +77,7 @@ export default function CanvasSettings({ multCopies, setMultCopies }) {
     </div>
 
     <div className="space-y-4 mt-4">
-      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Label border</h2>
+      <h2 className={headingClass}>Label border</h2>
       <div className="flex gap-4">
         <div className="flex flex-col justify-end flex-1">
           <label className={labelClass} title="Border or cut line" htmlFor={`${tabId}-canvas-border`}>Border</label>
@@ -98,7 +100,7 @@ export default function CanvasSettings({ multCopies, setMultCopies }) {
 
 
     <div className="space-y-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Duplicate label</h2>
+      <h2 className={headingClass}>Duplicate label</h2>
       <p className="text-xs text-neutral-600 dark:text-neutral-300">Easily create identical copies of this label as new pages.</p>
       <div className="flex gap-4">
         <div className="flex-1">

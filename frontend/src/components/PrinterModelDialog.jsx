@@ -14,7 +14,7 @@ const explain = ({ name, detection_status, detection_candidates, model_name }) =
 };
 
 /** Ask which model a device is. Without a device, ask first which device is the printer. */
-export default function PrinterModelDialog({ device: given = null, onChosen, onClose }) {
+export default function PrinterModelDialog({ device: given = null, onClose }) {
   const unrecognized = useStore(state => state.printerScan.unrecognized);
   const choosePrinterModel = useStore(state => state.choosePrinterModel);
   const [device, setDevice] = useState(given);
@@ -27,7 +27,6 @@ export default function PrinterModelDialog({ device: given = null, onChosen, onC
     try {
       await choosePrinterModel(device, model);
       onClose();
-      onChosen?.();
     } catch (failure) {
       setError(errorMessage(failure, 'This choice could not be saved.'));
       setIsSaving(false);

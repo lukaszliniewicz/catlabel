@@ -6,7 +6,7 @@ import PrinterModelDialog from './PrinterModelDialog';
 const actionClass = 'min-h-11 text-left font-medium underline underline-offset-2';
 
 /** Say what a scan found, and offer the devices that CatLabel cannot name by itself. */
-export default function PrinterScanResult({ onChosen }) {
+export default function PrinterScanResult() {
   const { status, devices, unrecognized, failures } = useStore(state => state.printerScan);
   // False while closed. Null asks first which device is the printer.
   const [asked, setAsked] = useState(false);
@@ -30,6 +30,6 @@ export default function PrinterScanResult({ onChosen }) {
     {isDone && unrecognized.length > shared.length && <button type="button" className={actionClass} onClick={() => setAsked(null)}>
       Is your printer not listed?
     </button>}
-    {asked !== false && <PrinterModelDialog device={asked} onChosen={onChosen} onClose={() => setAsked(false)} />}
+    {asked !== false && <PrinterModelDialog device={asked} onClose={() => setAsked(false)} />}
   </div>;
 }

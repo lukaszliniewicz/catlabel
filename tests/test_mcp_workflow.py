@@ -152,7 +152,7 @@ class DocumentEditTests(unittest.TestCase):
         barcode = {"type": "barcode", "data": "1", "barcode_type": "ean8"}
         for operation, message in (
             ({**template, "params": {"name": "Oregano"}}, "Its params are style"),
-            ({**template, "params": {"show_header": "maybe"}}, "true or false"),
+            ({**template, "params": {"show_subtitle": "maybe"}}, "true or false"),
             ({**template, "params": {"style": "gothic"}}, "one of jar_apothecary"),
             ({**template, "page_index": 3}, "Page 3 not found"),
             (expiry, "needs exp_date"),

@@ -3,23 +3,35 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import EditorDrawer from './EditorDrawer';
 import { useStore } from '../store';
+import { readPreferences } from '../utils/preferences';
 let root, container;
 const original = useStore.getState();
 beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement('div'); document.body.append(container); root = createRoot(container); });
-afterEach(async () => { await act(() => root.unmount()); container.remove(); useStore.setState(original, true); });
+afterEach(async () => { await act(() => root.unmount()); container.remove(); useStore.setState(original, true); localStorage.clear(); });
 
-test('narrow breakpoints close panels and mutually exclusive drawers preserve choices within a breakpoint', () => {
-  useStore.getState().setLayoutViewport(true);
-  expect(useStore.getState()).toMatchObject({ isSidebarCollapsed: true, isPropertiesOpen: false });
-  useStore.getState().toggleSidebar();
-  useStore.getState().setLayoutViewport(true);
-  expect(useStore.getState()).toMatchObject({ isSidebarCollapsed: false, isPropertiesOpen: false });
-  useStore.getState().toggleProperties();
-  expect(useStore.getState()).toMatchObject({ isSidebarCollapsed: true, isPropertiesOpen: true });
-  useStore.getState().setLayoutViewport(false);
-  expect(useStore.getState()).toMatchObject({ isSidebarCollapsed: false, isPropertiesOpen: true });
-  useStore.getState().setLayoutViewport(true);
-  expect(useStore.getState()).toMatchObject({ isSidebarCollapsed: true, isPropertiesOpen: false });
+test('in a narrow window one panel is open at a time, and a wide one shows both sides', () => {
+  const { setLayoutViewport, setLeftPanel, toggleProperties, setPrintPanelOpen } = useStore.getState();
+  const shown = () => { const { leftPanel, isPropertiesOpen, isPrintPanelOpen } = useStore.getState(); return [leftPanel, isPropertiesOpen, isPrintPanelOpen]; };
+  setLayoutViewport(true);
+  expect(shown()).toEqual([null, false, false]);
+  setLeftPanel('data');
+  setLayoutViewport(true);
+  expect(shown()).toEqual(['data', false, false]);
+  toggleProperties();
+  expect(shown()).toEqual([null, true, false]);
+  setPrintPanelOpen(true);
+  expect(shown()).toEqual([null, false, true]);
+  setLeftPanel('projects');
+  expect(shown()).toEqual(['projects', false, false]);
+  setLayoutViewport(false);
+  expect(shown()).toEqual(['add', true, false]);
+  setLeftPanel(null);
+  setLayoutViewport(true);
+  setLeftPanel('projects');
+  setLayoutViewport(false);
+  expect(shown()).toEqual([null, true, false]);
+  setLeftPanel('templates');
+  expect(readPreferences().dockedPanel).toBe('templates');
 });
 test('drawer exposes Escape and explicit close', async () => {
   const close = vi.fn();

@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, expect, test, vi } from 'vitest';
-import Toolbar from './Toolbar';
+import LeftRail from './LeftRail';
 import { useStore } from '../store';
 import * as apiClient from '../utils/apiClient';
 
@@ -12,7 +12,6 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   readers = []; images = [];
   vi.useFakeTimers();
-  vi.spyOn(apiClient, 'apiFetch').mockResolvedValue({ json: async () => ({ templates: [] }) });
   vi.stubGlobal('FileReader', class {
     readyState = 0;
     readAsDataURL() { this.readyState = 1; readers.push(this); }
@@ -25,7 +24,7 @@ beforeEach(() => {
     set src(value) { this.source = value; if (value) images.push(this); }
     get src() { return this.source; }
   });
-  useStore.setState({ ...original, items: [], selectedId: null, selectedIds: [], canvasWidth: 100, canvasHeight: 60, currentDpi: 300, currentPage: 2 }, true);
+  useStore.setState({ ...original, items: [], selectedId: null, selectedIds: [], canvasWidth: 100, canvasHeight: 60, currentDpi: 300, currentPage: 2, isNarrowLayout: false, leftPanel: 'add' }, true);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => {
@@ -33,7 +32,7 @@ afterEach(async () => {
   vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
   useStore.setState(original, true);
 });
-const mount = () => act(() => root.render(<Toolbar />));
+const mount = () => act(() => root.render(<LeftRail />));
 const choose = async (kind, file = new File(['fixture'], kind === 'pdf' ? 'fixture.pdf' : 'fixture.png')) => {
   const input = container.querySelector(`input[accept="${kind === 'pdf' ? 'application/pdf' : 'image/*'}"]`);
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
@@ -45,7 +44,7 @@ test('each page of a PDF gets a label of its own, together and once all could be
   const json = vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png, png] });
   await mount(); const revision = useStore.getState().documentRevision;
   await choose('pdf');
-  expect(container.querySelector('[aria-label="Upload image"]').disabled).toBe(true);
+  expect(container.querySelector('button[aria-label="Image"]').disabled).toBe(true);
   expect(useStore.getState().items).toEqual([]);
   await load(0); expect(useStore.getState().items).toEqual([]);
   await load(1);
@@ -124,7 +123,7 @@ test('an import that is too large for the design says so and allows another one'
   vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ images: [png, png, png] });
   await mount(); await choose('pdf'); await load(0); await load(1); await load(2);
   expect(container.querySelector('[role="alert"]').textContent).toContain('up to 500 labels');
-  expect(container.querySelector('[aria-label="Upload image"]').disabled).toBe(false);
+  expect(container.querySelector('button[aria-label="Image"]').disabled).toBe(false);
   expect(useStore.getState().items).toEqual([]);
 });
 
@@ -170,4 +169,37 @@ test('oversized image files are rejected before reading', async () => {
   await mount(); await choose('image', file);
   expect(readers).toEqual([]);
   expect(container.querySelector('[role="alert"]').textContent).toContain('8 MiB');
+});
+
+test('an import goes on under another panel, and its message disappears by itself', async () => {
+  await mount(); await choose('image');
+  await act(() => container.querySelector('#rail-data').click());
+  expect(container.querySelector('section').getAttribute('aria-label')).toBe('Data');
+  expect(container.textContent).toContain('Reading image…');
+  await act(() => readers[0].complete()); await load(0);
+  expect(container.textContent).toContain('fixture.png added');
+  await act(async () => vi.advanceTimersByTimeAsync(8_000));
+  expect(container.textContent).not.toContain('fixture.png added');
+  expect(useStore.getState().items).toHaveLength(1);
+});
+
+test('one panel is open at a time, and in a narrow window it makes room for what was added', async () => {
+  await mount();
+  const isOpen = () => [...container.querySelectorAll('nav button')].filter(button => button.getAttribute('aria-expanded') === 'true').map(button => button.textContent);
+  expect(isOpen()).toEqual(['Add']);
+  await act(() => container.querySelector('#rail-projects').click());
+  expect(isOpen()).toEqual(['Projects']);
+  await act(() => container.querySelector('#rail-projects').click());
+  expect(isOpen()).toEqual([]);
+
+  await act(() => useStore.getState().setLayoutViewport(true));
+  await act(() => container.querySelector('#rail-add').click());
+  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Rectangle').click());
+  expect(useStore.getState().items).toMatchObject([{ type: 'shape', shapeType: 'rect' }]);
+  expect(isOpen()).toEqual([]);
+
+  await act(() => container.querySelector('#rail-data').click());
+  await act(() => container.querySelector('section button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect(isOpen()).toEqual([]);
+  expect(document.activeElement.id).toBe('rail-data');
 });

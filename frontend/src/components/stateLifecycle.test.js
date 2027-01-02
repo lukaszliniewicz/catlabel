@@ -105,18 +105,52 @@ test('CSV overrides survive canvas edits and new variables get matching defaults
   expect(useStore.getState().batchRecords).toEqual([{ name: 'Custom', new: 'Added' }]);
 });
 
-test('template defaults initialize immediately and reset for batch mode and a new template', async () => {
-  const template = { id: 'one', name: 'One', fields: [{ name: 'title', label: 'Title', type: 'text', default: 'First' }] };
-  const onClose = vi.fn();
-  await render(TemplateWizardModal, { template, onClose });
-  expect(document.querySelector('input[type=text]').value).toBe('First');
+const pressButton = text => act(() => [...document.querySelectorAll('button')].filter(button => button.textContent === text).at(-1).click());
+const typeInto = async (input, value) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+  await act(() => input.dispatchEvent(new Event('input', { bubbles: true })));
+};
+const TITLE = { id: 'title_subtitle', name: 'Title', fields: [{ name: 'title', label: 'Title', type: 'text', default: 'First' }, { name: 'subtitle', label: 'Subtitle', type: 'text', default: 'Small' }] };
+
+test('what was typed for a template becomes the first row of a series', async () => {
+  useStore.setState({ batchRecords: [{ owner: 'Ann' }, { owner: 'Bo', title: 'Mine' }] });
+  await render(TemplateWizardModal, { template: TITLE, onClose: vi.fn() });
+  const input = document.querySelector('input[type=text]');
+  expect(input.value).toBe('First');
+  await typeInto(input, 'Oregano');
   await act(() => document.querySelector('input[type=checkbox]').click());
-  expect(document.querySelector('input[type=text]').value).toBe('{{ title }}');
-  await act(() => document.querySelector('input[type=checkbox]').click());
-  expect(document.querySelector('input[type=text]').value).toBe('First');
-  await render(TemplateWizardModal, { template: { ...template, id: 'two', name: 'Two', fields: [{ ...template.fields[0], default: 'Second' }] }, onClose });
-  expect(document.querySelector('input[type=text]').value).toBe('Second');
-  expect(document.querySelector('input[type=checkbox]').checked).toBe(false);
+  expect(document.querySelector('input[type=text]').value).toBe('Oregano');
+  await pressButton('Create label');
+  const { pageLayouts, batchRecords, leftPanel } = useStore.getState();
+  expect(pageLayouts[0].activeTemplate).toEqual({ id: 'title_subtitle', params: { title: '{{ title }}', subtitle: '{{ subtitle }}' } });
+  expect(batchRecords).toEqual([{ title: 'Oregano', subtitle: 'Small', owner: 'Ann' }, { title: 'Mine', subtitle: 'Small', owner: 'Bo' }]);
+  expect(leftPanel).toBe('data');
+});
+
+test('a size chosen for a template waits until the label is created', async () => {
+  useStore.setState({ canvasWidth: 384, canvasHeight: 384, currentDpi: 203,
+    labelPresets: [{ id: 1, name: 'Roll', width_mm: 25, height_mm: 12, media_type: 'continuous' }] });
+  const size = () => [useStore.getState().canvasWidth, useStore.getState().canvasHeight];
+  await render(TemplateWizardModal, { template: TITLE, onClose: vi.fn() });
+  await act(() => document.querySelector('button[aria-describedby]').click());
+  await act(() => document.querySelector('button[title=Roll]').click());
+  expect(size()).toEqual([384, 384]);
+  expect(document.body.textContent).toContain('25 × 12 mm, Roll');
+  await pressButton('Create label');
+  expect(size()).toEqual([200, 96]);
+});
+
+test('a template goes on a new label if the one in view has elements, and replaces another template', () => {
+  const { createFromTemplate, addItem } = useStore.getState();
+  const pages = () => useStore.getState().pageLayouts.map(({ pageIndex, activeTemplate }) => [pageIndex, activeTemplate?.params.title]);
+  useStore.setState({ pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: null }], currentPage: 0 });
+  createFromTemplate('title_subtitle', { title: 'One' });
+  createFromTemplate('title_subtitle', { title: 'Two' });
+  expect(pages()).toEqual([[0, 'Two']]);
+  addItem({ id: 'mine', type: 'text', text: 'Mine' });
+  createFromTemplate('title_subtitle', { title: 'Three' });
+  expect(pages()).toEqual([[0, 'Two'], [1, 'Three']]);
+  expect(useStore.getState()).toMatchObject({ currentPage: 1, items: [{ id: 'mine' }] });
 });
 
 test('preset state changes preserve the focused card DOM identity', async () => {

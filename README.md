@@ -163,11 +163,12 @@ not currently implemented.
   resize, align, group and reorder elements. Shift-click or draw a box to select
   several. Ctrl+C, X, V, D and A work as usual, and Alt drags without snapping.
   Millimetre controls help keep the design matched to the paper. Upload your own fonts and import PDF pages.
-- **Reusable layouts:** shipping/address labels, price tags, inventory/IT asset
-  labels and date tools, with saved projects, folders and JSON export/import.
+- **Templates:** spice jars, shipping labels, price tags, inventory and IT asset tags,
+  expiry dates and more, shown at the size of your label before you choose one.
+- **Saved projects:** folders, copies, and export and import as JSON.
 - **Batch labels:** put `{{ product_name }}` or `{{ sku }}` in text, codes or
-  HTML, then populate the Batch Data tab from CSV, a table, number sequences or
-  a matrix of combinations. `{{ $date+7 | DD/MM/YYYY }}` prints the date a week from
+  HTML, then fill the rows under Data from a CSV file, by hand, with numbers or with
+  every combination of some values. `{{ $date+7 | DD/MM/YYYY }}` prints the date a week from
   the day of printing; the date tool writes it for you.
 - **HTML/CSS designs:** compose sanitized layouts alongside canvas elements.
   Auto-fitting text and dynamic code elements make dense labels easier to build.

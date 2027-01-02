@@ -115,3 +115,10 @@ class EditorTestCase(ServerTestCase):
         self.page.set_default_timeout(15_000)
         self.page_errors: list[str] = []
         self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
+
+    def _open_panel(self, name: str) -> None:
+        """Open one of the panels on the left."""
+        tools = self.page.get_by_role("navigation", name="Tools")
+        button = tools.get_by_role("button", name=name)
+        if button.get_attribute("aria-expanded") != "true":
+            button.click()

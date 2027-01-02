@@ -17,7 +17,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
   useStore.setState({ ...original, items: [], pageLayouts: [], manualPrinters: [],
-    selectedPrinter: null, selectedPrinterInfo: null, onboardingComplete: false, showOnboarding: false }, true);
+    selectedPrinter: null, selectedPrinterInfo: null, onboardingComplete: false }, true);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -56,7 +56,7 @@ test('Start designing completes welcome without scanning, AI configuration or se
   const mediaType = useStore.getState().settings.intended_media_type;
   await mount(OnboardingWizard);
   await click('Start designing');
-  expect(useStore.getState()).toMatchObject({ onboardingComplete: true, showOnboarding: false,
+  expect(useStore.getState()).toMatchObject({ onboardingComplete: true,
     selectedPrinter: null, showAiConfig: false });
   expect(useStore.getState().settings.intended_media_type).toBe(mediaType);
   expect(localStorage.getItem('catlabel_onboarding_completed_v1')).toBe('1');
@@ -66,13 +66,25 @@ test('Start designing completes welcome without scanning, AI configuration or se
 test('models are searched across brands, and a selected offline profile is remembered', async () => {
   models();
   await mount(OnboardingWizard);
-  await click('Manual setup');
-  const input = container.querySelector('input[type=search]');
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'v5g 48.8');
-  await act(() => input.dispatchEvent(new Event('input', { bubbles: true })));
-  expect(container.textContent).toContain('48.8 mm');
-  expect(container.textContent).toContain('PD01');
-  expect(container.textContent).not.toContain('Unwanted');
+  await click('not here');
+  const dialogs = () => [...document.querySelectorAll('[role=dialog]')];
+  const input = document.querySelector('input[type=search]');
+  const type = text => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text);
+    return act(() => input.dispatchEvent(new Event('input', { bubbles: true })));
+  };
+  const escape = () => act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await type('v5g 48.8');
+  expect(dialogs()[1].textContent).toContain('48.8 mm');
+  expect(dialogs()[1].textContent).toContain('PD01');
+  expect(dialogs()[1].textContent).not.toContain('Unwanted');
+  await escape();
+  expect(input.value).toBe('');
+  expect(dialogs()).toHaveLength(2);
+  await escape();
+  expect(dialogs()).toHaveLength(1);
+  expect(useStore.getState().onboardingComplete).toBe(false);
+  await click('not here');
   await click('PD01');
   expect(useStore.getState()).toMatchObject({ selectedPrinter: 'manual-pd01_v5g',
     selectedPrinterInfo: { transport: 'offline', dpi: 200, protocol_family: 'v5g' } });
@@ -232,11 +244,11 @@ test('choosing a physical printer replaces a remembered offline profile', async 
 test('a model list that cannot be loaded says so, and can be loaded again', async () => {
   const api = vi.spyOn(apiClient, 'apiJson').mockRejectedValueOnce(new ApiRequestError('The list of printer models is malformed.', { stage: 'response_validation' }));
   await mount(OnboardingWizard);
-  await click('Manual setup');
-  expect(container.querySelector('[role=alert]').textContent).toContain('The list of printer models is malformed');
+  await click('not here');
+  expect(document.querySelector('[role=alert]').textContent).toContain('The list of printer models is malformed');
   api.mockResolvedValue({ models: [pd01] });
   await click('Try again');
-  expect(button('PD01')).toBeTruthy();
+  await click('PD01');
   await click('Start designing');
   expect(useStore.getState().onboardingComplete).toBe(true);
 });
@@ -245,7 +257,7 @@ test('a scan that began in setup goes on after closing it', async () => {
   let answer;
   vi.spyOn(apiClient, 'apiJson').mockReturnValue(new Promise(resolve => { answer = resolve; }));
   await mount(OnboardingWizard);
-  await click('Scan Bluetooth');
+  await click('Find printers');
   await act(() => root.render(<PrinterChooser />));
   expect(button('Looking for printers').disabled).toBe(true);
   await act(async () => answer({ devices: [{ ...pd01, ...device }], unrecognized: [], failures: [] }));

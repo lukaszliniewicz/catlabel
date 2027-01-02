@@ -149,3 +149,28 @@ test('package import uses a named button and retains a contextual failure', asyn
   await act(() => input.dispatchEvent(new Event('change', { bubbles: true })));
   expect(container.querySelector('[role=alert]').textContent).toBe('Invalid package'); expect(control.disabled).toBe(false);
 });
+
+test('the focused row alone has its button in the tab order, and keys rename, delete and open the menu', async () => {
+  useStore.setState({ projects: [{ id: 1, name: 'Tea' }, { id: 2, name: 'Salt' }], categories: [] });
+  await act(() => root.render(<ProjectTree />));
+  const row = name => container.querySelector(`[role=treeitem][aria-label="${name}"]`);
+  const key = value => act(() => row('Tea').dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true })));
+  await act(() => row('Tea').focus());
+  expect([...container.querySelectorAll('[role=treeitem] button')].map(button => button.tabIndex)).toEqual([-1, 0]);
+  await key('F2');
+  expect(row('Tea').querySelector('input').value).toBe('Tea');
+  await act(() => row('Tea').querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await act(() => row('Tea').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  expect(document.querySelector('[role=dialog]').getAttribute('aria-label')).toBe('Actions for Tea');
+  await choose('Close actions');
+  await key('Delete');
+  expect(document.querySelector('[role=dialog]').textContent).toContain('Delete Tea?');
+});
+
+test('folders stay open when the panel is closed and opened again', async () => {
+  useStore.setState({ projects: [{ id: 1, name: 'Tea', category_id: 1 }], categories: folders, openFolders: [] });
+  await act(() => root.render(<ProjectTree />)); await openFolders();
+  await act(() => root.render(null));
+  await act(() => root.render(<ProjectTree />));
+  expect(container.querySelector('[role=treeitem][aria-label="Tea"]')).toBeTruthy();
+});

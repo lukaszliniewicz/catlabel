@@ -272,7 +272,7 @@ class CanvasTests(EditorTestCase):
 
     def test_new_elements_land_inside_a_narrow_label(self) -> None:
         self._open(size=(320, 96))
-        for name in ("Add text", "Barcode", "QR code"):
+        for name in ("Text", "Barcode", "QR code"):
             self.page.get_by_role("button", name=name, exact=True).click()
         items = self._items().values()
         self.assertEqual(

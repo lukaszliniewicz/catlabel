@@ -7,11 +7,12 @@ import { TEMPLATE_METADATA } from '../domain/templates';
 import * as apiClient from '../utils/apiClient';
 const iconFixture = vi.hoisted(() => ({ select: null }));
 vi.mock('./IconPicker', () => ({ default: props => { iconFixture.select = props.onSelect; return <div>Icon fixture</div>; } }));
-vi.mock('./AIAssistant', () => ({ default: () => <span>Assistant fixture</span> }));
 let root, container;
 const original = useStore.getState();
 beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement('div'); document.body.append(container); root = createRoot(container); useStore.setState({ isNarrowLayout: false, isPropertiesOpen: true }); });
 afterEach(async () => { await act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); useStore.setState(original, true); });
+const tab = name => [...container.querySelectorAll('[role=tab]')].find(element => element.textContent === name);
+
 test('tabs use one tab stop and arrow/Home/End navigation with associated panels', async () => {
   await act(() => root.render(<PropertiesPanel />));
   const tabs = [...container.querySelectorAll('[role=tab]')];
@@ -21,20 +22,18 @@ test('tabs use one tab stop and arrow/Home/End navigation with associated panels
     active.focus();
     await act(() => active.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true })));
   };
-  await key('ArrowRight');
-  expect(document.activeElement).toBe(tabs[2]);
-  expect(tabs[2].getAttribute('aria-selected')).toBe('true');
-  expect(container.querySelector('[role=tabpanel]').id).toBe(tabs[2].getAttribute('aria-controls'));
-  await key('Home'); expect(document.activeElement).toBe(tabs[0]);
-  await key('End'); expect(document.activeElement).toBe(tabs[3]);
-  expect(container.textContent).toContain('Assistant fixture');
+  await key('ArrowLeft');
+  expect(document.activeElement).toBe(tabs[0]);
+  expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+  expect(container.querySelector('[role=tabpanel]').id).toBe(tabs[0].getAttribute('aria-controls'));
+  await key('End'); expect(document.activeElement).toBe(tabs[1]);
   await key('ArrowRight'); expect(document.activeElement).toBe(tabs[0]);
 });
 
 test.each(['canvas', 'text', 'group', 'html', 'shape', 'qrcode', 'barcode'])('%s fields expose names and visible-label associations', async kind => {
   if (kind !== 'canvas') useStore.setState({ selectedId: 'fixture', items: [{ id: 'fixture', type: kind, x: 0, y: 0, width: 100, height: 100, text: 'Fixture', data: '123', size: 12, icon_x: 0, icon_y: 0, text_x: 0, text_y: 0 }] });
   await act(() => root.render(<PropertiesPanel />));
-  if (kind !== 'canvas') await act(() => container.querySelector('[aria-label="Element and layout"]').click());
+  if (kind !== 'canvas') await act(() => tab('Elements').click());
   for (const field of container.querySelectorAll('input, select, textarea')) {
     expect(Boolean(field.getAttribute('aria-label') || field.labels?.length), field.outerHTML).toBe(true);
   }
@@ -71,7 +70,7 @@ test.each(['raw', 'levels'])('printer %s density and energy controls retain thei
 test('template parameters and generated HTML retain label associations', async () => {
   useStore.setState({ selectedId: null, currentPage: 0, pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: { id: TEMPLATE_METADATA[0].id, params: {} } }] });
   await act(() => root.render(<PropertiesPanel />));
-  await act(() => container.querySelector('[aria-label="Element and layout"]').click());
+  await act(() => tab('Elements').click());
   for (const field of container.querySelectorAll('input, select, textarea')) expect(Boolean(field.getAttribute('aria-label') || field.labels?.length), field.outerHTML).toBe(true);
   for (const label of container.querySelectorAll('label[for]')) expect(label.control, label.outerHTML).not.toBeNull();
 });
@@ -80,8 +79,8 @@ test('default draft survives switching properties tabs and custom-font upload is
   await act(() => root.render(<PropertiesPanel />));
   const field = [...container.querySelectorAll('select')].find(input => input.name === 'intended_media_type');
   await act(() => { field.value = 'both'; field.dispatchEvent(new Event('change', { bubbles: true })); });
-  await act(() => container.querySelector('[aria-label="Batch data"]').click());
-  await act(() => container.querySelector('[aria-label="Label"]').click());
+  await act(() => tab('Elements').click());
+  await act(() => tab('Label').click());
   expect([...container.querySelectorAll('select')].find(input => input.name === 'intended_media_type').value).toBe('both');
   expect(container.querySelector('button[aria-label="Upload custom font"]')).not.toBeNull();
 });
@@ -89,7 +88,7 @@ test('default draft survives switching properties tabs and custom-font upload is
 test('format loading cannot overwrite a newer background edit', async () => {
   useStore.setState({ selectedId: null, pageLayouts: [{ pageIndex: 0, htmlContent: '<div>Old</div>', activeTemplate: null }], currentPage: 0, apiError: null });
   await act(() => root.render(<PropertiesPanel />));
-  await act(() => container.querySelector('[aria-label="Element and layout"]').click());
+  await act(() => tab('Elements').click());
   await act(() => {
     [...container.querySelectorAll('button')].find(button => button.textContent === 'Auto-format').click();
     useStore.getState().setHtmlContent('<div>Newer edit</div>');
@@ -134,7 +133,7 @@ test('global defaults report saved only after acknowledgement and until another 
 test('delayed element icon selection cannot change another document', async () => {
   useStore.setState({ selectedId: 'icon-target', items: [{ id: 'icon-target', type: 'icon_text', text: 'Original', icon_src: 'old', size: 12, icon_x: 0, icon_y: 0, text_x: 0, text_y: 0 }] });
   await act(() => root.render(<PropertiesPanel />));
-  await act(() => container.querySelector('[aria-label="Element and layout"]').click());
+  await act(() => tab('Elements').click());
   await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Change icon').click());
   await act(async () => {});
   const select = iconFixture.select;
@@ -152,7 +151,7 @@ test('sizes in percent become dots when a design is opened', async () => {
   useStore.setState({ selectedId: 'percentage', selectedIds: ['percentage'] });
   expect(useStore.getState().items[0]).toMatchObject({ x: 40, y: 40, width: 200, height: 50 });
   await act(() => root.render(<PropertiesPanel />));
-  await act(() => container.querySelector('[aria-label="Element and layout"]').click());
+  await act(() => tab('Elements').click());
   expect(Number(container.querySelector('input[name="width"]').value)).toBe(Number(useStore.getState().getPxToMm(200)));
   await act(() => container.querySelector('[aria-label="Center element on canvas"]').click());
   expect(useStore.getState().items[0]).toMatchObject({ x: 100, y: 75, width: 200, height: 50 });
@@ -162,7 +161,7 @@ test('QR numeric scrubbing changes both axes in one document revision', async ()
   useStore.setState({ canvasWidth: 400, canvasHeight: 200, currentDpi: 203, currentPage: 0,
     selectedId: 'qr', items: [{ id: 'qr', type: 'qrcode', width: 20, height: 20, data: 'fixture' }] });
   await act(() => root.render(<PropertiesPanel />));
-  await act(() => container.querySelector('[aria-label="Element and layout"]').click());
+  await act(() => tab('Elements').click());
   const revision = useStore.getState().documentRevision;
   const label = container.querySelector('input[name="width"]').labels[0];
   const pointer = (type, clientX) => { const event = new Event(type, { bubbles: true }); Object.assign(event, { pointerId: 7, clientX, pointerType: 'touch' }); label.dispatchEvent(event); };
@@ -186,10 +185,8 @@ test('several selected objects are arranged and deleted together', async () => {
   expect(useStore.getState().items).toEqual([]);
 });
 
-test('a click on an object shows its settings, but leaves the data and the assistant open', () => {
-  const { showElementSettings, setPropertiesTab } = useStore.getState();
-  for (const [open, expected] of [['canvas', 'element'], ['data', 'data'], ['assistant', 'assistant']]) {
-    setPropertiesTab(open); showElementSettings();
-    expect(useStore.getState().propertiesTab).toBe(expected);
-  }
+test('a click on an object shows its settings next to the data or the assistant', () => {
+  const { showElementSettings, setPropertiesTab, setLeftPanel } = useStore.getState();
+  setPropertiesTab('canvas'); setLeftPanel('assistant'); showElementSettings();
+  expect(useStore.getState()).toMatchObject({ propertiesTab: 'element', leftPanel: 'assistant' });
 });

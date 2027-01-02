@@ -20,14 +20,24 @@ describe('batch data safety and parsing', () => {
       { color: 'blue', size: 's' },
       { color: 'blue', size: 'm' }
     ]);
-    expect(() => buildBatchMatrix({ a: '1,2,3', b: '1,2,3' }, 8)).toThrow(/safety limit/i);
+    expect(buildBatchMatrix({ color: 'red,blue', size: '' }, [{ color: 'old', size: 'L' }])).toEqual([
+      { color: 'red', size: 'L' }, { color: 'blue', size: 'L' }
+    ]);
+    expect(buildBatchMatrix({ color: 'red', size: '' }, [{ size: 'L' }, { size: 'S' }])).toEqual([{ color: 'red', size: '' }]);
+    expect(() => buildBatchMatrix({ a: '1,2,3', b: '1,2,3' }, [], 8)).toThrow(/safety limit/i);
   });
 
   test('builds descending padded sequences and caps their length', () => {
     expect(buildBatchSequence({ varName: 'id', start: 3, end: 1, prefix: 'A-', padding: 2 })).toEqual([
       { id: 'A-03' }, { id: 'A-02' }, { id: 'A-01' }
     ]);
-    expect(() => buildBatchSequence({ varName: 'id', start: 1, end: 20 }, 10)).toThrow(/safety limit/i);
+    const numbered = end => ({ varName: 'id', start: 1, end });
+    expect(buildBatchSequence(numbered(2), [{ owner: 'Ann', id: 'old' }])).toEqual([{ owner: 'Ann', id: '1' }, { owner: 'Ann', id: '2' }]);
+    expect(buildBatchSequence(numbered(3), [{ owner: 'Ann' }, { owner: 'Bo' }])).toEqual([
+      { owner: 'Ann', id: '1' }, { owner: 'Bo', id: '2' }, { owner: '', id: '3' }
+    ]);
+    expect(buildBatchSequence(numbered(1), [{ owner: 'Ann' }, { owner: 'Bo' }])).toEqual([{ owner: 'Ann', id: '1' }, { owner: 'Bo' }]);
+    expect(() => buildBatchSequence({ varName: 'id', start: 1, end: 20 }, [], 10)).toThrow(/safety limit/i);
   });
 
   test('parses quoted CSV fields, embedded newlines, escaped quotes, and BOMs', () => {

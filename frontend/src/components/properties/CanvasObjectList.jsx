@@ -20,7 +20,7 @@ export default function CanvasObjectList() {
   const active = objects.some(item => item.id === focusedId) ? focusedId
     : objects.find(item => selectedIds.includes(item.id))?.id || objects[0]?.id;
   return <section className="mb-4 space-y-2 border-b border-neutral-200 pb-4 dark:border-neutral-800" aria-label="Objects on current label">
-    <h2 className="font-serif text-lg">Label objects</h2>
+    <h2 className="text-sm font-semibold">Label objects</h2>
     <p className="text-xs text-neutral-600 dark:text-neutral-300">Use arrow keys to browse, Enter to select, or Shift+Space to add or remove a selection. Groups select as one object.</p>
     {objects.length ? <div role="toolbar" aria-label="Select label objects" aria-orientation="vertical" className="max-h-44 overflow-y-auto space-y-1">
       {objects.map((item, index) => <button key={item.id} type="button" aria-pressed={selectedIds.includes(item.id)}
@@ -38,7 +38,7 @@ export default function CanvasObjectList() {
           } else return;
           event.preventDefault(); event.currentTarget.parentElement.children[next].focus();
         }}>{labelFor(item)}</button>)}
-    </div> : <p className="text-sm text-neutral-600 dark:text-neutral-300">No objects on this label. Add text, shapes or an image from the toolbar.</p>}
+    </div> : <p className="text-sm text-neutral-600 dark:text-neutral-300">No objects on this label. Choose something under Add.</p>}
     {selectedIds.length > 0 && <button type="button" className="min-h-11 px-3 text-sm underline" onClick={() => selectItem(null)}>Clear object selection</button>}
   </section>;
 }

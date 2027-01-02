@@ -83,6 +83,13 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
             >
               Duplicate
             </button>
+            {pageCount === 1 && (pageItems.length > 0 || layout?.htmlContent) && (
+              <button type="button" onClick={() => useStore.getState().clearPage(pageIndex)}
+                className="min-h-11 px-1 text-sm text-red-700 dark:text-red-300 hover:text-red-600 font-medium transition-colors"
+              >
+                Clear
+              </button>
+            )}
             {pageCount > 1 && (
               <button type="button"
                 aria-label={`Delete label ${pageNumber}`} onClick={() => deletePage(pageIndex)}

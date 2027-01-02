@@ -1,25 +1,19 @@
 import LazyFeature from './LazyFeature';
 import EditorDrawer from './EditorDrawer';
-import React, { useState, useEffect, useId, useRef } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  Sliders, Tag, Database, Sparkles, Loader2
-} from 'lucide-react';
 import TemplateSettings from './properties/TemplateSettings';
 import ElementSettings from './properties/ElementSettings';
 import SelectionSettings from './properties/SelectionSettings';
 import CanvasObjectList from './properties/CanvasObjectList';
 import CanvasSettings from './properties/CanvasSettings';
 import GlobalDefaults from './properties/GlobalDefaults';
-import BatchDataPanel from './BatchDataPanel';
-import { useAiRequest } from './useAiRequestOwner';
+import ResizeHandle from './ResizeHandle';
 
-const AIAssistant = React.lazy(() => import('./AIAssistant'));
 const IconPicker = React.lazy(() => import('./IconPicker'));
 
 export default function PropertiesPanel() {
-  const isAssistantBusy = useAiRequest(state => state.busyKind === 'live');
   const { items, selectedId, selectedCount, activeTab, setActiveTab, updateItem, settings, selectedPrinterInfo, splitMode, setSplitMode, pageLayouts, currentPage, setHtmlContent, updateTemplateParams, ejectTemplate, isPropertiesOpen, toggleProperties } = useStore(useShallow(state => ({
     items: state.items,
     selectedId: state.selectedId,
@@ -46,7 +40,6 @@ export default function PropertiesPanel() {
   const isPreCut = selectedPrinterInfo?.media_type === 'pre-cut';
 
   const [panelWidth, setPanelWidth] = useState(360);
-  const resize = useRef(null);
 
   const tabId = useId();
   const [templateIconField, setTemplateIconField] = useState(null);
@@ -75,13 +68,6 @@ export default function PropertiesPanel() {
     }
   }, [isPreCut, splitMode, setSplitMode]);
 
-  const endResize = event => {
-    if (resize.current?.pointerId !== event.pointerId) return;
-    resize.current = null;
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-  };
-
-
   // --- Actions ---
 
   const handleFormatHtml = async target => {
@@ -109,43 +95,14 @@ export default function PropertiesPanel() {
       className="relative h-full bg-white dark:bg-neutral-950 border-l border-neutral-200 dark:border-neutral-800 flex flex-col z-10 overflow-hidden transition-colors duration-300 shrink-0"
       style={{ width: panelWidth, maxWidth: '100%' }}
     >
-      {!isNarrowLayout && <div
-        role="separator"
-        aria-label="Resize properties panel"
-        aria-orientation="vertical"
-        aria-valuemin={280}
-        aria-valuemax={600}
-        aria-valuenow={panelWidth}
-        tabIndex={0}
-        className="absolute left-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-blue-500 z-50 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600"
-        style={{ touchAction: 'none' }}
-        onPointerDown={event => {
-          if (event.pointerType === 'mouse' && event.button !== 0) return;
-          event.preventDefault();
-          resize.current = { pointerId: event.pointerId, x: event.clientX, width: panelWidth };
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-        }}
-        onPointerMove={event => {
-          const start = resize.current;
-          if (start?.pointerId === event.pointerId) setPanelWidth(Math.max(280, Math.min(600, start.width + start.x - event.clientX)));
-        }}
-        onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={() => { resize.current = null; }}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowLeft') { event.preventDefault(); setPanelWidth((width) => Math.min(600, width + 10)); }
-          if (event.key === 'ArrowRight') { event.preventDefault(); setPanelWidth((width) => Math.max(280, width - 10)); }
-        }}
-      />}
-
-      
+      {!isNarrowLayout && <ResizeHandle label="Resize the properties panel" side="right" width={panelWidth} onResize={setPanelWidth} />}
       <div className="flex shrink-0 border-b border-neutral-200 dark:border-neutral-800" role="tablist" aria-label="Properties sections">
         {[
-          { id: 'element', label: 'Element and layout', Icon: Sliders },
-          { id: 'canvas', label: 'Label', Icon: Tag },
-          { id: 'data', label: 'Batch data', Icon: Database },
-          { id: 'assistant', label: isAssistantBusy ? 'AI assistant, working' : 'AI assistant', Icon: isAssistantBusy ? Loader2 : Sparkles }
-        ].map(({ id, label, Icon }, index, tabs) => (
+          { id: 'element', label: 'Elements' },
+          { id: 'canvas', label: 'Label' }
+        ].map(({ id, label }, index, tabs) => (
           <button key={id} id={`${tabId}-tab-${id}`} type="button" role="tab"
-            aria-selected={activeTab === id} aria-label={label} aria-controls={`${tabId}-panel-${id}`}
+            aria-selected={activeTab === id} aria-controls={`${tabId}-panel-${id}`}
             tabIndex={activeTab === id ? 0 : -1} onClick={() => setActiveTab(id)}
             onKeyDown={event => {
               let next;
@@ -158,8 +115,8 @@ export default function PropertiesPanel() {
               setActiveTab(tabs[next].id);
               document.getElementById(`${tabId}-tab-${tabs[next].id}`)?.focus();
             }}
-            className={`flex min-h-12 flex-1 justify-center items-center border-b-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${activeTab === id ? 'border-blue-600 text-blue-700 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-300' : 'border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900'}`}>
-            <Icon size={20} className={Icon === Loader2 ? 'animate-spin' : ''} />
+            className={`flex min-h-12 flex-1 justify-center items-center border-b-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${activeTab === id ? 'border-blue-600 text-blue-700 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-300' : 'border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900'}`}>
+            {label}
           </button>
         ))}
       </div>
@@ -185,16 +142,6 @@ export default function PropertiesPanel() {
               </>
             )}
           </>
-        )}
-
-        {/* === DATA TAB === */}
-        {activeTab === 'data' && <BatchDataPanel />}
-
-        {/* === ASSISTANT TAB === */}
-        {activeTab === 'assistant' && (
-          <LazyFeature label="AI assistant" inline onClose={() => setActiveTab('canvas')}>
-            <AIAssistant />
-          </LazyFeature>
         )}
       </div>
 

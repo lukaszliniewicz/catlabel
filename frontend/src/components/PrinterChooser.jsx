@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Check, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
 import { printerLabel } from '../domain/printer';
+import OfflinePrinterDialog from './OfflinePrinterDialog';
 import PrinterModelDialog from './PrinterModelDialog';
 import PrinterScanResult from './PrinterScanResult';
 import { hintClass, secondaryButton } from './styles';
@@ -24,14 +25,15 @@ function PrinterRow({ printer, all, isSelected, onSelect, onRemove }) {
 
 /** Find printers and choose one. Once chosen, only its name and a way to change it remain. */
 export default function PrinterChooser() {
-  const { address, info, manualPrinters, devices, isScanning, scanPrinters, setSelectedPrinter, removeManualPrinter, setShowOnboarding } = useStore(useShallow(state => ({
+  const { address, info, manualPrinters, devices, isScanning, scanPrinters, setSelectedPrinter, removeManualPrinter } = useStore(useShallow(state => ({
     address: state.selectedPrinter, info: state.selectedPrinterInfo, manualPrinters: state.manualPrinters,
     devices: state.printerScan.devices, isScanning: state.printerScan.status === 'scanning', scanPrinters: state.scanPrinters,
-    setSelectedPrinter: state.setSelectedPrinter, removeManualPrinter: state.removeManualPrinter, setShowOnboarding: state.setShowOnboarding
+    setSelectedPrinter: state.setSelectedPrinter, removeManualPrinter: state.removeManualPrinter
   })));
   const isOffline = info?.transport === 'offline';
   const [isChanging, setIsChanging] = useState(false);
   const [isChoosingModel, setIsChoosingModel] = useState(false);
+  const [isDesigningOffline, setIsDesigningOffline] = useState(false);
 
   const listed = [...devices, ...manualPrinters];
   const printers = info && !listed.some(printer => printer.address === address) ? [info, ...listed] : listed;
@@ -71,7 +73,8 @@ export default function PrinterChooser() {
       </ul>}
       <button type="button" disabled={isScanning} onClick={scanPrinters} className={`${secondaryButton} w-full`}>{isScanning ? 'Looking for printers…' : 'Find printers'}</button>
       <PrinterScanResult />
-      <button type="button" onClick={() => setShowOnboarding(true)} className={textButton}>Design for a printer that is not here</button>
+      <button type="button" onClick={() => setIsDesigningOffline(true)} className={textButton}>Design for a printer that is not here</button>
+      {isDesigningOffline && <OfflinePrinterDialog onClose={() => setIsDesigningOffline(false)} />}
     </>}
   </div>;
 }
