@@ -16,6 +16,7 @@ from catlabel.printing.runtime.base import PreparedRuntimeContext, RuntimeContro
 from catlabel.printing.runtime.factory import runtime_controller_for_device
 from catlabel.printing.runtime.funny_lx import FunnyLxRuntimeController
 from catlabel.printing.runtime.v5c import _PHASE_LABELS
+from catlabel.printing.runtime.v5g import V5GRuntimeController
 from catlabel.printing.runtime.v5x import V5XRuntimeController
 from catlabel.printing.send import send_prepared_job
 from catlabel.protocol import (
@@ -394,6 +395,39 @@ class V5GFaultTests(FaultTestCase):
 
         printer.say(self.status(0x00))
         await self.send(controller, printer, self.job)
+        self.assertEqual(printer.received, 2000)
+
+    async def test_the_pd01_reports_its_lid_in_the_second_byte(self) -> None:
+        # Answers of a PD01: the lid open, closed, and open without paper.
+        opened, closed, empty = (
+            make_packet(0xA3, bytes.fromhex(status), V5G)
+            for status in ("0002cd", "000080", "0103f1")
+        )
+        controller, printer = await self.connect(
+            "v5g", V5GRuntimeController(helper_kind="pd01")
+        )
+        printer.say(opened)
+        error = await self.fails(controller, printer, self.job)
+        self.assertEqual(error.reasons, (PrinterStatusCode.COVER_OPEN,))
+        self.assertFalse(error.delivery_uncertain)
+        self.assertEqual(printer.writes, [])
+
+        printer.say(empty)
+        error = await self.fails(controller, printer, self.job)
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+
+        # While the paper moves, a mark on it may look like an open lid.
+        printer.say(closed)
+        printer.act = lambda: printer.say(opened)
+        await self.send(controller, printer, self.job)
+        self.assertEqual(printer.received, 2000)
+
+    async def test_the_second_byte_of_other_printers_is_not_read(self) -> None:
+        controller, printer = await self.connect("v5g")
+        printer.say(make_packet(0xA3, bytes.fromhex("0002cd"), V5G))
+
+        await self.send(controller, printer, self.job)
+
         self.assertEqual(printer.received, 2000)
 
 
