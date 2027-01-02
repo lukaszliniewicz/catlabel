@@ -83,6 +83,8 @@ class PrinterControlTests(unittest.IsolatedAsyncioTestCase):
                 "label": "56 mm roll",
                 "paper_mode": "plain",
                 "width_px": 432,
+                "height_px": None,
+                "rotation": 0,
             },
             hardware["papers"],
         )
