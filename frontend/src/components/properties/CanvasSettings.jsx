@@ -22,20 +22,22 @@ export default function CanvasSettings({ multCopies, setMultCopies }) {
   })));
   const tabId = useId();
   const isPreCut = selectedPrinterInfo?.media_type === 'pre-cut';
+  // A design made for a roll may still ask for strips. It must be possible to turn them off.
+  const isStripsDisabled = isPreCut && !splitMode;
   return <>
     <div className="space-y-4">
       <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Dimensions</h2>
 
       <label className={`flex items-center gap-2 text-xs font-medium mt-2 cursor-pointer border px-3 py-2 rounded w-full transition-colors ${
-        isPreCut
+        isStripsDisabled
           ? 'text-neutral-400 border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 opacity-60 cursor-not-allowed'
           : 'text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/30 bg-red-50 dark:bg-red-950/20 hover:bg-red-100 dark:hover:bg-red-900/40'
       }`}>
         <input
           type="checkbox"
           checked={splitMode || false}
-          onChange={(e) => !isPreCut && setSplitMode(e.target.checked)}
-          disabled={isPreCut}
+          onChange={(e) => setSplitMode(e.target.checked)}
+          disabled={isStripsDisabled}
         />
         Print in strips, for labels wider than the printer {isPreCut && '(not for pre-cut labels)'}
       </label>

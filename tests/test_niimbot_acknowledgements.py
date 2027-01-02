@@ -2,35 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import unittest
-from collections import Counter
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import ANY, AsyncMock, patch
+from unittest.mock import AsyncMock, patch
 
 from bleak import BleakClient
 from bleak.exc import BleakError
-from PIL import Image
 
+from catlabel.printing.errors import PrinterNotReadyError
 from catlabel.vendors.niimbot.client import (
     InfoEnum,
     NiimbotClient,
     NiimbotPacket,
-    NiimbotPrintError,
     RequestCodeEnum,
 )
 
-_RESPONSE_CODES = {
-    RequestCodeEnum.SET_LABEL_TYPE: 0x33,
-    RequestCodeEnum.SET_LABEL_DENSITY: 0x31,
-    RequestCodeEnum.START_PRINT: 0x02,
-    RequestCodeEnum.END_PRINT: 0xF4,
-    RequestCodeEnum.START_PAGE_PRINT: 0x04,
-    RequestCodeEnum.END_PAGE_PRINT: 0xE4,
-    RequestCodeEnum.ALLOW_PRINT_CLEAR: 0x30,
-    RequestCodeEnum.SET_DIMENSION: 0x14,
-    RequestCodeEnum.SET_QUANTITY: 0x16,
-    RequestCodeEnum.GET_PRINT_STATUS: 0xB3,
-}
 _INFO_RESPONSE_CODES = {
     InfoEnum.DENSITY: 0x41,
     InfoEnum.PRINTSPEED: 0x42,
@@ -40,15 +26,6 @@ _INFO_RESPONSE_CODES = {
     InfoEnum.DEVICESERIAL: 0x4B,
     InfoEnum.HARDVERSION: 0x4C,
 }
-
-_REQUIRED_SETUP = (
-    (RequestCodeEnum.SET_LABEL_DENSITY, "set_label_density"),
-    (RequestCodeEnum.SET_LABEL_TYPE, "set_label_type"),
-    (RequestCodeEnum.START_PRINT, "start_print"),
-    (RequestCodeEnum.START_PAGE_PRINT, "start_page_print"),
-    (RequestCodeEnum.SET_DIMENSION, "set_dimension"),
-    (RequestCodeEnum.SET_QUANTITY, "set_quantity"),
-)
 
 
 def _frame(type_: int, data: bytes = b"\x01") -> bytes:
@@ -62,16 +39,6 @@ def _client() -> NiimbotClient:
         SimpleNamespace(energy=3),
         None,
     )
-
-
-def _positive_response(request_code: int, data: bytes) -> NiimbotPacket:
-    if request_code == RequestCodeEnum.GET_INFO:
-        response_code = _INFO_RESPONSE_CODES[InfoEnum(data[0])]
-    elif request_code == RequestCodeEnum.HEARTBEAT:
-        response_code = 0xDE
-    else:
-        response_code = _RESPONSE_CODES[RequestCodeEnum(request_code)]
-    return NiimbotPacket(response_code, b"\x01")
 
 
 async def _no_sleep(_delay: float) -> None:
@@ -417,623 +384,159 @@ class NiimbotNotificationRoutingTests(unittest.IsolatedAsyncioTestCase):
             await client.send_command(RequestCodeEnum.START_PRINT, b"\x01", timeout=1.0)
 
 
-class NiimbotPrintAcknowledgementTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self) -> None:
-        logger_patch = patch("catlabel.vendors.niimbot.client.logger")
-        logger_patch.start()
-        self.addCleanup(logger_patch.stop)
-
-    def _patch_raster_and_delays(self):
-        raster = SimpleNamespace(width=8, height=1, pixels=[0, 1, 0, 1, 0, 1, 0, 1])
-        return (
-            patch(
-                "catlabel.vendors.niimbot.client.image_to_raster", return_value=raster
-            ),
-            patch("catlabel.vendors.niimbot.client.asyncio.sleep", new=_no_sleep),
-        )
-
-    async def test_each_setup_command_rejects_non_positive_or_malformed_ack(
+class NiimbotCompletionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_connect_request_uses_transport_marker_and_packet_parser_stays_plain(
         self,
     ) -> None:
-        invalid_responses: tuple[NiimbotPacket | None, ...] = (
-            None,
-            NiimbotPacket(0x31, b""),
-            NiimbotPacket(0x31, b"\x00"),
-            NiimbotPacket(0x31, b"\x02"),
-            NiimbotPacket(0x31, b"\x01\x00"),
-            NiimbotPacket(0x30, b"\x01"),
+        request = NiimbotPacket(RequestCodeEnum.CONNECT, b"\x01")
+        self.assertEqual(request.to_bytes(), bytes.fromhex("035555c10101c1aaaa"))
+        parsed = NiimbotPacket.from_bytes(_frame(0xC2, b"\x01"))
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual((parsed.type, parsed.data), (0xC2, b"\x01"))
+
+    async def test_probe_fields_reset_on_connect_and_disconnect(self) -> None:
+        client = _client()
+        client._connect_result = 3
+        client._protocol_version = 5
+        client._model_id = 0x1234
+        client._resolved_protocol_variant = "d110"
+        client._arm_page_index_waiter()
+        write_characteristic = SimpleNamespace(
+            uuid="write-char",
+            properties=["write"],
         )
-
-        for request_code, expected_stage in _REQUIRED_SETUP:
-            expected_response = _RESPONSE_CODES[request_code]
-            for invalid_response in invalid_responses:
-                response = invalid_response
-                if response is not None and response.type == 0x31:
-                    response = NiimbotPacket(expected_response, response.data)
-                elif response is not None and response.type == 0x30:
-                    response = NiimbotPacket(expected_response ^ 0x01, response.data)
-
-                client = _client()
-                calls: Counter[int] = Counter()
-                writes: list[bytes] = []
-
-                async def fake_send(
-                    req_code,
-                    _data=b"",
-                    timeout=5.0,
-                    *,
-                    failing_code=request_code,
-                    failing_response=response,
-                    call_counts=calls,
-                ):
-                    code = int(req_code)
-                    call_counts[code] += 1
-                    if code in (
-                        RequestCodeEnum.END_PRINT,
-                        RequestCodeEnum.ALLOW_PRINT_CLEAR,
-                    ):
-                        return None
-                    if code == failing_code:
-                        return failing_response
-                    return _positive_response(code, _data)
-
-                async def fake_write_raw(data: bytes, *, sent=writes) -> None:
-                    sent.append(data)
-
-                raster_patch, sleep_patch = self._patch_raster_and_delays()
-                with (
-                    patch.object(client, "send_command", new=fake_send),
-                    patch.object(client, "write_raw", new=fake_write_raw),
-                    raster_patch,
-                    sleep_patch,
-                    self.assertRaises(NiimbotPrintError) as raised,
-                ):
-                    await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-                self.assertEqual(raised.exception.stage, expected_stage)
-                self.assertFalse(raised.exception.delivery_uncertain)
-                self.assertEqual(
-                    writes, [], f"raster was sent after invalid {expected_stage} reply"
+        notify_characteristic = SimpleNamespace(
+            uuid="notify-char",
+            properties=["notify"],
+        )
+        fake_ble_client = SimpleNamespace(
+            services=[
+                SimpleNamespace(
+                    uuid="unpreferred-service",
+                    characteristics=[write_characteristic, notify_characteristic],
                 )
-
-    async def test_device_error_from_compatibility_reset_aborts_before_raster(
-        self,
-    ) -> None:
-        error_packets = (
-            NiimbotPacket(0xDB, b"\x00"),
-            NiimbotPacket(0xDB, b"\x06"),
-            NiimbotPacket(0xDB, b""),
-            NiimbotPacket(0x00, b""),
-            NiimbotPacket(0x00, b"\x01"),
+            ],
+            is_connected=True,
+            connect=AsyncMock(),
+            start_notify=AsyncMock(),
+            stop_notify=AsyncMock(),
+            disconnect=AsyncMock(),
         )
-        reset_commands = (
-            (RequestCodeEnum.END_PRINT, "reset_end_print"),
-            (RequestCodeEnum.ALLOW_PRINT_CLEAR, "reset_clear"),
-        )
-        for failing_request, expected_stage in reset_commands:
-            for error_packet in error_packets:
-                with self.subTest(
-                    request=failing_request,
-                    error_type=error_packet.type,
-                    error_data=error_packet.data,
-                ):
-                    client = _client()
-                    calls: Counter[int] = Counter()
-                    writes: list[bytes] = []
-
-                    async def fake_send(
-                        req_code,
-                        _data=b"",
-                        timeout=5.0,
-                        *,
-                        failing_code=failing_request,
-                        response_packet=error_packet,
-                        call_counts=calls,
-                    ):
-                        code = int(req_code)
-                        call_counts[code] += 1
-                        if code == failing_code and call_counts[code] == 1:
-                            return response_packet
-                        return None
-
-                    async def fake_write_raw(data: bytes, *, sent=writes) -> None:
-                        sent.append(data)
-
-                    raster_patch, sleep_patch = self._patch_raster_and_delays()
-                    with (
-                        patch.object(client, "send_command", new=fake_send),
-                        patch.object(client, "write_raw", new=fake_write_raw),
-                        raster_patch,
-                        sleep_patch,
-                        self.assertRaises(NiimbotPrintError) as raised,
-                    ):
-                        await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-                    self.assertEqual(raised.exception.stage, expected_stage)
-                    self.assertFalse(raised.exception.delivery_uncertain)
-                    self.assertEqual(writes, [])
-
-    async def test_end_page_uncertainty_sends_once_and_aborts_remaining_labels(
-        self,
-    ) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        writes: list[bytes] = []
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code in (RequestCodeEnum.END_PRINT, RequestCodeEnum.ALLOW_PRINT_CLEAR):
-                return None
-            if code == RequestCodeEnum.END_PAGE_PRINT:
-                self.assertEqual(timeout, 15.0)
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(data: bytes) -> None:
-            writes.append(data)
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
         with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
-        ):
-            await client.print_images(
-                [Image.new("RGB", (8, 1), "white"), Image.new("RGB", (8, 1), "white")]
-            )
-
-        self.assertEqual(raised.exception.stage, "end_page")
-        self.assertTrue(raised.exception.delivery_uncertain)
-        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 1)
-        self.assertEqual(calls[RequestCodeEnum.START_PRINT], 1)
-        self.assertEqual(len(writes), 1)
-
-    async def test_end_print_uncertainty_aborts_remaining_labels(self) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        writes: list[bytes] = []
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.END_PRINT:
-                return None
-            if code == RequestCodeEnum.ALLOW_PRINT_CLEAR:
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(data: bytes) -> None:
-            writes.append(data)
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
-        ):
-            await client.print_images(
-                [Image.new("RGB", (8, 1), "white"), Image.new("RGB", (8, 1), "white")]
-            )
-
-        self.assertEqual(raised.exception.stage, "end_print")
-        self.assertTrue(raised.exception.delivery_uncertain)
-        self.assertEqual(calls[RequestCodeEnum.START_PRINT], 1)
-        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 1)
-        self.assertEqual(len(writes), 1)
-
-    async def test_later_label_reset_error_keeps_batch_uncertain(self) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        writes: list[bytes] = []
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.END_PRINT:
-                if calls[code] == 2:
-                    return _positive_response(code, data)
-                if calls[code] == 3:
-                    return NiimbotPacket(0xDB, b"\x00")
-                return None
-            if code == RequestCodeEnum.ALLOW_PRINT_CLEAR:
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(data: bytes) -> None:
-            writes.append(data)
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
-        ):
-            await client.print_images(
-                [Image.new("RGB", (8, 1), "white"), Image.new("RGB", (8, 1), "white")]
-            )
-
-        self.assertEqual(raised.exception.stage, "reset_end_print")
-        self.assertTrue(raised.exception.delivery_uncertain)
-        self.assertEqual(calls[RequestCodeEnum.START_PRINT], 1)
-        self.assertEqual(len(writes), 1)
-
-    async def test_successful_single_label_requires_all_acks(self) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        writes: list[bytes] = []
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.END_PRINT and calls[code] == 1:
-                return None
-            if code == RequestCodeEnum.ALLOW_PRINT_CLEAR:
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(data: bytes) -> None:
-            writes.append(data)
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-        ):
-            result = await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-        self.assertIsNone(result)
-        for request_code, _stage in _REQUIRED_SETUP:
-            self.assertEqual(calls[request_code], 1)
-        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 1)
-        self.assertEqual(calls[RequestCodeEnum.END_PRINT], 3)
-        self.assertEqual(len(writes), 1)
-        self.assertFalse(client._print_active)
-        self.assertIsNone(client._print_device_error)
-
-    async def test_unsolicited_device_error_during_raster_stops_batch(self) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        gatt_writes: list[tuple[str, bytes, bool]] = []
-        gatt_write_count = 0
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.END_PRINT and calls[code] == 1:
-                return None
-            if code == RequestCodeEnum.ALLOW_PRINT_CLEAR:
-                return None
-            return _positive_response(code, data)
-
-        async def fake_gatt_write(
-            uuid: str, data: bytes, *, response: bool = False
-        ) -> None:
-            nonlocal gatt_write_count
-            gatt_write_count += 1
-            gatt_writes.append((uuid, data, response))
-            if gatt_write_count == 1:
-                self.assertFalse(client._events)
-                client._on_notify(None, bytearray(_frame(0xDB, b"\x06")))
-
-        client.client = cast(
-            BleakClient,
-            SimpleNamespace(
-                is_connected=True,
-                write_gatt_char=AsyncMock(side_effect=fake_gatt_write),
+            patch(
+                "catlabel.vendors.niimbot.client.BleakClient",
+                return_value=fake_ble_client,
             ),
-        )
-        client.write_uuid = "write-char"
-        client._write_with_response = False
-        raster = SimpleNamespace(
-            width=8,
-            height=2,
-            pixels=[0, 1, 0, 1, 0, 1, 0, 1] * 2,
-        )
-        raster_patch = patch(
-            "catlabel.vendors.niimbot.client.image_to_raster", return_value=raster
-        )
-        sleep_patch = patch(
-            "catlabel.vendors.niimbot.client.asyncio.sleep", new=_no_sleep
-        )
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
+            patch.object(client, "send_command", new=AsyncMock(return_value=None)),
+            patch("catlabel.vendors.niimbot.client.asyncio.sleep", new=_no_sleep),
         ):
-            await client.print_images(
-                [
-                    Image.new("RGB", (8, 2), "white"),
-                    Image.new("RGB", (8, 2), "white"),
-                ]
-            )
+            self.assertTrue(await client.connect())
 
-        self.assertEqual(raised.exception.stage, "raster_write")
-        self.assertTrue(raised.exception.delivery_uncertain)
-        self.assertEqual(len(gatt_writes), 1)
-        self.assertEqual(calls[RequestCodeEnum.START_PRINT], 1)
-        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 0)
-        self.assertFalse(client._print_active)
-        self.assertIsNone(client._print_device_error)
+        self.assertIsNone(client._completion_waiter)
+        self.assertIsNone(client._connect_result)
+        self.assertIsNone(client._protocol_version)
+        self.assertIsNone(client._model_id)
+        self.assertIsNone(client._resolved_protocol_variant)
 
-    async def test_positive_setup_ack_does_not_clear_pending_device_error(self) -> None:
+        client._connect_result = 3
+        client._protocol_version = 5
+        client._model_id = 0x1234
+        client._resolved_protocol_variant = "d110"
+        client._arm_page_index_waiter()
+        await client.disconnect()
+        self.assertIsNone(client._completion_waiter)
+        self.assertIsNone(client._connect_result)
+        self.assertIsNone(client._protocol_version)
+        self.assertIsNone(client._model_id)
+        self.assertIsNone(client._resolved_protocol_variant)
+
+    async def test_page_completion_ignores_prearm_wrong_page_and_stale_callbacks(
+        self,
+    ) -> None:
         client = _client()
-        calls: Counter[int] = Counter()
-        writes: list[bytes] = []
+        client._begin_print()
+        page_one = _frame(0xE0, b"\x00\x01")
+        client._on_notify(None, bytearray(page_one))
+        await asyncio.sleep(0)
+        waiter = client._arm_page_index_waiter()
+        for payload in (b"", b"\x00", b"\x00\x00", b"\x00\x02"):
+            client._on_notify(None, bytearray(_frame(0xE0, payload)))
+        await asyncio.sleep(0)
+        self.assertFalse(waiter.event.is_set())
 
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.SET_LABEL_DENSITY:
-                client._on_notify(None, bytearray(_frame(0xDB, b"\x06")))
-                return _positive_response(code, data)
-            if code in (RequestCodeEnum.END_PRINT, RequestCodeEnum.ALLOW_PRINT_CLEAR):
-                return None
-            return _positive_response(code, data)
+        client._on_notify(None, bytearray(page_one[:3]))
+        client._on_notify(None, bytearray(page_one[3:] + _frame(0xC6, b"\x01")))
+        await asyncio.wait_for(waiter.event.wait(), timeout=0.1)
 
-        async def fake_write_raw(data: bytes) -> None:
-            writes.append(data)
+        old_waiter = waiter
+        client._on_notify(None, bytearray(page_one))
+        client._disarm_page_index_waiter(old_waiter)
+        new_waiter = client._arm_page_index_waiter()
+        await asyncio.sleep(0)
+        self.assertFalse(new_waiter.event.is_set())
+        client._clear_completion_state()
+        client._finish_print()
 
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
-        ):
-            await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-        self.assertEqual(raised.exception.stage, "set_label_density")
-        self.assertFalse(raised.exception.delivery_uncertain)
-        self.assertEqual(writes, [])
-        self.assertFalse(client._print_active)
-        self.assertIsNone(client._print_device_error)
-
-    async def test_error_outside_print_does_not_poison_next_job(self) -> None:
+    async def test_prearm_fragmented_page_event_cannot_complete_new_waiter(
+        self,
+    ) -> None:
         client = _client()
+        client._begin_print()
+        page_one = _frame(0xE0, b"\x00\x01")
+        client._on_notify(None, bytearray(page_one[:7]))
+        waiter = client._arm_page_index_waiter()
+
+        client._on_notify(None, bytearray(page_one[7:]))
+        await asyncio.sleep(0)
+
+        self.assertFalse(waiter.event.is_set())
+        self.assertEqual(client._received_byte_count, len(page_one))
+        client._clear_completion_state()
+        client._finish_print()
+
+    async def test_fresh_event_after_prearm_fragment_tail_completes_waiter(
+        self,
+    ) -> None:
+        client = _client()
+        client._begin_print()
+        old_page = _frame(0xE0, b"\x00\x01")
+        fresh_page = _frame(0xE0, b"\x00\x01")
+        client._on_notify(None, bytearray(old_page[:7]))
+        waiter = client._arm_page_index_waiter()
+
+        # The old frame's tail and a complete new frame may share one notify.
+        client._on_notify(None, bytearray(old_page[7:] + fresh_page))
+        await asyncio.wait_for(waiter.event.wait(), timeout=0.1)
+        client._clear_completion_state()
+        client._finish_print()
+
+    async def test_prearm_fragmented_device_error_still_wakes_and_fails(self) -> None:
+        client = _client()
+        client._begin_print()
+        error = _frame(0xDB, b"\x06")
+        client._on_notify(None, bytearray(error[:7]))
+        waiter = client._arm_page_index_waiter()
+
+        client._on_notify(None, bytearray(error[7:]))
+        await asyncio.wait_for(waiter.event.wait(), timeout=0.1)
+        with self.assertRaisesRegex(PrinterNotReadyError, "0x06"):
+            client._raise_for_print_device_error("completion")
+        client._clear_completion_state()
+        client._finish_print()
+
+    async def test_device_error_wakes_active_completion_waiter_and_sticky_error_wins(
+        self,
+    ) -> None:
+        client = _client()
+        client._begin_print()
+        waiter = client._arm_page_index_waiter()
         client._on_notify(None, bytearray(_frame(0xDB, b"\x06")))
-        self.assertIsNone(client._print_device_error)
-
-        calls: Counter[int] = Counter()
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.END_PRINT and calls[code] == 1:
-                return None
-            if code == RequestCodeEnum.ALLOW_PRINT_CLEAR:
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(_data: bytes) -> None:
-            return None
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-        ):
-            result = await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-        self.assertIsNone(result)
-        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 1)
-        self.assertFalse(client._print_active)
-        self.assertIsNone(client._print_device_error)
-
-    async def test_cancellation_clears_active_print_state(self) -> None:
-        client = _client()
-        end_page_started = asyncio.Event()
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            if code in (RequestCodeEnum.END_PRINT, RequestCodeEnum.ALLOW_PRINT_CLEAR):
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(_data: bytes) -> None:
-            return None
-
-        async def block_end_page(*, timeout: float = 15.0) -> None:
-            end_page_started.set()
-            await asyncio.Event().wait()
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            patch.object(client, "_wait_for_end_page_ack", new=block_end_page),
-            raster_patch,
-            sleep_patch,
-        ):
-            print_task = asyncio.create_task(
-                client.print_images([Image.new("RGB", (8, 1), "white")])
-            )
-            await end_page_started.wait()
-            self.assertTrue(client._print_active)
-            print_task.cancel()
-            with self.assertRaises(asyncio.CancelledError):
-                await print_task
-
-        self.assertFalse(client._print_active)
-        self.assertIsNone(client._print_device_error)
-
-    async def test_raster_write_failure_is_uncertain_and_cleanup_does_not_mask_it(
-        self,
-    ) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        gatt_write = AsyncMock(side_effect=BleakError("raster write failed"))
-        client.client = cast(
-            BleakClient,
-            SimpleNamespace(is_connected=True, write_gatt_char=gatt_write),
-        )
-        client.write_uuid = "write-char"
-        client._write_with_response = False
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.END_PRINT:
-                if calls[code] == 1:
-                    return None
-                raise OSError("cleanup failed")
-            if code == RequestCodeEnum.ALLOW_PRINT_CLEAR:
-                return None
-            return _positive_response(code, data)
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
-        ):
-            await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-        self.assertEqual(raised.exception.stage, "raster_write")
-        self.assertTrue(raised.exception.delivery_uncertain)
-        self.assertEqual(calls[RequestCodeEnum.END_PRINT], 2)
-        gatt_write.assert_awaited_once_with("write-char", ANY, response=False)
-        self.assertFalse(client._print_active)
-        self.assertIsNone(client._print_device_error)
-
-    async def test_wait_for_end_page_rejects_missing_malformed_and_wrong_responses_once(
-        self,
-    ) -> None:
-        invalid_packets: tuple[NiimbotPacket | None, ...] = (
-            None,
-            NiimbotPacket(0xE4, b""),
-            NiimbotPacket(0xE4, b"\x02"),
-            NiimbotPacket(0xE4, b"\x01\x00"),
-            NiimbotPacket(0xE5, b"\x01"),
-        )
-
-        for packet in invalid_packets:
-            client = _client()
-            calls: list[tuple[int, bytes, float]] = []
-
-            async def fake_send(
-                req_code,
-                data=b"",
-                timeout=5.0,
-                *,
-                response_packet=packet,
-                call_log=calls,
-            ):
-                call_log.append((int(req_code), data, timeout))
-                return response_packet
-
-            with (
-                patch.object(client, "send_command", new=fake_send),
-                self.assertRaises(NiimbotPrintError) as raised,
-            ):
-                await client._wait_for_end_page_ack(timeout=0.75)
-
-            self.assertEqual(raised.exception.stage, "end_page")
-            self.assertTrue(raised.exception.delivery_uncertain)
-            self.assertEqual(calls, [(RequestCodeEnum.END_PAGE_PRINT, b"\x01", 0.75)])
-
-    async def test_batch_waits_while_the_printer_is_still_printing(self) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        writes: list[bytes] = []
-        busy: list[int] = []
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code == RequestCodeEnum.START_PRINT:
-                busy[:] = [RequestCodeEnum.END_PAGE_PRINT] + [
-                    RequestCodeEnum.END_PRINT
-                ] * 3
-            if code in busy:
-                busy.remove(code)
-                return NiimbotPacket(_RESPONSE_CODES[RequestCodeEnum(code)], b"\x00")
-            return _positive_response(code, data)
-
-        async def fake_write_raw(data: bytes) -> None:
-            writes.append(data)
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            raster_patch,
-            sleep_patch,
-        ):
-            await client.print_images(
-                [Image.new("RGB", (8, 1), "white"), Image.new("RGB", (8, 1), "white")]
-            )
-
-        self.assertEqual(len(writes), 2)
-        self.assertEqual(calls[RequestCodeEnum.END_PAGE_PRINT], 4)
-        # Per label: one reset and four attempts to finish; then the final cleanup.
-        self.assertEqual(calls[RequestCodeEnum.END_PRINT], 11)
-
-    async def test_a_printer_that_stays_busy_fails_as_uncertain(self) -> None:
-        client = _client()
-        client._completion_poll_interval = 0.01
-        calls: list[float] = []
-
-        async def fake_send(_req_code, _data=b"", timeout=5.0):
-            calls.append(timeout)
-            return NiimbotPacket(0xE4, b"\x00")
-
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            self.assertRaisesRegex(NiimbotPrintError, "still busy") as raised,
-        ):
-            await client._wait_for_end_page_ack(timeout=0.2)
-
-        self.assertEqual(raised.exception.stage, "end_page")
-        self.assertTrue(raised.exception.delivery_uncertain)
-        self.assertGreater(len(calls), 1)
-        self.assertEqual(calls[0], 0.2)
-        self.assertLess(calls[-1], 0.2, "a retry may not outlast the deadline")
-
-    async def test_existing_print_error_is_not_wrapped(self) -> None:
-        client = _client()
-        calls: Counter[int] = Counter()
-        sentinel = NiimbotPrintError("end_page", True, "original error")
-
-        async def fake_send(req_code, data=b"", timeout=5.0):
-            code = int(req_code)
-            calls[code] += 1
-            if code in (RequestCodeEnum.END_PRINT, RequestCodeEnum.ALLOW_PRINT_CLEAR):
-                return None
-            return _positive_response(code, data)
-
-        async def fake_write_raw(_data: bytes) -> None:
-            return None
-
-        async def failed_wait(*, timeout: float = 15.0) -> None:
-            raise sentinel
-
-        raster_patch, sleep_patch = self._patch_raster_and_delays()
-        with (
-            patch.object(client, "send_command", new=fake_send),
-            patch.object(client, "write_raw", new=fake_write_raw),
-            patch.object(client, "_wait_for_end_page_ack", new=failed_wait),
-            raster_patch,
-            sleep_patch,
-            self.assertRaises(NiimbotPrintError) as raised,
-        ):
-            await client.print_images([Image.new("RGB", (8, 1), "white")])
-
-        self.assertIs(raised.exception, sentinel)
-        self.assertTrue(raised.exception.delivery_uncertain)
+        await asyncio.wait_for(waiter.event.wait(), timeout=0.1)
+        with self.assertRaisesRegex(PrinterNotReadyError, "0x06"):
+            client._raise_for_print_device_error("completion")
+        client._clear_completion_state()
+        client._finish_print()
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ class Registry:
         self.server = MCPServer(
             "CatLabel",
             version=__version__,
-            instructions="Create or load a saved design, edit with expected_revision, inspect a PNG preview, prepare a frozen printer plan, then start with a unique idempotency key. Print start has physical effects; use the harness approval policy. Submitted means physical completion is unverified. Never silently retry an uncertain delivery.",
+            instructions="Scan for the printer first: its dpi, width_mm and default_label decide the design. Create or load a saved design, edit with expected_revision, inspect a PNG preview, prepare a frozen printer plan, then start with a unique idempotency key. Print start has physical effects; use the harness approval policy. Submitted means physical completion is unverified. Never silently retry an uncertain delivery.",
         )
         self._register()
 
@@ -208,6 +208,7 @@ class Registry:
 
             Start pre-cut labels from a preset: it sets size and orientation. Without one,
             use is_rotated when the label reads along the roll, so height_mm spans the print head.
+            Give the printer's dpi from catlabel_printers_scan, or a plan cannot be prepared.
             """
 
             def create() -> dict[str, Any]:
@@ -362,7 +363,10 @@ class Registry:
             )
         )
         async def catlabel_printers_scan() -> MCPResult:
-            """Discover supported BLE/classic printers; printer must be powered on."""
+            """Discover supported BLE/classic printers; printer must be powered on.
+
+            Each has its dpi, the width_mm that it prints, and often a default_label.
+            """
             return await self.invoke(printers.scan_printers)
 
         @server.tool(annotations=read)

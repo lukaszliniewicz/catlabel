@@ -134,21 +134,27 @@ prefix, for example `catlabel_catlabel_design_create`.
 
 1. Inspect `catlabel_server_info` and `catlabel_catalog_get` for fonts, templates,
    models and the document/edit schema.
-2. Create a named design, load an existing one or make a working copy. Start
-   pre-cut labels from a `preset_id` in the presets catalog, which sets size and
-   orientation. For other sizes give millimetres, and set `is_rotated` when the
-   label reads along the roll. Ordinary element geometry uses document pixels.
-3. Apply supported edits with the saved `expected_revision`. Stale edits fail
+2. Scan printers and choose an explicit address. Each printer comes with its `dpi`,
+   the `width_mm` that it prints and often a `default_label`.
+3. Create a named design with that `dpi`, load an existing one or make a working
+   copy. Start pre-cut labels from a `preset_id` in the presets catalog, which sets
+   size and orientation. For other sizes give millimetres, and set `is_rotated` when
+   the label reads along the roll. Ordinary element geometry uses document pixels.
+   To move a design to another resolution, use `set_geometry` with the new `dpi`:
+   its elements keep their size.
+4. Apply supported edits with the saved `expected_revision`. Stale edits fail
    instead of overwriting somebody else's changes.
-4. Create a preview at that revision. The result includes a PNG, immutable preview
+5. Create a preview at that revision. The result includes a PNG, immutable preview
    ID/hash, selected pages, dimensions and renderer identity. `preview_get` accepts
    `image_index` for other pages or batch records; `artifact_get` retrieves a
    bounded PNG without requiring resource browsing. Full artifacts are resources.
    Previews show the label as it reads. Printing turns a rotated label to fit the
    print head.
-5. Scan printers and choose an explicit address. Prepare a plan using the preview
-   ID/hash. Inspect its printer, frozen settings, copies, source pages and expiry.
-6. Start that plan with its exact hash and a unique idempotency key, using the
+6. Prepare a plan using the preview ID/hash. A design for another resolution than
+   the printer's is refused. Inspect the plan's printer, frozen settings, copies,
+   source pages, expiry and warnings, which say when a label is wider than the
+   print head.
+7. Start that plan with its exact hash and a unique idempotency key, using the
    harness's physical-action approval policy. Poll `job_get` or list receipts.
 
 A repeated start with the same key and request returns the same job, including

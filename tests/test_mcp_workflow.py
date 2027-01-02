@@ -79,6 +79,34 @@ class DocumentEditTests(unittest.TestCase):
             apply_operations(rotated, [{**size, "is_rotated": False}])["isRotated"]
         )
 
+    def test_a_new_resolution_keeps_the_printed_size_of_elements(self):
+        element = {
+            "id": "group",
+            "type": "group",
+            "x": 20,
+            "y": 10,
+            "width": 100,
+            "height": 40,
+            "rotation": 90,
+            "children": [{"id": "text", "type": "text", "size": 20, "x": 5, "y": 5}],
+        }
+        original = apply_operations(
+            create_document(50, 25, 200), [{"op": "add_element", "element": element}]
+        )
+        size = {"op": "set_geometry", "width_mm": 50, "height_mm": 25}
+        scaled = apply_operations(original, [{**size, "dpi": 300}])
+        self.assertEqual((scaled["width"], scaled["dpi"]), (591, 300))
+        (group,) = scaled["items"]
+        self.assertEqual(
+            (group["x"], group["y"], group["width"], group["rotation"]),
+            (30, 15, 150, 90),
+        )
+        text = group["children"][0]
+        self.assertEqual((text["size"], text["x"]), (30, 7.5))
+        # Without a width of its own, it was drawn in 100 dots.
+        self.assertEqual(text["width"], 150)
+        self.assertEqual(apply_operations(original, [size])["items"], original["items"])
+
 
 @unittest.skipUnless(SDK_AVAILABLE, "MCP optional dependency is not installed")
 class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
@@ -332,6 +360,13 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
                     "printer_address": "AA:BB:CC:DD:EE:FF",
                 }
                 plan = await self.call(client, "catlabel_print_prepare", **arguments)
+                # It says nothing about the size, because the label fits.
+                self.assertEqual(len(plan["manifest"]["warnings"]), 1)
+                printers.scanned_devices_cache[:] = [_printer("M02S")]
+                finer = await client.call_tool("catlabel_print_prepare", arguments)
+                self.assertTrue(finer.is_error)
+                self.assertIn("dpi=300", str(finer.structured_content))
+                printers.scanned_devices_cache[:] = [_printer("D11-1234")]
                 with patch("catlabel.services.harness.RENDER_CONTRACT", 99):
                     outdated = await client.call_tool(
                         "catlabel_print_prepare", arguments

@@ -42,24 +42,19 @@ class PhomemoDetectionTests(unittest.TestCase):
                 assert info is not None
                 self.assertEqual(info["model_id"], expected_model_id)
 
-    def test_m02_pro_and_plain_models_keep_their_geometry(self) -> None:
-        pro = self.manifest.identify_device("M02Pro")
-        self.assertIsNotNone(pro)
-        assert pro is not None
-        self.assertEqual((pro["width_px"], pro["dpi"]), (624, 300))
-
-        for name, width, dpi, variant in (
-            ("M02", 384, 203, "m02"),
-            ("M02S", 576, 300, "m02s"),
-            ("M02X", 384, 203, "m02x"),
+    def test_m02_models_know_their_head_and_recipe(self) -> None:
+        for name, model_id, width, dpi, variant in (
+            ("M02", "M02", 384, 203, "m02"),
+            ("M02S", "M02S", 576, 300, "m02s"),
+            ("M02X", "M02X", 384, 203, "m02x"),
+            ("M02Pro", "M02_PRO", 576, 300, "m02_pro"),
         ):
             with self.subTest(name=name):
                 info = self.manifest.identify_device(name)
                 assert info is not None
-                self.assertEqual(info["model_id"], name)
+                self.assertEqual(info["model_id"], model_id)
                 self.assertEqual((info["width_px"], info["dpi"]), (width, dpi))
                 self.assertEqual(info["protocol_variant"], variant)
-        self.assertNotIn("protocol_variant", pro)
 
     def test_vendor_names_and_unbounded_prefixes_do_not_claim_models(self) -> None:
         for name in (

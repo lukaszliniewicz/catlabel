@@ -97,6 +97,7 @@
         }
       ],
       "default": null,
+      "description": "For set_geometry: the printer's dpi. Elements keep their size in millimetres. Unchanged when omitted.",
       "title": "Dpi"
     },
     "is_rotated": {

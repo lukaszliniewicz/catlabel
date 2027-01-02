@@ -14,6 +14,7 @@ from catlabel.core.resource_limits import (
     ResourceLimitError,
 )
 from catlabel.rendering.paper_layout import (
+    LabelLayoutError,
     PaperImageLayout,
     iter_prepared_paper_images,
     plan_image_layout,
@@ -586,8 +587,12 @@ class PaperImageLayoutTests(unittest.TestCase):
         cases = (
             ((7, 5), PaperImageLayout(4), False),
             ((3, 4), PaperImageLayout(6, 7), False),
-            ((7, 5), PaperImageLayout(4, 3, 90), True),
-            ((5, 3), PaperImageLayout(4, 2, 270), True),
+            ((7, 5), PaperImageLayout(4, 3, 90), False),
+            ((5, 3), PaperImageLayout(4, None, 270), True),
+            ((3, 4), PaperImageLayout(6, fill_width=False), False),
+            ((9, 4), PaperImageLayout(6, fill_width=False), False),
+            ((9, 4), PaperImageLayout(6, fill_width=False), True),
+            ((9, 4), PaperImageLayout(6, label_width_px=9), False),
             ((5, 7), PaperImageLayout(6, 8, 180), False),
         )
         for size, layout, split_mode in cases:
@@ -601,6 +606,37 @@ class PaperImageLayoutTests(unittest.TestCase):
                     for output in outputs:
                         output.close()
                     source.close()
+
+    def test_strips_are_refused_on_paper_of_a_fixed_height(self) -> None:
+        with Image.new("RGB", (9, 4)) as wide, Image.new("RGB", (4, 4)) as narrow:
+            with self.assertRaisesRegex(LabelLayoutError, "fixed size"):
+                plan_image_layout([wide], PaperImageLayout(4, 4), split_mode=True)
+            self.assertEqual(
+                plan_image_layout([narrow], PaperImageLayout(4, 4), split_mode=True),
+                ((4, 4),),
+            )
+
+    def test_margins_of_a_wide_label_are_left_out_at_full_size(self) -> None:
+        with Image.new("RGB", (8, 1), "white") as label:
+            label.putpixel((0, 0), (255, 0, 0))
+            label.putpixel((2, 0), (0, 255, 0))
+            layout = PaperImageLayout(4, label_width_px=8)
+            (cropped,) = prepare_paper_images([label], layout)
+            with cropped:
+                self.assertEqual(cropped.size, (4, 1))
+                self.assertEqual(cropped.getpixel((0, 0)), (0, 255, 0))
+            # A label wider than any stock is a design for another printer.
+            (shrunk,) = prepare_paper_images([label], PaperImageLayout(4))
+            with shrunk:
+                self.assertEqual(shrunk.size, (4, 1))
+                self.assertNotEqual(shrunk.getpixel((0, 0)), (0, 255, 0))
+
+    def test_a_label_can_keep_its_own_width(self) -> None:
+        with Image.new("RGB", (3, 2), "black") as label:
+            layout = PaperImageLayout(6, fill_width=False)
+            (output,) = prepare_paper_images([label], layout)
+            with output:
+                self.assertEqual(output.size, (3, 2))
 
 
 if __name__ == "__main__":

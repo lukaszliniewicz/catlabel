@@ -35,10 +35,6 @@ class CMD:
         )
 
 
-class M02_CMD:
-    PREFIX = b"\x10\xff\xfe\x01"
-
-
 class M04_CMD:
     @staticmethod
     def DENSITY(level: int) -> bytes:
@@ -70,22 +66,6 @@ class M04_CMD:
         )
 
     FEED = b"\x1b\x64\x02"
-
-
-class M110_CMD:
-    @staticmethod
-    def SPEED(speed: int) -> bytes:
-        return bytes([0x1B, 0x4E, 0x0D, speed])
-
-    @staticmethod
-    def DENSITY(density: int) -> bytes:
-        return bytes([0x1B, 0x4E, 0x04, density])
-
-    @staticmethod
-    def MEDIA_TYPE(type_val: int) -> bytes:
-        return bytes([0x1F, 0x11, type_val])
-
-    FOOTER = b"\x1f\xf0\x05\x00\x1f\xf0\x03\x00"
 
 
 class D_CMD:

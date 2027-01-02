@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import ProjectTree from './ProjectTree';
 import SavePresetModal from './SavePresetModal';
 import PrinterDropdown from './PrinterDropdown';
+import LabelFitNotice from './LabelFitNotice';
 import PresetPickerModal from './PresetPickerModal';
 import EditorDrawer from './EditorDrawer';
 import { getPageIndices } from '../utils/canvasPages';
@@ -176,6 +177,8 @@ export default function Sidebar({ onOpenHarness, onOpenStatus, statusNeedsAttent
               : selectedPrinter ? 'Discovered device: connects when printing. Check the loaded paper before submitting.'
               : 'You can design without a printer. Scan or choose an offline profile when ready.'}
           </p>
+
+          <LabelFitNotice onChooseSize={() => setShowPresetPicker(true)} />
 
           {pageCount === 1 ? (
             <div className={`flex items-center w-full border ${printBusy || !selectedPrinter || selectedPrinterInfo?.transport === 'offline' ? 'opacity-50 cursor-not-allowed border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-neutral-500' : 'border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400'} rounded-none transition-colors`}>

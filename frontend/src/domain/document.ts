@@ -28,6 +28,11 @@ export function resolveDpi(value: unknown, fallback: number = 203): number {
 // Percent dimensions and rotation are independent of resolution. Preserve them.
 export function scaleItemForDpi<T extends RecordData>(item: T, scale: number): T {
   const next: RecordData = { ...item };
+  if (scale !== 1) {
+    // An element without a size is drawn in this many dots at any resolution.
+    next.width ||= 100;
+    if (item.type === 'barcode' || item.type === 'image') next.height ||= 50;
+  }
   const keys = [
     'x', 'y', 'width', 'height', 'size', 'padding', 'border_thickness',
     'strokeWidth', 'icon_size', 'icon_x', 'icon_y', 'text_x', 'text_y'

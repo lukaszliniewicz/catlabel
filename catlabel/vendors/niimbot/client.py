@@ -1,17 +1,18 @@
 import asyncio
 import enum
 import logging
-import struct
 import threading
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import dataclass
 
 from bleak import BleakClient
+from bleak.backends.characteristic import BleakGATTCharacteristic
 from PIL import Image
 
 from ...core.resource_limits import validate_image_budget
+from ...core.threads import run_in_thread
 from ...devices import get_ble_transport_profile
-from ...protocol.encoding import pack_line
+from ...printing.errors import PrinterNotReadyError, mark_delivery
 from ...protocol.families.niimbot_core import (
     connect_result,
     encode_d_rows,
@@ -19,9 +20,16 @@ from ...protocol.families.niimbot_core import (
     model_id,
     protocol_version,
 )
+from ...protocol.status import PrinterStatusCode
 from ...protocol.types import PixelFormat
+from ...rendering.paper_layout import (
+    PaperImageLayout,
+    plan_image_layout,
+    prepare_paper_images,
+)
 from ...rendering.renderer import image_to_raster
 from ..base import BasePrinterClient
+from .recipes import KNOWN_MODELS, RECIPES, VARIANTS, Finish, PrintRecipe, recipe_name
 
 # --- Configure robust logging for Niimbot ---
 logger = logging.getLogger("NiimbotClient")
@@ -32,6 +40,11 @@ if not logger.handlers:
     formatter = logging.Formatter("%(asctime)s - %(levelname)s - [Niimbot] %(message)s")
     ch.setFormatter(formatter)
     logger.addHandler(ch)
+
+
+def _whole_bytes(width: int) -> int:
+    """Round a raster width up to what fills whole bytes."""
+    return (width + 7) // 8 * 8
 
 
 class RequestCodeEnum(enum.IntEnum):
@@ -92,8 +105,8 @@ _INFO_RESPONSE_CODES: dict[int, int] = {
 }
 
 
-# How long a printer may answer "still printing" to END_PRINT. 80 rows a second is
-# 10 mm/s at 203 dpi, slower than these printers feed.
+# How long a printer may still be printing when a label has been sent. 80 rows a
+# second is 10 mm/s at 203 dpi, slower than these printers feed.
 _END_PRINT_SECONDS = 15.0
 _SLOWEST_ROWS_PER_SECOND = 80.0
 
@@ -119,16 +132,18 @@ def _is_device_error(packet: "NiimbotPacket | None") -> bool:
     return packet is not None and packet.type in {0x00, 0xDB}
 
 
-def _device_error_message(packet: "NiimbotPacket", stage: str) -> str:
-    if packet.type == 0x00:
-        return (
-            f"Printer reported unsupported feature (0x00, data={packet.data.hex()}) "
-            f"during {stage}."
-        )
-    return (
-        f"Printer returned device error (0xDB, data={packet.data.hex()}) "
-        f"during {stage}."
-    )
+# The codes of niimbluelib's PrinterErrorCode that a person can do something about.
+_FAULTS = {
+    1: PrinterStatusCode.COVER_OPEN,
+    2: PrinterStatusCode.PAPER_OUT,
+    3: PrinterStatusCode.LOW_BATTERY,
+    7: PrinterStatusCode.OVERHEATED,
+    8: PrinterStatusCode.PAPER_OUT,
+    9: PrinterStatusCode.BUSY,
+    13: PrinterStatusCode.RIBBON,
+    14: PrinterStatusCode.RIBBON,
+    15: PrinterStatusCode.RIBBON,
+}
 
 
 class NiimbotPrintError(RuntimeError):
@@ -188,6 +203,7 @@ class NiimbotClient(BasePrinterClient):
         self.notify_uuid: str | None = None
         self.write_uuid: str | None = None
         self._write_with_response = False
+        self._selected: BleakGATTCharacteristic | None = None
         self._buffer = bytearray()
         self._received_byte_count = 0
         self._events: dict[int, tuple[asyncio.Event, asyncio.AbstractEventLoop]] = {}
@@ -197,6 +213,8 @@ class NiimbotClient(BasePrinterClient):
         self._print_state_lock = threading.Lock()
         self._print_active = False
         self._print_device_error: NiimbotPacket | None = None
+        self._stage = "connect"
+        self._data_sent = False  # Later failures may leave a printed label.
         self._completion_waiter: _PageIndexWaiter | None = None
         self._completion_generation = 0
         self._completion_timeout = 5.0
@@ -267,11 +285,27 @@ class NiimbotClient(BasePrinterClient):
             self._print_active = False
             self._print_device_error = None
 
+    def _fault(self, packet: NiimbotPacket, stage: str) -> Exception:
+        """Turn an error packet into what went wrong, in words for the user."""
+        if packet.type == 0x00:
+            return NiimbotPrintError(
+                stage,
+                self._data_sent,
+                f"The printer does not support a command of {stage}.",
+            )
+        code = packet.data[0] if packet.data else 0
+        fault = PrinterNotReadyError(
+            f"Niimbot error 0x{code:02x} during {stage}",
+            _FAULTS.get(code, PrinterStatusCode.PRINTER_ERROR),
+        )
+        mark_delivery(fault, uncertain=self._data_sent)
+        return fault
+
     def _raise_for_print_device_error(self, stage: str) -> None:
         with self._print_state_lock:
             packet = self._print_device_error if self._print_active else None
         if packet is not None:
-            raise RuntimeError(_device_error_message(packet, stage))
+            raise self._fault(packet, stage)
 
     def _publish_response(
         self,
@@ -325,7 +359,8 @@ class NiimbotClient(BasePrinterClient):
             if packet is None:
                 continue
 
-            if _is_device_error(packet):
+            # A refusal belongs to the command that waits for a reply, if one does.
+            if packet.type == 0xDB or (packet.type == 0x00 and not self._events):
                 with self._print_state_lock:
                     if self._print_active and self._print_device_error is None:
                         self._print_device_error = packet
@@ -462,6 +497,7 @@ class NiimbotClient(BasePrinterClient):
                     raise RuntimeError(
                         "Could not find valid TX/RX characteristics for Niimbot."
                     )
+                self._selected = self._write_characteristic()
                 self._write_with_response = self._selected_write_requires_response()
 
                 logger.debug(
@@ -553,81 +589,67 @@ class NiimbotClient(BasePrinterClient):
                     self._events.pop(request_code, None)
                     self._expected_responses.pop(request_code, None)
 
-    def _selected_write_requires_response(self) -> bool:
+    def _write_characteristic(self) -> BleakGATTCharacteristic | None:
         if self.client is None or self.write_uuid is None:
-            return False
-
+            return None
         selected_uuid = str(self.write_uuid).lower()
         for service in self.client.services:
             for characteristic in service.characteristics:
-                if str(characteristic.uuid).lower() != selected_uuid:
-                    continue
-                properties = {
-                    str(property_name).lower()
-                    for property_name in characteristic.properties
-                }
-                return (
-                    "write" in properties and "write-without-response" not in properties
-                )
-        return False
+                if str(characteristic.uuid).lower() == selected_uuid:
+                    return characteristic
+        return None
+
+    def _selected_write_requires_response(self) -> bool:
+        characteristic = self._write_characteristic()
+        if characteristic is None:
+            return False
+        properties = {str(name).lower() for name in characteristic.properties}
+        return "write" in properties and "write-without-response" not in properties
 
     async def write_raw(self, data: bytes) -> None:
+        """Send one frame, in one write if the connection takes it."""
         client = self.client
         write_uuid = self.write_uuid
         if not client or not client.is_connected or not write_uuid:
             raise RuntimeError("BLE client disconnected during write.")
 
-        chunk_size = self._ble_profile.standard_chunk_cap
+        chunk_size = max(self._ble_profile.standard_chunk_cap, self._largest_write())
         delay_seconds = self._ble_profile.standard_write_delay_ms / 1000.0
         for i in range(0, len(data), chunk_size):
             chunk = data[i : i + chunk_size]
-            self._raise_for_print_device_error("gatt_write")
+            self._raise_for_print_device_error(self._stage)
             await client.write_gatt_char(
                 write_uuid,
                 chunk,
                 response=self._write_with_response,
             )
-            self._raise_for_print_device_error("gatt_write")
+            self._raise_for_print_device_error(self._stage)
             if delay_seconds:
                 await asyncio.sleep(delay_seconds)
 
-    def _prepare_print_image(
-        self, image: Image.Image, print_width_px: int
-    ) -> Image.Image:
-        working = image.copy()
-        try:
-            # Only scale down if the user somehow generated a label wider than the
-            # absolute physical maximum of the printhead (e.g., > 120px for D11).
-            if working.width > print_width_px:
-                ratio = print_width_px / float(working.width)
-                new_height = max(1, int(working.height * ratio))
-                resized = working.resize(
-                    (print_width_px, new_height), Image.Resampling.LANCZOS
-                )
-                working.close()
-                working = resized
+    def _largest_write(self) -> int:
+        # Asked each time, because some systems learn it only after connecting.
+        size = getattr(self._selected, "max_write_without_response_size", 0)
+        return size if isinstance(size, int) else 0
 
-            # Firmware centers by RFID tape width; padding is only for byte packing.
-            remainder = working.width % 8
-            if remainder != 0:
-                new_width = working.width + (8 - remainder)
-                padded = Image.new("RGB", (new_width, working.height), "white")
-                try:
-                    padded.paste(working, (0, 0))
-                except Exception:
-                    padded.close()
-                    raise
-                working.close()
-                working = padded
+    def _layout(self) -> PaperImageLayout:
+        # The firmware centres a narrower label by the tape that it reads over RFID.
+        return PaperImageLayout(
+            render_width_px=int(self.hardware_info.get("width_px") or 96),
+            label_width_px=self.hardware_info.get("label_width_px"),
+            fill_width=False,
+            is_precut=True,
+        )
 
-            converted = working.convert("RGB")
-            if converted is not working:
-                working.close()
-            return converted
-        except Exception:
-            with suppress(Exception):
-                working.close()
-            raise
+    def _prepare_print_image(self, image: Image.Image) -> Image.Image:
+        (fitted,) = prepare_paper_images([image], self._layout())
+        padded_width = _whole_bytes(fitted.width)
+        if padded_width == fitted.width:
+            return fitted
+        with closing(fitted):
+            padded = Image.new("RGB", (padded_width, fitted.height), "white")
+            padded.paste(fitted, (0, 0))
+            return padded
 
     def validate_images(
         self,
@@ -635,26 +657,10 @@ class NiimbotClient(BasePrinterClient):
         split_mode: bool = False,
     ) -> int:
         planned_labels = super().validate_images(images, split_mode)
-        print_width_px = max(1, int(self.hardware_info.get("width_px", 120) or 120))
-
-        output_pixels = 0
-        for image in images:
-            if image.width > print_width_px:
-                output_width = print_width_px
-                output_height = max(
-                    1,
-                    int(image.height * print_width_px / float(image.width)),
-                )
-            else:
-                output_width = image.width
-                output_height = image.height
-
-            padded_width = ((output_width + 7) // 8) * 8
-            output_pixels = validate_image_budget(
-                padded_width,
-                output_height,
-                output_pixels,
-            )
+        layout = self._layout()
+        pixels = 0
+        for width, height in plan_image_layout(images, layout, split_mode=split_mode):
+            pixels = validate_image_budget(_whole_bytes(width), height, pixels)
         return planned_labels
 
     def _require_positive_ack(
@@ -663,14 +669,12 @@ class NiimbotClient(BasePrinterClient):
         request_data: bytes,
         packet: NiimbotPacket | None,
         stage: str,
-        delivery_uncertain: bool,
     ) -> None:
-        expected_codes = _expected_response_codes(request_code, request_data)
-        if packet is not None and _is_device_error(packet):
-            message = _device_error_message(packet, stage)
-        elif packet is None:
+        if packet is None:
             message = f"Printer did not acknowledge {stage}."
-        elif packet.type not in expected_codes:
+        elif _is_device_error(packet):
+            raise self._fault(packet, stage)
+        elif packet.type not in _expected_response_codes(request_code, request_data):
             message = (
                 f"Printer returned response 0x{packet.type:02x} instead of "
                 f"an expected response for {stage}."
@@ -681,43 +685,36 @@ class NiimbotClient(BasePrinterClient):
             )
         else:
             return
+        raise NiimbotPrintError(stage, self._data_sent, message)
 
-        raise NiimbotPrintError(stage, delivery_uncertain, message)
+    async def _command(
+        self, stage: str, request_code: RequestCodeEnum, data: bytes, timeout: float
+    ) -> NiimbotPacket | None:
+        """Send a command of a print, and stop if the printer reports a fault."""
+        self._stage = stage
+        self._raise_for_print_device_error(stage)
+        packet = await self.send_command(request_code, data, timeout=timeout)
+        self._raise_for_print_device_error(stage)
+        return packet
 
-    async def _send_required_ack(
+    async def _require(
         self,
-        request_code: RequestCodeEnum,
-        request_data: bytes,
-        timeout: float,
         stage: str,
-        delivery_uncertain: bool,
+        request_code: RequestCodeEnum,
+        data: bytes = b"\x01",
+        timeout: float = 2.0,
     ) -> None:
-        self._raise_for_print_device_error(stage)
-        packet = await self.send_command(request_code, request_data, timeout=timeout)
-        self._raise_for_print_device_error(stage)
-        self._require_positive_ack(
-            request_code,
-            request_data,
-            packet,
-            stage,
-            delivery_uncertain,
-        )
+        packet = await self._command(stage, request_code, data, timeout)
+        self._require_positive_ack(request_code, data, packet, stage)
 
-    async def _send_reset_command(
-        self,
-        request_code: RequestCodeEnum,
-        stage: str,
-        delivery_uncertain: bool,
-    ) -> None:
-        self._raise_for_print_device_error(stage)
-        packet = await self.send_command(request_code, b"\x01", timeout=1.0)
-        self._raise_for_print_device_error(stage)
-        if packet is not None and _is_device_error(packet):
-            raise NiimbotPrintError(
-                stage,
-                delivery_uncertain,
-                _device_error_message(packet, stage),
-            )
+    async def _reset(self, stage: str, request_code: RequestCodeEnum) -> None:
+        """Close what an earlier print left open. No reply or a refusal is fine."""
+        packet = await self._command(stage, request_code, b"\x01", 1.0)
+        if packet is not None and packet.type == 0xDB:
+            raise self._fault(packet, stage)
+
+    def _printing_seconds(self, rows: int) -> float:
+        return rows / _SLOWEST_ROWS_PER_SECOND
 
     async def _finish_when_ready(
         self,
@@ -727,18 +724,11 @@ class NiimbotClient(BasePrinterClient):
         reply_timeout: float,
         busy_timeout: float,
     ) -> None:
-        """Repeat a closing command while the printer answers 00, still printing.
-
-        Both closing commands follow the raster, so any failure is uncertain.
-        """
+        """Repeat a closing command while the printer answers 00, still printing."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + busy_timeout
         while True:
-            self._raise_for_print_device_error(stage)
-            packet = await self.send_command(
-                request_code, b"\x01", timeout=reply_timeout
-            )
-            self._raise_for_print_device_error(stage)
+            packet = await self._command(stage, request_code, b"\x01", reply_timeout)
             if (
                 packet is None
                 or packet.type not in _expected_response_codes(request_code, b"\x01")
@@ -750,15 +740,14 @@ class NiimbotClient(BasePrinterClient):
             if remaining <= 0:
                 raise NiimbotPrintError(
                     stage,
-                    True,
+                    self._data_sent,
                     f"Printer was still busy {busy_timeout:.0f} seconds after the "
                     "label was sent.",
                 )
             reply_timeout = min(reply_timeout, remaining)
-        self._require_positive_ack(request_code, b"\x01", packet, stage, True)
+        self._require_positive_ack(request_code, b"\x01", packet, stage)
 
     async def _wait_for_end_page_ack(self, timeout: float = 15.0) -> None:
-        logger.debug("Waiting for END_PAGE_PRINT acknowledgment...")
         await self._finish_when_ready(
             RequestCodeEnum.END_PAGE_PRINT,
             "end_page",
@@ -771,332 +760,181 @@ class NiimbotClient(BasePrinterClient):
             RequestCodeEnum.END_PRINT,
             "end_print",
             reply_timeout=3.0,
-            busy_timeout=_END_PRINT_SECONDS + rows / _SLOWEST_ROWS_PER_SECOND,
+            busy_timeout=_END_PRINT_SECONDS + self._printing_seconds(rows),
         )
 
-    def _configured_d_variant(self) -> str | None:
-        variant = self.hardware_info.get("protocol_variant")
-        if variant is None or variant == "":
+    async def _ask(
+        self, request_code: RequestCodeEnum, data: bytes, reply_code: int
+    ) -> bytes | None:
+        """Ask for a fact that older firmware may not know."""
+        packet = await self.send_command(request_code, data, timeout=1.0)
+        if packet is None:
             return None
-        if isinstance(variant, str) and variant in {
-            "d11_auto",
-            "d11_v1",
-            "d110",
-        }:
-            return variant
-        raise NiimbotPrintError(
-            "protocol_variant",
-            False,
-            f"Unsupported NIIMBOT protocol variant: {variant!r}.",
-        )
+        if packet.type == 0xDB and packet.data and packet.data[0] in _FAULTS:
+            raise self._fault(packet, self._stage)
+        return packet.data if packet.type == reply_code else None
 
-    async def _query_model_id(self) -> None:
-        try:
-            packet = await self.send_command(
-                RequestCodeEnum.GET_INFO,
-                bytes((InfoEnum.MODEL_ID.value,)),
-                timeout=1.0,
+    async def _choose_recipe(self) -> PrintRecipe:
+        """Let the printer say which model and protocol it has.
+
+        Its Bluetooth name decides when it does not answer.
+        """
+        self._stage = "protocol_probe"
+        variant = str(self.hardware_info.get("protocol_variant") or "b21_v1")
+        if variant not in VARIANTS:
+            raise NiimbotPrintError(
+                self._stage,
+                False,
+                f"Unsupported NIIMBOT protocol variant: {variant!r}.",
             )
-        except Exception as exc:
-            self._raise_for_print_device_error("protocol_probe")
-            logger.warning("NIIMBOT model ID probe failed: %s", exc)
-            return
-
-        self._raise_for_print_device_error("protocol_probe")
-        if packet is not None and packet.type == 0x48:
-            self._model_id = model_id(packet.data)
-        if self._model_id is None:
-            logger.warning("NIIMBOT model ID probe returned no valid model ID.")
-
-    async def _probe_d_variant(self, configured_variant: str) -> str:
-        self._connect_result = None
         self._protocol_version = None
-        self._model_id = None
-        self._resolved_protocol_variant = None
-        failure: str | None = None
+        reply = await self._ask(RequestCodeEnum.CONNECT, b"\x01", 0xC2)
+        self._connect_result = None if reply is None else connect_result(reply)
+        if self._connect_result == 3:
+            status = await self._ask(RequestCodeEnum.GET_STATUS_DATA, b"\x01", 0xB5)
+            # As upstream: a printer that connects this way has at least version 2.
+            self._protocol_version = protocol_version(status or b"") or 2
+        elif self._connect_result is not None:
+            self._protocol_version = self._connect_result - 1
 
-        try:
-            connect_packet = await self.send_command(
-                RequestCodeEnum.CONNECT,
-                b"\x01",
-                timeout=1.0,
-            )
-        except Exception as exc:
-            self._raise_for_print_device_error("protocol_probe")
-            connect_packet = None
-            failure = f"CONNECT query failed: {exc}"
-
-        self._raise_for_print_device_error("protocol_probe")
-        if failure is None:
-            result = (
-                connect_result(connect_packet.data)
-                if connect_packet is not None and connect_packet.type == 0xC2
-                else None
-            )
-            if result is None:
-                failure = "CONNECT returned no recognized connect result"
-            else:
-                self._connect_result = result
-                if result == 1:
-                    self._protocol_version = 0
-                elif result == 2:
-                    self._protocol_version = 1
-                else:
-                    try:
-                        status_packet = await self.send_command(
-                            RequestCodeEnum.GET_STATUS_DATA,
-                            b"\x01",
-                            timeout=1.0,
-                        )
-                    except Exception as exc:
-                        self._raise_for_print_device_error("protocol_probe")
-                        status_packet = None
-                        failure = f"status-data query failed: {exc}"
-
-                    self._raise_for_print_device_error("protocol_probe")
-                    if failure is None:
-                        if (
-                            status_packet is None
-                            or status_packet.type != 0xB5
-                            or len(status_packet.data) < 13
-                        ):
-                            failure = "status-data response is missing or too short"
-                        else:
-                            # The pinned parser maps short payloads to version 0. This
-                            # local adapter requires bytes 11-12 before auto-selecting,
-                            # so a truncated B5 response cannot silently choose a recipe.
-                            self._protocol_version = protocol_version(
-                                status_packet.data
-                            )
-                await self._query_model_id()
-
-        if failure is not None:
-            if configured_variant == "d11_auto":
+        reply = await self._ask(
+            RequestCodeEnum.GET_INFO, bytes((InfoEnum.MODEL_ID.value,)), 0x48
+        )
+        self._model_id = None if reply is None else model_id(reply)
+        known = None if self._model_id is None else KNOWN_MODELS.get(self._model_id)
+        if known is not None:
+            dpi = int(self.hardware_info.get("dpi") or 203)
+            if known.dpi != dpi:
                 raise NiimbotPrintError(
-                    "protocol_probe",
+                    self._stage,
                     False,
-                    f"Could not resolve NIIMBOT D11 protocol: {failure}.",
+                    f"This printer is a {known.name} and prints {known.dpi} dots per "
+                    f"inch, but its Bluetooth name belongs to a model with {dpi}.",
                 )
-            logger.warning(
-                "NIIMBOT %s protocol probe is unverified (%s); keeping the configured variant.",
-                configured_variant,
-                failure,
-            )
-            resolved_variant = configured_variant
-        elif configured_variant == "d11_auto":
-            if self._protocol_version is None:
-                raise NiimbotPrintError(
-                    "protocol_probe",
-                    False,
-                    "NIIMBOT D11 protocol version is unavailable.",
-                )
-            resolved_variant = "d110" if self._protocol_version in (1, 2) else "d11_v1"
-        else:
-            resolved_variant = configured_variant
-
-        self._resolved_protocol_variant = resolved_variant
+            variant = known.variant
+        elif self._connect_result is None:
+            logger.warning("The printer did not say what it is; using %s.", variant)
+        self._resolved_protocol_variant = recipe_name(variant, self._protocol_version)
         logger.debug(
-            "NIIMBOT D probe: connect_result=%s protocol_version=%s model_id=%s configured_variant=%s resolved_variant=%s",
+            "NIIMBOT probe: connect_result=%s protocol_version=%s model_id=%s variant=%s",
             self._connect_result,
             self._protocol_version,
             self._model_id,
-            configured_variant,
-            resolved_variant,
+            self._resolved_protocol_variant,
         )
-        return resolved_variant
+        return RECIPES[self._resolved_protocol_variant]
 
-    async def _wait_for_page_index(
-        self,
-        waiter: _PageIndexWaiter,
-        *,
-        variant: str,
-    ) -> None:
-        deadline = waiter.loop.time() + self._completion_timeout
-        if variant == "d11_v1":
-            remaining = deadline - waiter.loop.time()
-            try:
-                await asyncio.wait_for(waiter.event.wait(), timeout=remaining)
-            except TimeoutError as exc:
-                raise NiimbotPrintError(
-                    "completion",
-                    True,
-                    "Printer did not report D11 page completion.",
-                ) from exc
-            self._raise_for_print_device_error("completion")
-            return
+    async def _wait_for_page_event(self, waiter: _PageIndexWaiter, rows: int) -> None:
+        self._stage = "completion"
+        timeout = self._completion_timeout + self._printing_seconds(rows)
+        try:
+            await asyncio.wait_for(waiter.event.wait(), timeout=timeout)
+        except TimeoutError as exc:
+            raise NiimbotPrintError(
+                self._stage, True, "Printer did not report that the label is done."
+            ) from exc
+        self._raise_for_print_device_error(self._stage)
 
-        while True:
-            self._raise_for_print_device_error("completion")
-            remaining = deadline - waiter.loop.time()
-            if remaining <= 0:
-                raise NiimbotPrintError(
-                    "completion",
-                    True,
-                    "Printer did not report D110 page completion before the deadline.",
-                )
+    async def _wait_for_page_status(self, rows: int) -> None:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._completion_timeout + self._printing_seconds(rows)
+        while (remaining := deadline - loop.time()) > 0:
+            packet = await self._command(
+                "completion",
+                RequestCodeEnum.GET_PRINT_STATUS,
+                b"\x01",
+                min(self._completion_query_timeout, remaining),
+            )
+            if packet is not None and packet.type == 0xB3:
+                # Only the longest form of the reply has an error code.
+                if len(packet.data) == 10 and packet.data[6]:
+                    raise self._fault(
+                        NiimbotPacket(0xDB, packet.data[6:7]), self._stage
+                    )
+                if int.from_bytes(packet.data[:2], byteorder="big") >= 1:
+                    return
+            await asyncio.sleep(self._completion_poll_interval)
+        raise NiimbotPrintError(
+            "completion", True, "Printer did not report that the label is done."
+        )
 
-            try:
-                packet = await self.send_command(
-                    RequestCodeEnum.GET_PRINT_STATUS,
-                    b"\x01",
-                    timeout=min(self._completion_query_timeout, remaining),
-                )
-            except Exception as exc:
-                self._raise_for_print_device_error("completion")
-                raise NiimbotPrintError(
-                    "completion",
-                    True,
-                    f"D110 completion status query failed: {exc}",
-                ) from exc
+    def _encode_label(
+        self, image: Image.Image, recipe: PrintRecipe, dither: bool
+    ) -> tuple[bytes, int, tuple[bytes, ...]]:
+        with closing(self._prepare_print_image(image)) as prepared:
+            raster = image_to_raster(prepared, PixelFormat.BW1, dither=dither)
+        head_width = self._layout().render_width_px
+        rows = encode_d_rows(
+            raster, count_width=0 if recipe.counts_whole_rows else head_width
+        )
+        return recipe.page_size(raster.height, raster.width), raster.height, rows
 
-            self._raise_for_print_device_error("completion")
-            if (
-                packet is not None
-                and packet.type == 0xB3
-                and len(packet.data) >= 2
-                and int.from_bytes(packet.data[:2], byteorder="big") >= 1
-            ):
-                return
-
-            remaining = deadline - waiter.loop.time()
-            if remaining <= 0:
-                raise NiimbotPrintError(
-                    "completion",
-                    True,
-                    "Printer did not report D110 page completion before the deadline.",
-                )
-            await asyncio.sleep(min(self._completion_poll_interval, remaining))
-
-    async def _print_d_label(
+    async def _print_label(
         self,
         image: Image.Image,
-        print_width_px: int,
+        recipe: PrintRecipe,
         density: int,
         label_type: int,
-        variant: str,
         dither: bool,
-        raster_write_attempted: bool,
-    ) -> bool:
-        current_stage = "reset_end_print"
-        prepared: Image.Image | None = None
-        waiter: _PageIndexWaiter | None = None
-        attempted = raster_write_attempted
+    ) -> None:
+        self._stage = "raster_prepare"
+        page_size, height, rows = await run_in_thread(
+            lambda: self._encode_label(image, recipe, dither)
+        )
+
+        # A print left open makes some firmware refuse the next one as too full.
+        await self._reset("reset_end_print", RequestCodeEnum.END_PRINT)
+        if recipe.clears_page:
+            await self._reset("reset_clear", RequestCodeEnum.ALLOW_PRINT_CLEAR)
+
+        await self._require(
+            "set_label_density",
+            RequestCodeEnum.SET_LABEL_DENSITY,
+            bytes((density,)),
+            1.0,
+        )
+        await self._require(
+            "set_label_type", RequestCodeEnum.SET_LABEL_TYPE, bytes((label_type,)), 1.0
+        )
+        await self._require("start_print", RequestCodeEnum.START_PRINT, recipe.start)
+        if recipe.clears_page:
+            await self._require("page_clear", RequestCodeEnum.ALLOW_PRINT_CLEAR)
+        if recipe.starts_page:
+            await self._require("start_page_print", RequestCodeEnum.START_PAGE_PRINT)
+        else:
+            # The B21 Pro loses the first packet after the start, so send a spare one.
+            await self.write_raw(
+                NiimbotPacket(RequestCodeEnum.GET_PRINT_STATUS, b"\x01").to_bytes()
+            )
+        await self._require("set_dimension", RequestCodeEnum.SET_DIMENSION, page_size)
+        if recipe.sets_quantity:
+            await self._require(
+                "set_quantity", RequestCodeEnum.SET_QUANTITY, b"\x00\x01"
+            )
+
+        # Armed before the label, because a short one can be done before it is asked.
+        waiter = self._arm_page_index_waiter()
         try:
-            # Transaction ordering follows TiMini-Print v0.8.1's D11/D110 recipe
-            # (Apache-2.0; commit f676917257b5d1f869e0f13beff03785258e2a2e).
-            await self._send_reset_command(
-                RequestCodeEnum.END_PRINT,
-                current_stage,
-                attempted,
-            )
-            current_stage = "reset_clear"
-            await self._send_reset_command(
-                RequestCodeEnum.ALLOW_PRINT_CLEAR,
-                current_stage,
-                attempted,
-            )
-
-            current_stage = "set_label_density"
-            await self._send_required_ack(
-                RequestCodeEnum.SET_LABEL_DENSITY,
-                bytes((density,)),
-                timeout=1.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-            current_stage = "set_label_type"
-            await self._send_required_ack(
-                RequestCodeEnum.SET_LABEL_TYPE,
-                bytes((label_type,)),
-                timeout=1.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-            current_stage = "start_print"
-            await self._send_required_ack(
-                RequestCodeEnum.START_PRINT,
-                b"\x01",
-                timeout=2.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-            current_stage = "page_clear"
-            await self._send_required_ack(
-                RequestCodeEnum.ALLOW_PRINT_CLEAR,
-                b"\x01",
-                timeout=1.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-
-            current_stage = "raster_prepare"
-            prepared = self._prepare_print_image(image, print_width_px)
-            raster = image_to_raster(prepared, PixelFormat.BW1, dither=dither)
-            encoded_rows = encode_d_rows(raster)
-
-            current_stage = "start_page_print"
-            await self._send_required_ack(
-                RequestCodeEnum.START_PAGE_PRINT,
-                b"\x01",
-                timeout=2.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-            current_stage = "set_dimension"
-            dimension_data = (
-                struct.pack(">H", raster.height)
-                if variant == "d11_v1"
-                else struct.pack(">HH", raster.height, raster.width)
-            )
-            await self._send_required_ack(
-                RequestCodeEnum.SET_DIMENSION,
-                dimension_data,
-                timeout=2.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-            current_stage = "set_quantity"
-            await self._send_required_ack(
-                RequestCodeEnum.SET_QUANTITY,
-                struct.pack(">H", 1),
-                timeout=2.0,
-                stage=current_stage,
-                delivery_uncertain=attempted,
-            )
-
-            waiter = self._arm_page_index_waiter()
-            logger.debug("Streaming %s NIIMBOT D row frame(s)...", len(encoded_rows))
-            for encoded_row in encoded_rows:
-                current_stage = "raster_write"
-                self._raise_for_print_device_error(current_stage)
-                attempted = True
-                await self.write_raw(encoded_row)
-
-            current_stage = "end_page"
-            await self._wait_for_end_page_ack(timeout=15.0)
-
-            current_stage = "completion"
-            await self._wait_for_page_index(waiter, variant=variant)
-
-            current_stage = "end_print"
-            await self._wait_for_end_print_ack(raster.height)
-            return attempted
-        except NiimbotPrintError as exc:
-            if attempted:
-                exc.delivery_uncertain = True
-            raise
-        except Exception as exc:
-            raise NiimbotPrintError(
-                current_stage,
-                attempted,
-                f"Print failed during {current_stage}: {exc}",
-            ) from exc
+            self._stage = "raster_write"
+            logger.debug("Streaming %s row frame(s)...", len(rows))
+            for row in rows:
+                self._raise_for_print_device_error(self._stage)
+                self._data_sent = True
+                await self.write_raw(row)
+            await self._wait_for_end_page_ack()
+            if recipe.finish is Finish.PAGE_EVENT:
+                await self._wait_for_page_event(waiter, height)
+            elif recipe.finish is Finish.STATUS:
+                await self._wait_for_page_status(height)
+            await self._wait_for_end_print_ack(height)
         finally:
-            if waiter is not None:
-                self._disarm_page_index_waiter(waiter)
-            if prepared is not None:
-                with suppress(Exception):
-                    prepared.close()
+            self._disarm_page_index_waiter(waiter)
+
+    def _density(self) -> int:
+        default = int(self.hardware_info.get("default_energy", 3) or 3)
+        highest = max(1, int(self.hardware_info.get("max_density", 5) or 5))
+        chosen = self.printer_profile.energy if self.printer_profile else None
+        return max(1, min(int(chosen or default), highest))
 
     async def print_images(
         self,
@@ -1104,188 +942,40 @@ class NiimbotClient(BasePrinterClient):
         split_mode: bool = False,
         dither: bool = True,
     ) -> None:
-        configured_variant = self._configured_d_variant()
         self.validate_images(images, split_mode)
-        self._begin_print()
-        raster_write_attempted = False
-        current_stage = "print_setup"
-        d_variant: str | None = None
+        is_continuous = self.hardware_info.get("media_type") == "continuous"
+        label_type = 2 if is_continuous else 1
+        self._data_sent = False
+        finished = False
         try:
-            logger.info(
-                f"Starting batch print job for {len(images)} image(s) using independent jobs..."
-            )
-
-            default_density = int(self.hardware_info.get("default_energy", 3) or 3)
-            max_allowed = max(1, int(self.hardware_info.get("max_density", 5) or 5))
-            raw_density = (
-                self.printer_profile.energy
-                if self.printer_profile and self.printer_profile.energy not in (None, 0)
-                else default_density
-            )
-            density = max(1, min(int(raw_density), max_allowed))
-
-            print_width_px = max(1, int(self.hardware_info.get("width_px", 120) or 120))
-            media_type_str = self.hardware_info.get("media_type", "pre-cut")
-            label_type = 2 if media_type_str == "continuous" else 1
-
-            if configured_variant is not None:
-                current_stage = "protocol_probe"
-                d_variant = await self._probe_d_variant(configured_variant)
-
-            for i, image in enumerate(images):
-                logger.info(f"--- Printing label {i + 1} of {len(images)} ---")
-
-                if d_variant is not None:
-                    raster_write_attempted = await self._print_d_label(
-                        image,
-                        print_width_px,
-                        density,
-                        label_type,
-                        d_variant,
-                        dither,
-                        raster_write_attempted,
-                    )
-                    continue
-
-                # FORCE STATE CLEAR before each label to avoid "Job Full" (Error 06) firmware issues
-                current_stage = "reset_end_print"
-                await self._send_reset_command(
-                    RequestCodeEnum.END_PRINT,
-                    current_stage,
-                    raster_write_attempted,
+            recipe = await self._choose_recipe()
+            # Only now: a question that the printer does not know must not stop a job.
+            self._begin_print()
+            for number, image in enumerate(images, start=1):
+                logger.info("Printing label %s of %s", number, len(images))
+                await self._print_label(
+                    image, recipe, self._density(), label_type, dither
                 )
-                current_stage = "reset_clear"
-                await self._send_reset_command(
-                    RequestCodeEnum.ALLOW_PRINT_CLEAR,
-                    current_stage,
-                    raster_write_attempted,
-                )
-
-                # Session Setup
-                current_stage = "set_label_density"
-                await self._send_required_ack(
-                    RequestCodeEnum.SET_LABEL_DENSITY,
-                    bytes([density]),
-                    timeout=1.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
-                current_stage = "set_label_type"
-                await self._send_required_ack(
-                    RequestCodeEnum.SET_LABEL_TYPE,
-                    bytes([label_type]),
-                    timeout=1.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
-
-                # Start 1-page Job explicitly
-                current_stage = "start_print"
-                await self._send_required_ack(
-                    RequestCodeEnum.START_PRINT,
-                    b"\x01",
-                    timeout=2.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
-
-                current_stage = "raster_prepare"
-                prepared: Image.Image | None = None
-                try:
-                    prepared = self._prepare_print_image(image, print_width_px)
-                    raster = image_to_raster(prepared, PixelFormat.BW1, dither=dither)
-                finally:
-                    if prepared is not None:
-                        with suppress(Exception):
-                            prepared.close()
-                packed_bytes = pack_line(list(raster.pixels), lsb_first=False)
-                width_bytes = (raster.width + 7) // 8
-
-                current_stage = "start_page_print"
-                await self._send_required_ack(
-                    RequestCodeEnum.START_PAGE_PRINT,
-                    b"\x01",
-                    timeout=2.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
-
-                current_stage = "set_dimension"
-                dimension_data = struct.pack(">HH", raster.height, raster.width)
-                await self._send_required_ack(
-                    RequestCodeEnum.SET_DIMENSION,
-                    dimension_data,
-                    timeout=2.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
-
-                current_stage = "set_quantity"
-                quantity_data = struct.pack(">H", 1)
-                await self._send_required_ack(
-                    RequestCodeEnum.SET_QUANTITY,
-                    quantity_data,
-                    timeout=2.0,
-                    stage=current_stage,
-                    delivery_uncertain=raster_write_attempted,
-                )
-
-                logger.debug(f"Streaming {raster.height} rows of raster data...")
-                for y in range(raster.height):
-                    line_data = packed_bytes[y * width_bytes : (y + 1) * width_bytes]
-                    header = struct.pack(">HBBBB", y, 0, 0, 0, 1)
-                    packet = NiimbotPacket(0x85, header + line_data)
-                    current_stage = "raster_write"
-                    raster_write_attempted = True
-                    await self.write_raw(packet.to_bytes())
-
-                    if y % 32 == 0:
-                        await asyncio.sleep(0.01)
-
-                logger.debug("Row streaming complete. Waiting for ACK...")
-                current_stage = "end_page"
-                await self._wait_for_end_page_ack(timeout=15.0)
-
-                logger.info(f"Tearing down print session for label {i + 1}...")
-                current_stage = "end_print"
-                await self._wait_for_end_print_ack(raster.height)
-
-                if i < len(images) - 1:
-                    current_stage = "between_labels"
-                    logger.debug(
-                        "Waiting for physical printer to finish feeding paper before next label..."
-                    )
-                    # This physically acts as a throttle between single-page jobs so the hardware
-                    # doesn't immediately abort the second job with "06" while the print-head is still engaged.
-                    await asyncio.sleep(2.5)
-
-        except NiimbotPrintError as exc:
-            if raster_write_attempted:
-                exc.delivery_uncertain = True
+            finished = True
+        except (NiimbotPrintError, PrinterNotReadyError) as exc:
             logger.error(f"Print job FAILED: {exc}")
             raise
         except Exception as exc:
             logger.error(f"Print job FAILED: {exc}")
             raise NiimbotPrintError(
-                current_stage,
-                raster_write_attempted,
-                f"Print failed during {current_stage}: {exc}",
+                self._stage,
+                self._data_sent,
+                f"Print failed during {self._stage}: {exc}",
             ) from exc
         finally:
-            try:
-                logger.info("Cleaning up printer state...")
-                try:
-                    await self.send_command(
-                        RequestCodeEnum.END_PRINT, b"\x01", timeout=1.0
-                    )
-                except Exception as cleanup_error:
-                    logger.debug(
-                        f"Best-effort END_PRINT cleanup failed: {cleanup_error}"
-                    )
-                try:
-                    await asyncio.sleep(0.5)
-                except Exception as cleanup_error:
-                    logger.debug(f"Best-effort cleanup delay failed: {cleanup_error}")
-            finally:
-                self._clear_completion_state()
-                self._finish_print()
+            self._clear_completion_state()
+            # First forget the fault, or it would stop the command that ends the job.
+            self._finish_print()
+            if not finished:
+                await self._end_failed_print()
+
+    async def _end_failed_print(self) -> None:
+        try:
+            await self.send_command(RequestCodeEnum.END_PRINT, b"\x01", timeout=1.0)
+        except Exception as exc:
+            logger.debug(f"The printer could not be told to end the print: {exc}")

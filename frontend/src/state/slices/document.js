@@ -172,9 +172,8 @@ export const createDocumentSlice = (set, get) => ({
     const matches = labelPresets.filter((p) => {
       const presetWidthPx = getMmToPx(p.width_mm);
       const presetHeightPx = getMmToPx(p.height_mm);
-      const directMatch = Math.abs(presetWidthPx - canvasWidth) <= 2 && Math.abs(presetHeightPx - canvasHeight) <= 2;
-      const swappedMatch = Math.abs(presetWidthPx - canvasHeight) <= 2 && Math.abs(presetHeightPx - canvasWidth) <= 2;
-      return p.is_rotated === isRotated && (directMatch || swappedMatch);
+      return p.is_rotated === isRotated
+        && Math.abs(presetWidthPx - canvasWidth) <= 2 && Math.abs(presetHeightPx - canvasHeight) <= 2;
     });
 
     if (matches.length === 0) return null;

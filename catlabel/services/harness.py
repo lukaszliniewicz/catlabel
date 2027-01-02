@@ -9,7 +9,7 @@ import io
 import json
 import time
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, cast
 
 from PIL import Image
 from sqlalchemy.engine import Engine
@@ -49,6 +49,69 @@ def _png(image: Image.Image) -> bytes:
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
+
+
+def _require_printer_resolution(document: JsonObject, printer: JsonObject) -> None:
+    """Refuse a design that the printer would print at another size."""
+    design_dpi, printer_dpi = document["dpi"], printer.get("dpi")
+    if printer_dpi and abs(design_dpi / printer_dpi - 1) > 0.02:
+        raise ValueError(
+            f"This design is made for {design_dpi:g} dpi, but the printer has "
+            f"{printer_dpi:g} dpi and would print it at {design_dpi / printer_dpi:.0%} "
+            f"of its size. Use set_geometry with dpi={printer_dpi:g}, then make a new "
+            "preview."
+        )
+
+
+def _fit_warnings(
+    document: JsonObject,
+    printer: JsonObject,
+    paper_key: str | None,
+    paper_mode: str | None = None,
+) -> list[str]:
+    """Say what happens to a label that is larger than what the printer prints."""
+    papers = cast(list[JsonObject], printer.get("papers") or [])
+    paper: JsonObject = [
+        *(paper for paper in papers if paper["key"] == paper_key),
+        *(paper for paper in papers if paper["paper_mode"] == paper_mode),
+        *papers,
+        {},
+    ][0]
+    # Some papers are fed sideways, which turns the label once more.
+    is_turned = bool(document["isRotated"]) != (paper.get("rotation", 0) % 180 != 0)
+    across, along = document["width"], document["height"]
+    if is_turned:
+        across, along = along, across
+    head: int | None = paper.get("width_px") or printer.get("width_px")
+    length: int | None = paper.get("height_px")
+    if not head:
+        return []
+
+    def mm(dots: int) -> str:
+        return f"{dots * 25.4 / document['dpi']:.1f} mm"
+
+    size = f"The label is {mm(across)} across, and the printer prints {mm(head)}."
+    if across > max(head, printer.get("label_width_px") or 0) and document["splitMode"]:
+        if length or printer.get("media_type") == "pre-cut":
+            raise ValueError(
+                f"{size} Labels of a fixed size cannot be printed in strips. Use "
+                "set_geometry with split_mode=false, or a size that fits."
+            )
+        return [f"{size} It prints as {-(-across // head)} strips."]
+    if length and along > length:
+        size = (
+            f"The label is {mm(across)} by {mm(along)}, and this paper takes "
+            f"{mm(head)} by {mm(length)}."
+        )
+    elif across <= head:
+        return []
+    elif across <= (printer.get("label_width_px") or 0):
+        return [f"{size} The margins along both edges stay blank."]
+    scale = min(head / across, length / along if length else 1)
+    return [
+        f"{size} It will shrink to {scale:.0%} of its size. Choose a preset for "
+        "this printer, or change is_rotated if the label reads along the roll."
+    ]
 
 
 class HarnessServices:
@@ -316,6 +379,7 @@ class HarnessServices:
         if not target.get("model_id") or target["model_id"] == "generic":
             raise ValueError("Printer model is not supported unambiguously.")
         document = preview["document"]
+        _require_printer_resolution(document, target)
         count = document["printCopies"] if copies is None else copies
         validate_render_budget(
             document, records=len(document["batchRecords"]), copies=count
@@ -342,7 +406,10 @@ class HarnessServices:
             "pages_per_record": len(preview["pages"]),
             "printer_transformations_resolved": False,
             "warnings": [
-                "The source PNGs are frozen. Vendor resizing, dithering, splitting and firmware may affect physical output."
+                *_fit_warnings(
+                    document, target, profile.paper_preset, profile.paper_mode
+                ),
+                "The source PNGs are frozen. Vendor resizing, dithering, splitting and firmware may affect physical output.",
             ],
         }
         return self.jobs.create_plan(manifest, [a["id"] for a in preview["artifacts"]])

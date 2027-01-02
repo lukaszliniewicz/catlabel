@@ -1,4 +1,4 @@
-"""Prepare label images for a selected generic-printer paper layout."""
+"""Fit label images to the print head and the selected paper."""
 
 from __future__ import annotations
 
@@ -14,6 +14,10 @@ from ..core.resource_limits import (
     ResourceLimitError,
     validate_image_budget,
 )
+
+
+class LabelLayoutError(ValueError):
+    """Raised when a label cannot be laid out on the paper as asked."""
 
 
 class _ResizableImage(Protocol):
@@ -37,11 +41,20 @@ def _normalize_rotation(rotation_degrees: object) -> int:
 
 @dataclass(frozen=True)
 class PaperImageLayout:
-    """Image-space dimensions and clockwise rotation for a paper preset."""
+    """Image-space dimensions and clockwise rotation for a paper preset.
+
+    Narrower images are centred on the full width, unless fill_width is off: some
+    printers take a raster as wide as the label. Wider images are shrunk to fit. An
+    image no wider than label_width_px is cropped instead, because what does not fit
+    is the margin of a label that is wider than the head.
+    """
 
     render_width_px: int
     render_height_px: int | None = None
     rotation_degrees: int = 0
+    fill_width: bool = True
+    label_width_px: int | None = None
+    is_precut: bool = False
 
     def __post_init__(self) -> None:
         validate_image_budget(self.render_width_px, 1)
@@ -106,65 +119,70 @@ def _build_image_plan(
         )
         validate_image_budget(rotated_width, rotated_height)
 
-        is_split = split_mode and rotated_width > layout.render_width_px
-        strip_count = (
-            (rotated_width + layout.render_width_px - 1) // layout.render_width_px
-            if is_split
-            else 1
-        )
+        head_width = layout.render_width_px
+        has_margins = head_width < rotated_width <= (layout.label_width_px or 0)
+        is_split = split_mode and rotated_width > head_width and not has_margins
+        if is_split and layout.is_precut:
+            raise LabelLayoutError(
+                "Pre-cut labels cannot be printed in strips. Turn strips off, or choose "
+                "a label size for this printer."
+            )
+        if is_split and layout.render_height_px is not None:
+            raise LabelLayoutError(
+                "Labels of a fixed size cannot be printed in strips. Turn strips off, "
+                "or choose a continuous roll."
+            )
+        strip_count = (rotated_width + head_width - 1) // head_width if is_split else 1
         if strip_count > MAX_PRINT_JOBS - planned_jobs:
             raise ResourceLimitError(
                 f"Print requires more than {MAX_PRINT_JOBS} label jobs."
             )
         planned_jobs += strip_count
+        output_width = (
+            head_width if layout.fill_width else min(rotated_width, head_width)
+        )
 
         for strip_index in range(strip_count):
             if is_split:
-                left = strip_index * layout.render_width_px
-                right = min(left + layout.render_width_px, rotated_width)
-                crop_box = (left, 0, right, rotated_height)
-                segment_width = right - left
-                segment_height = rotated_height
-                validate_image_budget(segment_width, segment_height)
-                # Generic split remainders are left-aligned on their paper.
-                normalized_offset = 0
+                left = strip_index * head_width
+                right = min(left + head_width, rotated_width)
+            elif has_margins:
+                left = (rotated_width - head_width) // 2
+                right = left + head_width
             else:
-                crop_box = (0, 0, rotated_width, rotated_height)
-                segment_width = rotated_width
-                segment_height = rotated_height
-                if segment_width < layout.render_width_px:
-                    normalized_offset = (layout.render_width_px - segment_width) // 2
-                else:
-                    normalized_offset = 0
+                left, right = 0, rotated_width
+            crop_box = (left, 0, right, rotated_height)
+            segment_width = right - left
+            validate_image_budget(segment_width, rotated_height)
+            # Split remainders are left-aligned, so that the strips can be joined.
+            normalized_offset = (
+                0 if is_split else max(0, (output_width - segment_width) // 2)
+            )
 
-            if not is_split and segment_width > layout.render_width_px:
+            if segment_width > output_width:
                 normalized_height = max(
                     1,
-                    int(segment_height * layout.render_width_px / float(segment_width)),
+                    int(rotated_height * output_width / float(segment_width)),
                 )
             else:
-                normalized_height = segment_height
+                normalized_height = rotated_height
 
-            normalized_size = (layout.render_width_px, normalized_height)
+            normalized_size = (output_width, normalized_height)
             validate_image_budget(*normalized_size)
             normalized_paste_xy = (normalized_offset, 0)
 
-            fitted_width = layout.render_width_px
+            fitted_width = output_width
             if (
                 layout.render_height_px is not None
                 and normalized_height > layout.render_height_px
             ):
                 fitted_width = max(
                     1,
-                    round(
-                        layout.render_width_px
-                        * layout.render_height_px
-                        / normalized_height
-                    ),
+                    round(output_width * layout.render_height_px / normalized_height),
                 )
                 fitted_height = layout.render_height_px
                 validate_image_budget(fitted_width, fitted_height)
-                horizontal_offset = (layout.render_width_px - fitted_width) // 2
+                horizontal_offset = (output_width - fitted_width) // 2
                 vertical_offset = 0
             else:
                 fitted_height = normalized_height
@@ -182,7 +200,7 @@ def _build_image_plan(
                 else normalized_height
             )
             output_pixels = validate_image_budget(
-                layout.render_width_px,
+                output_width,
                 canvas_height,
                 output_pixels,
             )
@@ -193,7 +211,7 @@ def _build_image_plan(
                     normalized_size=normalized_size,
                     normalized_paste_xy=normalized_paste_xy,
                     fitted_size=fitted_size,
-                    canvas_size=(layout.render_width_px, canvas_height),
+                    canvas_size=(output_width, canvas_height),
                     paste_xy=(horizontal_offset, vertical_offset),
                 )
             )
@@ -286,7 +304,7 @@ def _iter_prepared_image_plan(
             )
             if content.size == strip.normalized_size:
                 normalized = content
-            elif content.width > layout.render_width_px:
+            elif content.width > strip.normalized_size[0]:
                 normalized = track(_resize(content, strip.normalized_size))
             else:
                 normalized = track(Image.new("RGB", strip.normalized_size, "white"))

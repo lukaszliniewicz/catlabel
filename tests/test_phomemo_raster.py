@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 from catlabel.protocol.encoding import pack_line
 from catlabel.raster import PixelFormat, RasterBuffer
@@ -21,9 +21,6 @@ def _expected_row_bytes(row: list[int]) -> bytes:
 
 
 class PhomemoRasterTests(unittest.TestCase):
-    def _client(self) -> PhomemoClient:
-        return object.__new__(PhomemoClient)
-
     def test_partial_width_rows_are_packed_independently_msb_first(self) -> None:
         for width in (1, 7, 8, 9, 15, 16):
             with self.subTest(width=width):
@@ -40,7 +37,7 @@ class PhomemoRasterTests(unittest.TestCase):
                     "catlabel.vendors.phomemo.client.image_to_raster",
                     return_value=raster,
                 ) as render:
-                    result = self._client()._render_to_raster(image, dither=False)
+                    result = PhomemoClient._pack(image, dither=False)
 
                 expected_width_bytes = (width + 7) // 8
                 expected_data = b"".join(_expected_row_bytes(row) for row in rows)
@@ -79,8 +76,8 @@ class PhomemoRasterTests(unittest.TestCase):
                     "catlabel.vendors.phomemo.client.image_to_raster",
                     return_value=raster,
                 ):
-                    packed, width_bytes, result_height = (
-                        self._client()._render_to_raster(image)
+                    packed, width_bytes, result_height = PhomemoClient._pack(
+                        image, dither=True
                     )
 
                 self.assertEqual(
@@ -88,89 +85,6 @@ class PhomemoRasterTests(unittest.TestCase):
                 )
                 self.assertEqual(width_bytes, width // 8)
                 self.assertEqual(result_height, height)
-
-    def test_clockwise_rotation_is_applied_before_raster_conversion(self) -> None:
-        image = Image.new("L", (2, 3))
-        image.putdata([0, 40, 80, 120, 160, 200])
-        expected = image.rotate(-90, expand=True)
-        received: list[tuple[Image.Image, PixelFormat, bool]] = []
-
-        def rasterize(
-            rendered_image: Image.Image,
-            pixel_format: PixelFormat,
-            *,
-            dither: bool,
-        ) -> RasterBuffer:
-            received.append((rendered_image.copy(), pixel_format, dither))
-            return RasterBuffer(
-                pixels=[0] * (rendered_image.width * rendered_image.height),
-                width=rendered_image.width,
-                pixel_format=pixel_format,
-            )
-
-        with patch(
-            "catlabel.vendors.phomemo.client.image_to_raster",
-            side_effect=rasterize,
-        ):
-            result = self._client()._render_to_raster(
-                image,
-                rotate_cw=True,
-                dither=False,
-            )
-
-        self.assertEqual(len(received), 1)
-        received_image, pixel_format, dither = received[0]
-        self.assertEqual(received_image.size, (3, 2))
-        self.assertEqual(received_image.tobytes(), expected.tobytes())
-        self.assertIs(pixel_format, PixelFormat.BW1)
-        self.assertFalse(dither)
-        self.assertEqual(result[1:], (1, 2))
-
-    def test_inversion_and_dither_are_forwarded_to_raster_conversion(self) -> None:
-        image = Image.new("RGB", (3, 2))
-        image.putdata(
-            [
-                (0, 10, 20),
-                (30, 40, 50),
-                (60, 70, 80),
-                (90, 100, 110),
-                (120, 130, 140),
-                (150, 160, 170),
-            ]
-        )
-        expected = ImageOps.invert(image.convert("L"))
-        received: list[tuple[Image.Image, PixelFormat, bool]] = []
-
-        def rasterize(
-            rendered_image: Image.Image,
-            pixel_format: PixelFormat,
-            *,
-            dither: bool,
-        ) -> RasterBuffer:
-            received.append((rendered_image.copy(), pixel_format, dither))
-            return RasterBuffer(
-                pixels=[0] * (rendered_image.width * rendered_image.height),
-                width=rendered_image.width,
-                pixel_format=pixel_format,
-            )
-
-        with patch(
-            "catlabel.vendors.phomemo.client.image_to_raster",
-            side_effect=rasterize,
-        ):
-            result = self._client()._render_to_raster(
-                image,
-                invert=True,
-                dither=False,
-            )
-
-        self.assertEqual(len(received), 1)
-        received_image, pixel_format, dither = received[0]
-        self.assertEqual(received_image.mode, "L")
-        self.assertEqual(received_image.tobytes(), expected.tobytes())
-        self.assertIs(pixel_format, PixelFormat.BW1)
-        self.assertFalse(dither)
-        self.assertEqual(result[1:], (1, 2))
 
 
 if __name__ == "__main__":

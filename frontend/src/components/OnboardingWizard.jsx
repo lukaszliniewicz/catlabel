@@ -83,16 +83,6 @@ export default function OnboardingWizard() {
 
   const handleAddManual = async (info) => {
     const address = `manual-${info.model_id || info.model}`;
-    const { manualPrinters } = useStore.getState();
-    const exists = manualPrinters.some(p => p.address === address);
-
-    if (exists) {
-      // Don't duplicate, but still select it and move to success screen
-      await setSelectedPrinter(address, manualPrinters.find(p => p.address === address));
-      setManualStep('added');
-      return;
-    }
-
     const manualPrinter = {
       ...info,
       name: `Offline: ${info.name}`,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { useStore } from '../store';
+import { scaleItemForDpi } from './document';
 import { withUniqueIds } from './items';
 
 const original = useStore.getState();
@@ -31,4 +32,11 @@ test('a design saved with repeated ids opens with unique ones', () => {
   const all = everyItem(withUniqueIds([group, copy]));
   expect(new Set(all.map(item => item.id)).size).toBe(8);
   expect(all.slice(0, 4).map(item => item.id)).toEqual(['group', 'text', 'inner', 'code']);
+});
+
+test('an element without a size keeps its printed size at another resolution', () => {
+  const scaled = scaleItemForDpi({ type: 'text', size: 30, height: 40 }, 2);
+  expect(scaled).toMatchObject({ size: 60, height: 80, width: 200 });
+  expect(scaleItemForDpi({ type: 'barcode', width: '50%' }, 2)).toMatchObject({ width: '50%', height: 100 });
+  expect(scaleItemForDpi({ type: 'text', size: 30 }, 1)).toEqual({ type: 'text', size: 30 });
 });

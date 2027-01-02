@@ -185,6 +185,41 @@ def create_document(
     )
 
 
+# The same lengths as scaleItemForDpi in the editor. All are in document pixels.
+_ELEMENT_LENGTHS = (
+    "x",
+    "y",
+    "width",
+    "height",
+    "size",
+    "padding",
+    "border_thickness",
+    "strokeWidth",
+    "icon_size",
+    "icon_x",
+    "icon_y",
+    "text_x",
+    "text_y",
+)
+
+
+def _scale_element(element: JsonObject, scale: float) -> None:
+    """Keep an element's printed size when the document's resolution changes."""
+    if scale == 1:
+        return
+    # An element without a size is drawn in this many dots at any resolution.
+    if not element.get("width"):
+        element["width"] = 100
+    if not element.get("height") and element.get("type") in {"barcode", "image"}:
+        element["height"] = 50
+    for key in _ELEMENT_LENGTHS:
+        value = element.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            element[key] = value * scale
+    for child in cast(list[JsonObject], element.get("children") or []):
+        _scale_element(child, scale)
+
+
 def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObject:
     """All edits commit together after complete validation; no mutations on error."""
     if not 1 <= len(operations) <= 100:
@@ -223,6 +258,8 @@ def apply_operations(value: JsonObject, operations: list[JsonObject]) -> JsonObj
                 raise ValueError("Element not found.")
         elif op == "set_geometry":
             dpi = operation.get("dpi", document["dpi"])
+            for item in document["items"]:
+                _scale_element(item, dpi / document["dpi"])
             document.update(
                 dpi=dpi,
                 width=round(operation["width_mm"] * dpi / 25.4),
@@ -332,7 +369,12 @@ class EditOperation(BaseModel):
     )
     width_mm: float | None = Field(default=None, gt=0)
     height_mm: float | None = Field(default=None, gt=0)
-    dpi: float | None = Field(default=None, gt=0, le=2400)
+    dpi: float | None = Field(
+        default=None,
+        gt=0,
+        le=2400,
+        description="For set_geometry: the printer's dpi. Elements keep their size in millimetres. Unchanged when omitted.",
+    )
     is_rotated: bool | None = Field(
         default=None,
         description="For set_geometry: true when the label reads along the roll, so that height_mm spans the print head. Unchanged when omitted.",

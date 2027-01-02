@@ -9,8 +9,8 @@ from PIL import Image
 
 import catlabel.vendors.generic.client as generic_client_module
 import catlabel.vendors.niimbot.client as niimbot_client_module
-import catlabel.vendors.phomemo.client as phomemo_client_module
 from catlabel.core.resource_limits import (
+    MAX_DIMENSION,
     MAX_PRINT_JOBS,
     MAX_RENDER_PIXELS,
     ResourceLimitError,
@@ -171,50 +171,20 @@ class PrinterImageBudgetTests(unittest.IsolatedAsyncioTestCase):
         image_new.assert_not_called()
         backend_write.assert_not_awaited()
 
-    def test_phomemo_geometry_matches_dpi_rounding_and_split_behavior(self) -> None:
-        client = _phomemo_client(
-            {"protocol_family": "m_series", "width_px": 120, "dpi": 300}
-        )
-        image, _fake = _image(100, 100)
-        calls: list[tuple[int, int, int]] = []
-        validate = phomemo_client_module.validate_image_budget
-
-        def record_budget(width: int, height: int, pixels_so_far: int = 0) -> int:
-            calls.append((width, height, pixels_so_far))
-            return validate(width, height, pixels_so_far)
-
-        with patch.object(
-            phomemo_client_module,
-            "validate_image_budget",
-            new=record_budget,
-        ):
-            self.assertEqual(client.validate_images([image]), 1)
-        self.assertEqual(calls, [(148, 148, 0), (120, 120, 0)])
-
-        calls.clear()
-        with patch.object(
-            phomemo_client_module,
-            "validate_image_budget",
-            new=record_budget,
-        ):
-            self.assertEqual(client.validate_images([image], split_mode=True), 1)
-        self.assertEqual(calls, [(148, 148, 0), (148, 148, 0)])
-
-    async def test_phomemo_rejects_oversized_dpi_intermediate_before_copy(self) -> None:
-        client = _phomemo_client(
-            {"protocol_family": "m_series", "width_px": 384, "dpi": 300}
-        )
-        image, fake = _image(5000, 5000)
+    async def test_phomemo_rejects_padded_pixels_before_touching_an_image(self) -> None:
+        client = _phomemo_client({"protocol_family": "phomemo_m", "width_px": 608})
+        narrow = [_image(8, MAX_DIMENSION) for _ in range(20)]
         send = AsyncMock()
 
-        self.assertEqual(5000 * 5000, MAX_RENDER_PIXELS // 2)
+        self.assertLess(20 * 8 * MAX_DIMENSION, MAX_RENDER_PIXELS)
         with (
             patch.object(client, "_send", new=send),
             self.assertRaises(ResourceLimitError),
         ):
-            await client.print_images([image])
+            await client.print_images([image for image, _fake in narrow])
 
-        fake.copy.assert_not_called()
+        for _image_view, fake in narrow:
+            fake.copy.assert_not_called()
         send.assert_not_awaited()
 
     def test_niimbot_geometry_matches_scale_down_and_byte_padding(self) -> None:

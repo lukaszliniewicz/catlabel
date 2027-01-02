@@ -7,7 +7,7 @@ import HtmlLabel from './HtmlLabel';
 const WORKSPACE_PAD = 40;
 
 export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pageItems, layout, record, isActive, showControls, isSelectedForPrint, rootRef, view, interactions, actions }) {
-  const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, selectedIds, selectedItem, stagePos } = view;
+  const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds, selectedItem, stagePos } = view;
   const { isPanning, trRef, snapLines, selectionBox, setSelectionBox, setStagePos, handleDragMove, handleDragEnd, handleItemPointerDown } = interactions;
   const { setCurrentPage, togglePageForPrint, printPages, deletePage, selectItem } = actions;
   const previewRef = useRef(null);
@@ -287,6 +287,19 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
                     onTouchStart={handleItemPointerDown}
                     onDragMove={handleDragMove}
                     onDragEnd={handleDragEnd}
+                  />
+                ))}
+
+                {marginPx > 0 && [0, (isRotated ? canvasHeight : canvasWidth) - marginPx].map(edge => (
+                  <Rect
+                    key={edge}
+                    x={isRotated ? 0 : edge}
+                    y={isRotated ? edge : 0}
+                    width={isRotated ? canvasWidth : marginPx}
+                    height={isRotated ? marginPx : canvasHeight}
+                    fill="#737373"
+                    opacity={0.25}
+                    listening={false}
                   />
                 ))}
 

@@ -3,6 +3,14 @@ from abc import ABC, abstractmethod
 from .base import BasePrinterClient
 
 
+def label_size(width_mm: int, height_mm: int, *, is_rotated: bool = False) -> dict:
+    """Describe the label that a model starts with.
+
+    A rotated label reads along the roll, so its height spans the print head.
+    """
+    return {"width_mm": width_mm, "height_mm": height_mm, "is_rotated": is_rotated}
+
+
 class VendorManifest(ABC):
     @property
     @abstractmethod
@@ -14,7 +22,11 @@ class VendorManifest(ABC):
 
     @abstractmethod
     def get_supported_models(self) -> list[dict]:
-        """Returns hardware_info dictionaries for manual setup."""
+        """Returns hardware_info dictionaries for manual setup.
+
+        width_px is the print head. Pre-cut labels may be wider: label_width_px is the
+        widest one, and its margins beside the head stay blank.
+        """
         raise NotImplementedError
 
     @abstractmethod
