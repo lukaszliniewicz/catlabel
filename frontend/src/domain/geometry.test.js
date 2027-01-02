@@ -76,6 +76,7 @@ test('only what the label really cuts off is reported', () => {
   expect(isCutOff(rect({ x: -15 }), 400, 200), 'a little over the edge').toBe(false);
   expect(isCutOff(rect({ x: -25 }), 400, 200)).toBe(true);
   expect(isCutOff(rect({ type: 'barcode', x: -2 }), 400, 200), 'a code needs its edges').toBe(true);
+  expect(isCutOff(rect({ type: 'barcode', x: -8, y: 0, width: 416, height: 200 }), 400, 200), 'even one that covers the label').toBe(true);
   expect(isCutOff(rect({ type: 'image', x: -400, y: -400, width: 1200, height: 1200 }), 400, 200), 'a background').toBe(false);
 });
 

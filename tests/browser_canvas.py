@@ -263,11 +263,22 @@ class CanvasTests(EditorTestCase):
         page.touchscreen.tap(self.left + 250, self.top + 250)
         expect(delete).to_be_hidden()
 
+    def test_a_code_that_cannot_be_drawn_can_still_be_selected(self) -> None:
+        code = _box("code", 30, 30, type="barcode", data="tea", width=200)
+        self._open({**code, "barcode_type": "ean13"})
+        self._click(100, 60)
+        self.page.keyboard.press("Delete")
+        self.assertEqual(self._items(), {})
+
     def test_new_elements_land_inside_a_narrow_label(self) -> None:
         self._open(size=(320, 96))
         for name in ("Add text", "Barcode", "QR code"):
             self.page.get_by_role("button", name=name, exact=True).click()
-        for item in self._items().values():
+        items = self._items().values()
+        self.assertEqual(
+            sorted(item["type"] for item in items), ["barcode", "qrcode", "text"]
+        )
+        for item in items:
             self.assertGreaterEqual(item["y"], 0, item)
             self.assertLessEqual(item["y"] + item["height"], 96, item)
         expect(self.page.get_by_text("not fit.")).to_be_hidden()

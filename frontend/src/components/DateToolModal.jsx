@@ -5,6 +5,8 @@ import Dialog, { Field } from './Dialog';
 import { formatDate } from '../domain/variables';
 import { inputClass, primaryButton, secondaryButton } from './styles';
 
+const MAX_DAYS = 36500;
+
 export default function DateToolModal({ onClose }) {
   const { insertItem, canvasWidth, settings } = useStore(useShallow((state) => ({
     insertItem: state.insertItem, canvasWidth: state.canvasWidth, settings: state.settings
@@ -15,7 +17,7 @@ export default function DateToolModal({ onClose }) {
   const [format, setFormat] = useState('YYYY-MM-DD');
   const [isLive, setIsLive] = useState(true);
 
-  const days = mode === 'offset' ? Math.round(Number(offsetDays)) || 0 : 0;
+  const days = mode === 'offset' ? Math.max(-MAX_DAYS, Math.min(MAX_DAYS, Math.round(Number(offsetDays)) || 0)) : 0;
   const date = mode === 'custom' && customDate ? new Date(`${customDate}T12:00`) : new Date();
   date.setDate(date.getDate() + days);
   const shown = formatDate(date, format);
@@ -50,7 +52,7 @@ export default function DateToolModal({ onClose }) {
         <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)} className={modeClass(mode === value)}>{label}</button>)}
     </div>
     {mode === 'offset' && <Field label="Days from today">
-      <input type="number" value={offsetDays} onChange={event => setOffsetDays(event.target.value)} className={inputClass} />
+      <input type="number" min={-MAX_DAYS} max={MAX_DAYS} value={offsetDays} onChange={event => setOffsetDays(event.target.value)} className={inputClass} />
     </Field>}
     {mode === 'custom' && <Field label="Date">
       <input type="date" value={customDate} onChange={event => setCustomDate(event.target.value)} className={`${inputClass} scheme-light dark:scheme-dark`} />

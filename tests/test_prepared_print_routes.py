@@ -278,11 +278,13 @@ class PreparedPrintRouteTests(unittest.TestCase):
             response = commit(copies=2, pages_per_record=2)
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(printed, [1, 2, 1, 2, 3, 4, 3, 4])
-            for limit in ("MAX_PRINT_JOBS", "MAX_RENDER_PIXELS"):
+            # Four labels of 10 dots together are within both limits. Two copies are not.
+            for limit, allowed in (("MAX_PRINT_JOBS", 7), ("MAX_RENDER_PIXELS", 15)):
                 with (
                     self.subTest(limit=limit),
-                    patch.object(routes_prepared_print, limit, 7),
+                    patch.object(routes_prepared_print, limit, allowed),
                 ):
+                    self.assertEqual(commit().status_code, 200)
                     self.assertEqual(commit(copies=2).status_code, 422)
 
     def test_corrupt_png_fails_decode_before_claim_and_releases_storage(self) -> None:

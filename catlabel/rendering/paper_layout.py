@@ -30,6 +30,12 @@ def _resize(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     return cast(_ResizableImage, image).resize(size, Image.Resampling.LANCZOS)
 
 
+def shrink_image(image: Image.Image, scale: float) -> Image.Image:
+    """Make a label smaller, as it is made for a printer that is too narrow for it."""
+    size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+    return image.copy() if size == image.size else _resize(image, size)
+
+
 def _normalize_rotation(rotation_degrees: object) -> int:
     if isinstance(rotation_degrees, bool) or not isinstance(rotation_degrees, int):
         raise ValueError("rotation_degrees must be an integer multiple of 90")

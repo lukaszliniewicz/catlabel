@@ -532,12 +532,17 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(factory.started.get(), 1)
             # Only the queued job gets the short deadline. The blocked active
             # jobs must not race that timeout on a busy check runner.
-            with patch.object(template, "RENDER_IDLE_SECONDS", 0.02):
+            with patch.object(template, "MAX_RENDER_SECONDS", 0.02):
                 queued = asyncio.create_task(renderer.render({}, [{}]))
                 with self.assertRaises(TimeoutError):
                     await asyncio.wait_for(queued, 1)
             self.assertEqual(len(factory.contexts), 2)
             self.assertEqual(renderer._admitted, 2)
+            with patch.object(template, "RENDER_IDLE_SECONDS", 0.02):
+                patient = asyncio.create_task(renderer.render({}, [{}]))
+                await asyncio.sleep(0.1)
+            self.assertFalse(patient.done(), "a busy renderer is not a stuck one")
+            active.append(patient)
             gate.set()
             images_sets = await asyncio.gather(*active)
             for images in images_sets:

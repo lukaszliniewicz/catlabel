@@ -42,7 +42,10 @@ export function createRenderReadiness() {
 }
 
 export const REMOTE_IMAGE = 'Pictures from websites cannot be printed. Save the picture and add it with "Upload image".';
-export const isRemoteImage = (src) => /^(https?:)?\/\//i.test(src) && new URL(src, window.location.href).origin !== window.location.origin;
+export const isRemoteImage = (src) => {
+  if (!/^(https?:)?\/\//i.test(src)) return false;
+  try { return new URL(src, window.location.href).origin !== window.location.origin; } catch { return true; }
+};
 
 export function loadRenderImage(src, signal) {
   if (isRemoteImage(src)) return Promise.reject(new Error(REMOTE_IMAGE));

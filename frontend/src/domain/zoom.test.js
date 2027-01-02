@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { currentZoom, nextZoom } from './zoom';
+import { currentZoom, limitZoom, nextZoom } from './zoom';
 
 const fit = (canvasWidth, canvasHeight, width = 800, height = 600) => currentZoom({ zoomScale: null, viewSize: { width, height }, canvasWidth, canvasHeight });
 
@@ -18,5 +18,5 @@ test('a chosen zoom wins, and steps pass through 100%', () => {
   expect(nextZoom(1.29, 1)).toBe(1.5);
   expect(nextZoom(1.25, -1)).toBe(1);
   expect(nextZoom(5, 1)).toBe(5);
-  expect(nextZoom(0.05, -1)).toBe(0.05);
+  expect(limitZoom(nextZoom(0.05, -1)), 'zooming out of a long banner').toBe(0.05);
 });

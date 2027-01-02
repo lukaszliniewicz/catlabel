@@ -10,11 +10,18 @@ export default function CodeCheck({ item }) {
   const { type, data, barcode_type: format = 'code128', width, height } = item;
   useEffect(() => {
     let isCurrent = true;
-    // The longest row of a batch has the thinnest bars.
-    const values = records.map(record => applyVars(String(data ?? ''), record));
-    const longest = values.reduce((best, value) => value.length > best.length ? value : best, '');
-    Promise.all([...new Set([values[0], longest])].map(value => codeProblem(type, value, format, width, height)))
-      .then(problems => { if (isCurrent) setProblem(problems.find(Boolean) || ''); }, () => {});
+    const check = async () => {
+      const values = records.map(record => applyVars(String(data ?? ''), record));
+      for (const value of new Set(values)) {
+        const found = await codeProblem(type, value, format, width, height);
+        if (!isCurrent) return;
+        if (found) { setProblem(values.length > 1 ? `Row ${values.indexOf(value) + 1}: ${found}` : found); return; }
+        // Leave time for typing between the rows of a large batch.
+        if (values.length > 1) await new Promise(resolve => { setTimeout(resolve); });
+      }
+      setProblem('');
+    };
+    check().catch(() => {});
     return () => { isCurrent = false; };
   }, [records, type, data, format, width, height]);
   return problem && <p role="status" className="mt-1.5 text-xs leading-relaxed text-red-700 dark:text-red-300">{problem}</p>;

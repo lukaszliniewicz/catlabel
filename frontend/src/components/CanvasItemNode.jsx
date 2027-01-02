@@ -8,7 +8,7 @@ import { useStore } from '../store';
 import { useCanvasImage, useCodeImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
 
 
-const Missing = ({ width, height, error }) => <Group listening={false}>
+const Missing = ({ width, height, error }) => <Group>
   <Rect width={width} height={height} fill="#e5e7eb" />
   <Text width={width} height={height} padding={4} text={error.message} fontSize={14} fontFamily="sans-serif" fill="#991b1b" align="center" verticalAlign="middle" ellipsis />
 </Group>;
@@ -90,7 +90,8 @@ function CanvasItemNode({
 
   let activeItem = item;
   if (item.type === 'text' && item.fit_to_width && item.batch_scale_mode === 'individual') {
-    activeItem = { ...item, size: fitText(item, substitutedText, defaultFont) };
+    // Fit into the box that is drawn. Without a height of its own, that is not the usual one.
+    activeItem = { ...item, size: fitText({ ...item, height: approxHeight }, substitutedText, defaultFont) };
   }
 
   const commonProps = interactive

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { withDots } from '../domain/geometry';
 import { buildLabelTemplateMarkup } from '../domain/templates';
 import { useStore } from '../store';
+import { getPageIndices, getPageLayout } from '../utils/canvasPages';
 import { prepareRenderFonts } from './readiness';
 import { fitTexts } from './textFit';
 
@@ -13,7 +14,8 @@ const prepare = (state, records, defaultFont) => {
   return {
     ...state,
     items: fitTexts((state.items || []).map(item => withDots(item, width, height)), records, defaultFont),
-    pageLayouts: (state.pageLayouts || []).map(layout => layout.activeTemplate?.id
+    // Older designs have their only template beside the pages instead of on the first one.
+    pageLayouts: getPageIndices(state, { includeCurrent: false }).map(index => getPageLayout(state, index)).map(layout => layout.activeTemplate?.id
       ? { ...layout, htmlContent: buildLabelTemplateMarkup({ template_id: layout.activeTemplate.id, params: layout.activeTemplate.params || {}, width, height }) }
       : layout)
   };
@@ -29,10 +31,11 @@ export function usePreparedDocument(state, records, onError) {
     const fail = error => { if (isActive) { isActive = false; onError(error); } };
     const timer = setTimeout(() => fail(new Error('Label fonts did not load within 20 seconds.')), FONT_TIMEOUT_MS);
     prepareRenderFonts(state.items, defaultFont)
-      .then(() => { if (isActive) setPrepared({ source: state, document: prepare(state, records, defaultFont) }); })
+      .then(() => { if (isActive) setPrepared({ state, records, defaultFont, document: prepare(state, records, defaultFont) }); })
       .catch(fail)
       .finally(() => clearTimeout(timer));
     return () => { isActive = false; clearTimeout(timer); };
   }, [state, records, defaultFont, onError]);
-  return prepared && prepared.source === state ? prepared.document : null;
+  const isCurrent = prepared?.state === state && prepared?.records === records && prepared?.defaultFont === defaultFont;
+  return state && isCurrent ? prepared.document : null;
 }

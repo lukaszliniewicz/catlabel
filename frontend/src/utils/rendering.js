@@ -9,6 +9,9 @@ const sizeOf = (element, type) => {
   return [width, element.clientHeight || Math.round(type === 'qrcode' ? width : width / 3)];
 };
 
+// The HTML of a label can come with pictures in place of its codes. Only ours are sure to show the right value.
+const drawnCodes = new WeakMap();
+
 /** Draw the codes of a label at the size they have now, and return what went wrong with the first one that fails. */
 const drawCodes = async (container, isCancelled) => {
   let problem = null;
@@ -19,13 +22,16 @@ const drawCodes = async (container, isCancelled) => {
     if (!value || (type !== 'barcode' && type !== 'qrcode')) continue;
     const [width, height] = sizeOf(el, type);
     const drawn = el.querySelector('img');
-    if (drawn?.width === width && drawn.height === height) continue;
+    const format = el.getAttribute('data-format') || 'code128';
+    const content = JSON.stringify([type, value, format, width, height]);
+    if (drawn && drawnCodes.get(drawn) === content) continue;
     try {
       const image = Object.assign(new Image(width, height), { alt: '' });
       image.style.flex = 'none';
-      image.src = await renderCode(type, value, el.getAttribute('data-format') || 'code128', width, height);
+      image.src = await renderCode(type, value, format, width, height);
       if (isCancelled?.()) return problem;
       el.replaceChildren(image);
+      drawnCodes.set(image, content);
     } catch (error) {
       problem ??= new Error(`A label code could not be generated: ${error.message || error}`, { cause: error });
       el.textContent = '?';

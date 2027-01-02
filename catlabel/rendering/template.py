@@ -267,16 +267,21 @@ class BrowserRenderer:
 
         acquire_task = asyncio.create_task(self._slots.acquire())
         abort_task = asyncio.create_task(job.abort_event.wait())
+        loop = asyncio.get_running_loop()
         try:
-            remaining = max(0.0, job.deadline - asyncio.get_running_loop().time())
-            done, _ = await asyncio.wait(
-                (acquire_task, abort_task),
-                timeout=remaining,
-                return_when=asyncio.FIRST_COMPLETED,
-            )
+            done: set[asyncio.Task[Any]] = set()
+            while not done and (now := loop.time()) < job.latest_deadline:
+                # A batch ahead may take minutes, so waiting for it is not being stuck.
+                job.deadline = min(now + RENDER_IDLE_SECONDS, job.latest_deadline)
+                done, _ = await asyncio.wait(
+                    (acquire_task, abort_task),
+                    timeout=(job.deadline - now) / 2,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
             if acquire_task in done:
                 acquire_task.result()
                 job.slot_acquired = True
+                job.latest_deadline = loop.time() + MAX_RENDER_SECONDS
                 if job.aborted or self._stopped:
                     raise _RenderAborted
                 return

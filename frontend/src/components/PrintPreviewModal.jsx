@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { labelFit } from '../domain/labelFit';
 import { useStore } from '../store';
 import { apiBlob } from '../utils/apiClient';
 import Dialog from './Dialog';
@@ -11,6 +12,11 @@ export default function PrintPreviewModal({ onClose }) {
   const dither = useStore(state => state.dither);
   const setDither = useStore(state => state.setDither);
   const getStageB64 = useStore(state => state.getStageB64);
+  // A printer that is too narrow for the label gets a smaller one, and other dots with it.
+  const scale = useStore(state => {
+    const fit = state.selectedPrinterInfo && labelFit(state, state.selectedPrinterInfo, state.printerProfile?.paper_preset);
+    return fit?.kind === 'shrinks' ? fit.scale : 1;
+  });
   const [label, setLabel] = useState(null);
   const [picture, setPicture] = useState(null);
   const [error, setError] = useState('');
@@ -27,14 +33,15 @@ export default function PrintPreviewModal({ onClose }) {
     let url;
     apiBlob('/api/print/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-      body: JSON.stringify({ image: label, dither })
+      body: JSON.stringify({ image: label, dither, scale })
     }, { fallback: 'The preview could not be made.' }).then(blob => {
       if (controller.signal.aborted) return;
       url = URL.createObjectURL(blob);
       setPicture({ url });
+      setError('');
     }).catch(reason => { if (!controller.signal.aborted) setError(reason.message); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [label, dither]);
+  }, [label, dither, scale]);
 
   // Only whole steps keep all dots the same size.
   const enlargement = Math.max(1, Math.floor(ROOM_PX / (picture?.width || ROOM_PX)));
@@ -50,6 +57,6 @@ export default function PrintPreviewModal({ onClose }) {
       <input type="checkbox" checked={dither} onChange={event => setDither(event.target.checked)} className="size-4 accent-blue-700" />
       Dithering (best for photos)
     </label>
-    <p className={hintClass}>{enlargement > 1 && `Shown ${enlargement} times as large. `}Dithering turns shades into patterns of dots, and leaves text and codes sharp. Printers that can print shades of grey do without the patterns.</p>
+    <p className={hintClass}>{scale < 1 && `The printer makes this label smaller, to ${Math.round(scale * 100)}% of its size. `}{enlargement > 1 && `Shown ${enlargement} times as large. `}Dithering turns shades into patterns of dots, and leaves text and codes sharp. Printers that can print shades of grey do without the patterns.</p>
   </Dialog>;
 }

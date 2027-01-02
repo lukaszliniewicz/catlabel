@@ -19,6 +19,7 @@ from ..core.resource_limits import (
 from ..core.threads import run_in_thread
 from ..rendering.image_payload import decode_image_payloads
 from ..rendering.owned_decode import decode_owned
+from ..rendering.paper_layout import shrink_image
 from ..rendering.renderer import image_to_bw_pixels
 from ..rendering.template import (
     RenderBusyError,
@@ -86,6 +87,9 @@ class ImagePrintRequest(BaseModel):
 class PrintPreviewRequest(BaseModel):
     image: str
     dither: bool = True
+    scale: float = Field(
+        default=1, gt=0, le=1, description="How much the printer shrinks the label."
+    )
 
 
 @router.get("/api/printers/supported_models")
@@ -225,7 +229,10 @@ async def preview_print(request: PrintPreviewRequest) -> Response:
     """Show a label in black and white, as the print head draws it."""
 
     def draw() -> bytes:
-        with decode_image_payloads([request.image])[0] as label:
+        with (
+            decode_image_payloads([request.image])[0] as image,
+            shrink_image(image, request.scale) as label,
+        ):
             pixels = image_to_bw_pixels(label, dither=request.dither)
             size = label.size
         drawn = Image.frombytes("L", size, pixels).point(lambda dot: 0 if dot else 255)

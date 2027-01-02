@@ -343,6 +343,15 @@ class PrintPreviewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertGreaterEqual(changes, steps)
                 self.assertTrue(dither or changes == 1)
 
+    async def test_a_label_that_the_printer_shrinks_is_shown_smaller(self) -> None:
+        with Image.new("L", (768, 80)) as label, BytesIO() as output:
+            label.save(output, format="PNG")
+            sent = base64.b64encode(output.getvalue()).decode()
+        request = routes_print.PrintPreviewRequest(image=sent, scale=0.5)
+        response = await routes_print.preview_print(request)
+        with Image.open(BytesIO(bytes(response.body))) as shown:
+            self.assertEqual(shown.size, (384, 40))
+
     async def test_something_else_than_a_picture_is_refused(self) -> None:
         for image in ("tea", "dGVh"):
             with self.subTest(image=image), self.assertRaises(HTTPException) as raised:

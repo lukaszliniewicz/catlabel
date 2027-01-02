@@ -174,7 +174,8 @@ export const isCutOff = (item: CanvasItem, width: number, height: number): boole
   const visible = Math.max(0, Math.min(width, box.x + box.width) - Math.max(0, box.x))
     * Math.max(0, Math.min(height, box.y + box.height) - Math.max(0, box.y));
   // A code is useless without its edge. A picture may be larger than the label that it covers.
-  return visible < box.width * box.height * (isCode(item) ? 0.99 : 0.5) && visible < width * height * 0.9;
+  if (isCode(item)) return visible < box.width * box.height * 0.99;
+  return visible < box.width * box.height * 0.5 && visible < width * height * 0.9;
 };
 
 /** Bring elements inside the label together, making them smaller only if they have to be. */
