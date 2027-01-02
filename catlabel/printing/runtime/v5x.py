@@ -26,7 +26,7 @@ from ...protocol.packet import (
 )
 from ...protocol.status import PrinterStatusCode
 from ...protocol.steps import ProtocolStep, ProtocolStepOperation, ProtocolWriteChannel
-from ..errors import PrinterNotReadyError
+from ..errors import PrinterNotReadyError, mark_delivery, naming_faults
 from .base import RuntimeController
 
 _FAULT_GROUP = 0x01
@@ -181,12 +181,8 @@ class V5XRuntimeController(RuntimeController):
         self._state.job_fault = None
         self._state.printing = True
         try:
-            yield
-            self._raise_job_fault()
-        except TimeoutError:
-            # A printer that stopped often just falls silent. Name the cause.
-            self._raise_job_fault()
-            raise
+            with naming_faults(self._raise_job_fault):
+                yield
         finally:
             self._state.printing = False
             self._state.job_fault = None
@@ -580,7 +576,9 @@ class V5XRuntimeController(RuntimeController):
 
     def handle_notification(self, session, payload: bytes) -> None:
         if payload in V5X_NOTIFY_PAUSE_PACKETS:
-            session.set_flow_paused(True, payload=payload)
+            # After a fault the writer has to go on, because it ends the job.
+            if self._state.job_fault is None:
+                session.set_flow_paused(True, payload=payload)
             return
         if payload in V5X_NOTIFY_RESUME_PACKETS:
             session.set_flow_paused(False, payload=payload)
@@ -697,10 +695,12 @@ class V5XRuntimeController(RuntimeController):
         if status is None:
             raise RuntimeError("V5X start print response did not include a status byte")
         if status != 0x00:
-            raise PrinterNotReadyError(
+            refusal = PrinterNotReadyError(
                 f"V5X start print was rejected (status=0x{status:02x})",
                 PrinterStatusCode.NOT_READY,
             )
+            mark_delivery(refusal, uncertain=False)  # The label follows this command.
+            raise refusal
 
     def _adjust_density_payload(self, payload: bytes, context: _V5XJobContext) -> bytes:
         if len(payload) != 1:

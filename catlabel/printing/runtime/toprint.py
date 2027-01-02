@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 
 from ...protocol.families.toprint_replies import ToPrintReplyDecoder, decode_status
 from ...protocol.job import ProtocolJob
-from ..errors import PrinterNotReadyError
+from ..errors import PrinterNotReadyError, naming_faults
 from .base import RuntimeController, RuntimeSessionApi
 
 
@@ -35,8 +35,8 @@ class ToPrintRuntimeController(RuntimeController):
         self._raise_fault()
         self._active = True
         try:
-            yield
-            self._raise_fault()
+            with naming_faults(self._raise_fault):
+                yield
         finally:
             self._active = False
 

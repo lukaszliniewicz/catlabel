@@ -187,8 +187,11 @@ class V5CRuntimeController(RuntimeController):
     def _handle_packet(
         self, session: RuntimeSessionApi, packet: PrefixedPacket
     ) -> None:
+        has_fault = self._active_scope is not None and self._active_scope.error
         if packet.raw == V5C_NOTIFY_PAUSE:
-            session.set_flow_paused(True, payload=packet.raw)
+            # After a fault the writer has to go on, because it ends the job.
+            if not has_fault:
+                session.set_flow_paused(True, payload=packet.raw)
         elif packet.raw == V5C_NOTIFY_RESUME:
             session.set_flow_paused(False, payload=packet.raw)
         elif packet.opcode == 0xA1:

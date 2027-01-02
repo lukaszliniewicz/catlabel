@@ -112,14 +112,32 @@ class PhomemoReleasedStatus(RuntimeController):
                 self._sequence += 1
                 self._record_reply(reply.frame, reply.start_offset)
 
-    async def query(self, send: Callable[[bytes], Awaitable[None]]) -> None:
+    async def query(
+        self,
+        transport: PhomemoPacingTransport,
+        send: Callable[[bytes], Awaitable[None]],
+    ) -> None:
         """Learn of an open cover or an empty roll before any label is sent."""
         for command, opcode in _STATE_QUERIES:
             self._answered.discard(opcode)
             await send(command)
             deadline = time.monotonic() + _STATE_REPLY_SEC
-            while opcode not in self._answered and time.monotonic() < deadline:
-                await asyncio.sleep(0.02)
+            while opcode not in self._answered:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                # A BLE connection delivers replies only while it is in use.
+                # Classic Bluetooth has a reader of its own.
+                if transport.can_wait_for_notification():
+                    with suppress(TimeoutError):
+                        await transport.wait_for_notification(
+                            "Phomemo state",
+                            lambda _payload, opcode=opcode: opcode in self._answered,
+                            timeout=min(0.1, remaining),
+                            required=False,
+                        )
+                if opcode not in self._answered:
+                    await asyncio.sleep(0.02)
 
     def _record_reply(self, frame: bytes, start_offset: int) -> None:
         opcode, value = frame[:2]

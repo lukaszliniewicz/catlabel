@@ -22,7 +22,7 @@ from ...protocol.packet import (
     prefixed_packet_payload,
     split_prefixed_packets,
 )
-from ..errors import PrinterNotReadyError
+from ..errors import PrinterNotReadyError, naming_faults
 from .base import RuntimeController
 
 
@@ -58,6 +58,7 @@ class _V5GSessionState:
     last_print_mode_is_text: bool = False
     pending_reset_task: asyncio.Task | None = None
     fault: int | None = None
+    job_fault: int | None = None
 
 
 def supports_v5g_d2_status(density_profile_key: str | None) -> bool:
@@ -455,11 +456,12 @@ class V5GRuntimeController(RuntimeController):
     async def job_scope(self, session, job, *, timeout: float) -> AsyncIterator[None]:
         """Stop the job when the printer reports that it cannot print."""
         _ = session, job, timeout
+        self._state.job_fault = self._state.fault
         self._raise_fault()
         self._state.printing = True
         try:
-            yield
-            self._raise_fault()
+            with naming_faults(self._raise_fault):
+                yield
         finally:
             self._state.printing = False
             self._state.last_complete_time = time.time()
@@ -470,7 +472,7 @@ class V5GRuntimeController(RuntimeController):
             self._raise_fault()
 
     def _raise_fault(self) -> None:
-        status = self._state.fault
+        status = self._state.job_fault
         if status is not None:
             raise PrinterNotReadyError(
                 f"V5G printer status 0x{status:02x}", V5G_FAULT_REASONS[status]
@@ -722,8 +724,10 @@ class V5GRuntimeController(RuntimeController):
                     detail=f"{V5G_FAULT_REASONS[status]} (status 0x{status:02x})",
                 )
             self._state.fault = status
-        elif status == 0x00 and not self._state.printing:
-            # During a job the first fault stands, even if the printer recovers.
+            # The first fault of a job stands, even if the printer recovers.
+            if self._state.printing and self._state.job_fault is None:
+                self._state.job_fault = status
+        elif status == 0x00:
             self._state.fault = None
         if status == 0x00:
             self._state.didian_status = False

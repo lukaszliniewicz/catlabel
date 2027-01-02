@@ -146,7 +146,7 @@ class PhomemoClient(BasePrinterClient):
                 ),
             )
         else:
-            await status.query(self._send)
+            await status.query(self.transport, self._send)
         self._released_status = status
 
     async def _send(self, data: bytes) -> None:

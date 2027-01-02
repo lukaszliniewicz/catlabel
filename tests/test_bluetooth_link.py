@@ -88,8 +88,12 @@ class LostLinkTests(LinkTestCase):
     async def test_disconnecting_ends_a_paused_job(self) -> None:
         self.pause_then()
         job = asyncio.create_task(self.backend.write(bytes(2000), 128))
-        while not self.printer.received:
-            await asyncio.sleep(0.01)
+        async with asyncio.timeout(5):
+            while not self.printer.received:
+                if job.done():
+                    await job  # Raise what ended it.
+                    self.fail("The job ended before anything was sent")
+                await asyncio.sleep(0.01)
         await asyncio.wait_for(self.backend.disconnect(), timeout=5)
         await self.fails_soon(job, ConnectionError)
 
@@ -118,7 +122,10 @@ class ConnectTests(LinkTestCase):
                 raise RuntimeError("It may have been removed from BlueZ")
 
         self.printer.on_connect = refuse_the_forgotten
-        await self.backend.connect(ble_device())
+        # A Mac finds printers by their address and keeps no such list.
+        module = "catlabel.transport.bluetooth.adapters.bleak_adapter"
+        with patch(f"{module}.IS_MACOS", False):
+            await self.backend.connect(ble_device())
         self.assertEqual(self.printer.targets, [forgotten, self.printer.device])
         self.assertIs(self.printer.adapter._device_cache[ADDRESS], self.printer.device)
 

@@ -5,7 +5,7 @@ Source: 361af97b7559fd7c8f77323b66ccd6a9388b6b44. See NOTICE for attribution.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any, cast
 
@@ -50,6 +50,21 @@ def before_printing() -> Iterator[None]:
     except Exception as error:
         mark_delivery(error, uncertain=False)
         raise
+
+
+@contextmanager
+def naming_faults(raise_fault: Callable[[], None]) -> Iterator[None]:
+    """Report a fault the printer named instead of the failure that followed it.
+
+    A printer that stops often falls silent or drops the connection.
+    """
+    try:
+        yield
+    except Exception as error:
+        if PrinterNotReadyError.behind(error) is None:
+            raise_fault()
+        raise
+    raise_fault()
 
 
 class PrinterNotReadyError(RuntimeError):

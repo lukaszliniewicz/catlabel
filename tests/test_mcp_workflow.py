@@ -391,6 +391,7 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
             await self.services._execute(manifest, AsyncMock())
         self.assertEqual([image.height for image in received], [1, 2, 1, 2, 3, 4, 3, 4])
         self.assertEqual({image.width for image in received}, {9})
+        self.assertEqual(len({id(image) for image in received}), len(received))
         for image in received:
             image.close()  # Each copy is its own picture, so each can be closed.
             with self.assertRaises(ValueError):

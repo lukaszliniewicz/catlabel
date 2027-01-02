@@ -677,6 +677,26 @@ class PhomemoReleasedClientStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(transport.events[-2:], ["clear", "disconnect"])
         self.assertFalse(transport.connected)
 
+    async def test_a_late_answer_over_ble_is_heard_before_anything_is_sent(
+        self,
+    ) -> None:
+        client = _client("m02")
+        transport = _FakeSppBackend("ble")
+        # The connection hands over what has arrived only when it is asked to wait.
+        transport.answers.clear()
+        transport.notifications += [b"\x1a\x05\x98", b"\x1a\x06\x88"]
+        client.transport = transport
+        image = _image()
+        try:
+            self.assertTrue(await client.connect())
+            with self.assertRaisesRegex(PrinterNotReadyError, "out of paper") as caught:
+                await client.print_images([image], dither=False)
+        finally:
+            image.close()
+
+        self.assertFalse(caught.exception.delivery_uncertain)
+        self.assertEqual(transport.writes, [])
+
     async def test_an_open_cover_or_empty_roll_is_found_before_anything_is_sent(
         self,
     ) -> None:

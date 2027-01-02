@@ -82,12 +82,13 @@ class Printer:
         self.writes: list[bytes] = []
         self.act: Callable[[], object] | None = None
         self.act_after = 500
+        self.start_status = b"\x00"
 
     async def write_gatt_char(self, char, data, *, response: bool) -> None:
         _ = response
         self.writes.append(bytes(data))
         if data[:3] == b"\x22\x21\xa9":
-            self.say(make_packet(0xA9, b"\x00", V5X))
+            self.say(make_packet(0xA9, self.start_status, V5X))
             return
         if char.uuid == "bulk" or data[:2] != b"\x22\x21":
             self.received += len(data)
@@ -97,6 +98,11 @@ class Printer:
 
     def say(self, payload: bytes) -> None:
         self.session.handle_notification(payload)
+
+    def fail_and_leave(self, fault: bytes) -> None:
+        """Report a fault and drop the connection during the same write."""
+        self.say(fault)
+        raise ConnectionError("The connection was lost.")
 
     def say_later(self, seconds: float, payload: bytes) -> None:
         asyncio.get_running_loop().call_later(seconds, self.say, payload)
@@ -235,6 +241,33 @@ class V5XFaultTests(FaultTestCase):
 
         self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
 
+    async def test_a_pause_after_a_fault_does_not_hold_the_job(self) -> None:
+        controller, printer = await self.connect("v5x")
+        fault = v5x_status(1, 0x01)
+        printer.act = lambda: (printer.say(fault), printer.say(PAUSE))
+
+        error = await self.fails(controller, printer, V5X_JOB)
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+
+    async def test_a_fault_is_named_even_if_the_connection_drops(self) -> None:
+        controller, printer = await self.connect("v5x")
+        printer.act = lambda: printer.fail_and_leave(v5x_status(1, 0x01))
+
+        error = await self.fails(controller, printer, V5X_JOB)
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+        self.assertTrue(error.delivery_uncertain)
+
+    async def test_a_refused_start_means_nothing_was_printed(self) -> None:
+        controller, printer = await self.connect("v5x")
+        printer.start_status = b"\x02"
+
+        error = await self.fails(controller, printer, V5X_JOB)
+
+        self.assertEqual(printer.received, 0)
+        self.assertFalse(error.delivery_uncertain)
+
     async def test_a_fault_while_the_label_is_coming_out_is_reported(self) -> None:
         controller, printer = await self.connect("v5x")
         printer.act_after = len(RASTER)
@@ -289,6 +322,35 @@ class V5GFaultTests(FaultTestCase):
         self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
         self.assertTrue(error.delivery_uncertain)
         self.assertLess(printer.received, 2000)
+
+    async def test_the_first_fault_of_a_job_is_reported(self) -> None:
+        controller, printer = await self.connect("v5g")
+        printer.act = lambda: printer.say(self.status(0x01) + self.status(0x08))
+
+        error = await self.fails(controller, printer, self.job)
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+        # The next job is stopped by what is wrong now.
+        error = await self.fails(controller, printer, self.job)
+        self.assertEqual(error.reasons, (PrinterStatusCode.LOW_BATTERY,))
+
+    async def test_a_fault_that_has_passed_does_not_stop_the_next_job(self) -> None:
+        controller, printer = await self.connect("v5g")
+        printer.act = lambda: printer.say(self.status(0x01) + self.status(0x00))
+        await self.fails(controller, printer, self.job)
+        printer.received = 0
+
+        await self.send(controller, printer, self.job)
+
+        self.assertEqual(printer.received, 2000)
+
+    async def test_a_fault_is_named_even_if_the_connection_drops(self) -> None:
+        controller, printer = await self.connect("v5g")
+        printer.act = lambda: printer.fail_and_leave(self.status(0x01))
+
+        error = await self.fails(controller, printer, self.job)
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
 
     async def test_a_split_status_message_is_understood(self) -> None:
         controller, printer = await self.connect("v5g")
@@ -354,21 +416,26 @@ class WholeBackendFaultTests(unittest.IsolatedAsyncioTestCase):
 
 
 class V5CFaultTests(FaultTestCase):
-    async def test_a_fault_ends_a_pause(self) -> None:
-        controller, printer = await self.connect("v5c")
-
-        def pause_then_fail() -> None:
-            printer.say(V5C_NOTIFY_PAUSE)
-            fault = make_packet(0xA1, b"\x01", ProtocolFamily.V5C)
-            printer.say_later(0.1, fault)
-
-        printer.act = pause_then_fail
+    async def test_a_fault_ends_a_pause_and_prevents_the_next(self) -> None:
+        fault = make_packet(0xA1, b"\x01", ProtocolFamily.V5C)
         phases = (b"\x01", bytes(4000), b"\x02")
         steps = tuple(map(ProtocolStep.send, _PHASE_LABELS, phases))
-        error = await self.fails(controller, printer, ProtocolJob(steps=steps))
+        for messages in ((V5C_NOTIFY_PAUSE, fault), (fault, V5C_NOTIFY_PAUSE)):
+            with self.subTest(first=messages[0]):
+                controller, printer = await self.connect("v5c")
 
-        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
-        self.assertLess(printer.received, 4000)
+                def act(printer=printer, messages=messages) -> None:
+                    printer.say(messages[0])
+                    if messages[0] is fault:
+                        printer.say(messages[1])
+                    else:
+                        printer.say_later(0.1, messages[1])
+
+                printer.act = act
+                error = await self.fails(controller, printer, ProtocolJob(steps=steps))
+
+                self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+                self.assertLess(printer.received, 4000)
 
 
 class ToPrintFaultTests(FaultTestCase):
@@ -390,6 +457,14 @@ class ToPrintFaultTests(FaultTestCase):
 
                 self.assertEqual(error.reasons, reasons)
                 self.assertLess(printer.received, 2000)
+
+    async def test_a_fault_is_named_even_if_the_connection_drops(self) -> None:
+        controller, printer = await self.connect("toprint_tspl")
+        printer.act = lambda: printer.fail_and_leave(b"\x01\x00")
+
+        error = await self.fails(controller, printer, self.job)
+
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
 
     async def test_mode_replies_and_harmless_bits_are_not_faults(self) -> None:
         controller, printer = await self.connect("toprint_tspl")
