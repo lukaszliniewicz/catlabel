@@ -1,16 +1,12 @@
-import { fontName } from '../../domain/fonts';
 import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
 import { inputClass, labelClass } from '../styles';
-import { Plus } from 'lucide-react';
-import FileUploadButton from '../FileUploadButton';
+import FontField from './FontField';
 
 export default function GlobalDefaults({ localSettings, setLocalSettings }) {
-  const { settings, fonts, uploadFont, updateSettingsAPI } = useStore(useShallow(state => ({
+  const { settings, updateSettingsAPI } = useStore(useShallow(state => ({
     settings: state.settings,
-    fonts: state.fonts,
-    uploadFont: state.uploadFont,
     updateSettingsAPI: state.updateSettingsAPI,
   })));
   const saveStatus = useStore(state => state.settingsSaveStatus);
@@ -31,16 +27,7 @@ export default function GlobalDefaults({ localSettings, setLocalSettings }) {
         <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1 mb-2">Guides the AI assistant if no printer is connected.</p>
       </div>
       <div className="pt-2">
-        <label className={labelClass} htmlFor={`${tabId}-default-font`}>Default font</label>
-        <div className="flex gap-2">
-          <select id={`${tabId}-default-font`} name="default_font" value={localSettings.default_font || 'RobotoCondensed.ttf'} onChange={(e) => setLocalSettings({ ...localSettings, default_font: e.target.value })} className={inputClass}>
-            <option value="arial.ttf">System Arial</option>
-            {fonts.map(f => (
-              <option key={f.id} value={f.name}>{fontName(f.name)}</option>
-            ))}
-          </select>
-          <FileUploadButton label="Upload custom font" accept=".ttf,.otf" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 px-3 hover:bg-neutral-200 dark:hover:bg-neutral-700" onChange={event => { if (event.target.files[0]) uploadFont(event.target.files[0]); }}><Plus size={16} /></FileUploadButton>
-        </div>
+        <FontField label="Default font" name="default_font" value={localSettings.default_font} onChange={font => setLocalSettings(current => ({ ...current, default_font: font }))} />
         <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">Used for new text, for HTML, and for text without a font of its own.</p>
       </div>
       {saveStatus === 'failed' && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{saveError}</p>}

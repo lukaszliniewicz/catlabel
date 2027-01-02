@@ -77,8 +77,10 @@ test('undoing an edit stays on the page in view', () => {
 
 test('imported pictures are one undo step', () => {
   add('a'); pause();
-  useStore.getState().addItems([{ id: 'b', type: 'image' }, { id: 'c', type: 'image' }]); pause();
-  expect(useStore.getState()).toMatchObject({ selectedId: 'c', selectedIds: ['c'] });
+  useStore.getState().addPictures([{ src: 'b', width: 10, height: 10 }, { src: 'c', width: 10, height: 10 }], 0); pause();
+  const { items, selectedId, selectedIds, currentPage } = useStore.getState();
+  expect(items.slice(1).map(item => item.pageIndex)).toEqual([0, 1]);
+  expect([selectedId, ...selectedIds, currentPage]).toEqual([items[1].id, items[1].id, 0]);
   useStore.getState().undo();
   expect(names()).toBe('a');
 });

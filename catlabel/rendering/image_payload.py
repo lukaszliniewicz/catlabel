@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from contextlib import suppress
 from io import BytesIO
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from ..core.resource_limits import (
     MAX_IMAGE_BYTES,
@@ -15,6 +15,9 @@ from ..core.resource_limits import (
     ResourceLimitError,
     validate_image_budget,
 )
+
+# Pillow also reads formats that run other programs, such as EPS.
+PICTURE_FORMATS = ("PNG", "JPEG", "WEBP", "GIF", "BMP")
 
 
 def flatten_on_white(picture: Image.Image) -> Image.Image:
@@ -31,7 +34,10 @@ def flatten_on_white(picture: Image.Image) -> Image.Image:
 
 
 def decode_image_payloads(
-    payloads: Sequence[object], *, rotate: bool = False
+    payloads: Sequence[object],
+    *,
+    rotate: bool = False,
+    formats: Sequence[str] = PICTURE_FORMATS,
 ) -> list[Image.Image]:
     if len(payloads) > MAX_PRINT_JOBS:
         raise ResourceLimitError(f"At most {MAX_PRINT_JOBS} label images are allowed.")
@@ -47,7 +53,13 @@ def decode_image_payloads(
             decoded = base64.b64decode(encoded, validate=True)
             if len(decoded) > MAX_IMAGE_BYTES:
                 raise ResourceLimitError("An image exceeds the byte limit.")
-            with Image.open(BytesIO(decoded)) as source:
+            try:
+                source = Image.open(BytesIO(decoded), formats=list(formats))
+            except UnidentifiedImageError as exc:
+                raise ValueError(
+                    f"The data is not a {' or '.join(formats)} picture."
+                ) from exc
+            with source:
                 pixels = validate_image_budget(source.width, source.height, pixels)
                 rendered = flatten_on_white(source)
             images.append(rendered)

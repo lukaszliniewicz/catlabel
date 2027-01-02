@@ -71,6 +71,9 @@ class _Document:
         self.close_calls = 0
         self.closed = threading.Event()
 
+    def init_forms(self) -> bool:
+        return False
+
     def __len__(self) -> int:
         return len(self.pages)
 

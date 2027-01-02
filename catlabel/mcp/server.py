@@ -6,13 +6,13 @@ import base64
 import inspect
 import json
 from collections.abc import Callable
-from typing import Any, Literal, TypeVar, cast
+from typing import Annotated, Any, Literal, TypeVar, cast
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError
 from mcp.server.mcpserver.tools import Tool
 from mcp.types import CallToolResult, ImageContent, ResourceLink, ToolAnnotations
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..services import printers, projects
@@ -383,12 +383,14 @@ class Registry:
             mime_type: Literal[
                 "image/png", "image/jpeg", "image/webp", "application/pdf"
             ],
+            dpi: Annotated[float, Field(ge=72, le=600)] = 203,
         ) -> CallToolResult:
             """Import a picture, or each page of a PDF. Use the uri as the src of an image element.
 
-            Give the bytes in base64. Paths and web addresses are not read.
+            Give the bytes in base64. Paths and web addresses are not read. At the
+            design's dpi, the returned width and height show a PDF page in its real size.
             """
-            return await run(lambda: service.import_asset(base64_data, mime_type))
+            return await run(lambda: service.import_asset(base64_data, mime_type, dpi))
 
         @tool(ADD)
         async def catlabel_preview_create(

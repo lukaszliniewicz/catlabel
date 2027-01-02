@@ -8,6 +8,8 @@ Renaming or moving a project sends only metadata and the revision. It does not r
 
 Folder references must exist. Folder moves reject self/descendant references and corrupt ancestor cycles. One CatLabel process serializes project/folder mutations through validation and commit. This process lock does not coordinate external database writers or additional server workers; use one CatLabel process for a data directory. Revision predicates still protect project updates against concurrent external changes.
 
-Imports keep export format `1.0`. The complete tree is validated before the first insert, with at most 10,000 nodes, 64 levels and a 16 MiB upload. All inserts commit together; a failed later child or database write rolls back the whole import. Existing destination data remain intact. Export and deletion detect cycles and enforce traversal limits; root export rejects disconnected or orphaned records instead of silently omitting them.
+Imports keep export format `1.0`. The complete tree is validated before the first insert, with at most 10,000 nodes, 64 levels and 64 MiB. All inserts commit together; a failed later child or database write rolls back the whole import. Existing destination data remain intact. Export and deletion detect cycles and enforce traversal limits; root export rejects disconnected or orphaned records instead of silently omitting them.
+
+An export contains its pictures, so it can be imported on another computer or after the original is gone. An export that would be too large to import again is refused. Pictures that a saved design no longer shows are kept for a week, so that Undo and saving again bring them back. Only when the picture storage is full do they go sooner.
 
 These guarantees apply to saved projects and imports. Database transactions do not guarantee recovery of unsaved canvas edits or undo history after a browser or process crash; save the design before closing CatLabel.

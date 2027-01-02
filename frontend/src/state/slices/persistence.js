@@ -76,9 +76,11 @@ export const createPersistenceSlice = (set, get) => ({
         body: JSON.stringify({ name, parent_id: parentId })
       });
       get().fetchProjects();
+      return true;
     } catch (e) {
       console.error(e);
       set({ apiError: errorMessage(e, 'Failed to update the folder.') });
+      return false;
     }
   },
   deleteCategory: async (id) => {
@@ -185,6 +187,23 @@ export const createPersistenceSlice = (set, get) => ({
           apiError: errorMessage(e, 'Failed to update the project.') }, false, { history: 'skip' });
       }
       return false;
+    }
+  },
+  duplicateProject: async ({ id, name, category_id }) => {
+    try {
+      const { canvas_state } = await apiJson(`/api/projects/${id}`, {}, {
+        validate: (data) => isObjectPayload(data) && isObjectPayload(data.canvas_state),
+        validationMessage: 'The project document is malformed.'
+      });
+      await apiFetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: `${name.slice(0, 190)} (copy)`, category_id: category_id ?? null, canvas_state })
+      });
+      await get().fetchProjects();
+    } catch (e) {
+      console.error(e);
+      set({ apiError: errorMessage(e, 'Failed to duplicate the project.') });
     }
   },
   deleteProject: async (id) => {

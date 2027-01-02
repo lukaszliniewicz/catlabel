@@ -4,8 +4,8 @@
 
 | Resource | Ceiling |
 | --- | ---: |
-| API request body | 64 MiB |
-| Uploaded font, PDF or project export | 16 MiB |
+| API request body, including an imported project export | 64 MiB |
+| Uploaded font or PDF | 16 MiB |
 | Encoded image after base64 decoding | 8 MiB |
 | Batch records, including a matrix product | 1,000 |
 | Copies per record | 100 |
@@ -18,4 +18,4 @@ The API body guard checks declared and actual bytes before parsing. Authenticati
 
 Copies must be positive integers; boolean, string and fractional copy counts are rejected. Invalid image data returns a safe error. A rejected job does not start a printer connection. Temporary images and upload resources are released after success or failure.
 
-Fonts must be valid TrueType/OpenType files with a portable filename. Uploading over an existing font is rejected so a failed installation cannot replace a font used by saved designs. PDFs retain the exact 203 DPI scale and enforce page and pixel limits before bitmap allocation.
+Fonts must be valid TrueType/OpenType files with a portable filename. Uploading over an existing font is rejected so a failed installation cannot replace a font used by saved designs. PDF pages are drawn in their real size at the design's resolution (72 to 600 dpi), and page and pixel limits apply before bitmap allocation. Pictures can be PNG, JPEG, WebP, GIF or BMP.

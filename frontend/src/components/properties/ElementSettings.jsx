@@ -1,15 +1,14 @@
 import React, { useId, useState } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
-import { AlignCenter, MoveHorizontal, Maximize2, Plus, Bold, Italic, Underline } from 'lucide-react';
+import { AlignCenter, MoveHorizontal, Maximize2, Bold, Italic, Underline } from 'lucide-react';
 import { MmScrubberInput, NumberField, ScrubberInput } from '../NumericInput';
-import { fontName } from '../../domain/fonts';
 import { buildElementChange, fitElementWidth } from '../../domain/elementEditing';
 import { centreItem } from '../../domain/geometry';
 import { inputClass, labelClass } from '../styles';
-import FileUploadButton from '../FileUploadButton';
 import LazyFeature from '../LazyFeature';
 import CodeCheck from './CodeCheck';
+import FontField from './FontField';
 const IconPicker = React.lazy(() => import('../IconPicker'));
 
 const ToggleBtn = ({ icon: Icon, active, onClick, label }) => (
@@ -31,9 +30,9 @@ const ToggleBtn = ({ icon: Icon, active, onClick, label }) => (
 export default function ElementSettings({ selectedItem, dupCopies, setDupCopies, dupGap, setDupGap, handleFormatHtml }) {
   const selectedId = selectedItem.id;
   const tabId = useId();
-  const { updateItem, deleteItem, canvasWidth, canvasHeight, settings, fonts, uploadFont } = useStore(useShallow(state => ({
+  const { updateItem, deleteItem, canvasWidth, canvasHeight, settings } = useStore(useShallow(state => ({
     updateItem: state.updateItem, deleteItem: state.deleteItem, canvasWidth: state.canvasWidth,
-    canvasHeight: state.canvasHeight, settings: state.settings, fonts: state.fonts, uploadFont: state.uploadFont
+    canvasHeight: state.canvasHeight, settings: state.settings
   })));
   const itemWidth = Number(selectedItem.width) || 0;
   const itemHeight = Number(selectedItem.height) || 0;
@@ -96,16 +95,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
                   </div>
 
                   <div className="mt-3">
-                    <label className={labelClass} htmlFor={`${tabId}-font`}>Font family</label>
-                    <div className="flex gap-2">
-                      <select id={`${tabId}-font`} name="font" value={selectedItem.font || settings?.default_font || 'RobotoCondensed.ttf'} onChange={handleChange} className={inputClass}>
-                        <option value="arial.ttf">System Arial</option>
-                        {fonts.map(f => (
-                          <option key={f.id} value={f.name}>{fontName(f.name)}</option>
-                        ))}
-                      </select>
-                      <FileUploadButton label="Upload custom font" accept=".ttf,.otf" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 px-3 hover:bg-neutral-200 dark:hover:bg-neutral-700" onChange={event => { if (event.target.files[0]) uploadFont(event.target.files[0]); }}><Plus size={16} /></FileUploadButton>
-                    </div>
+                    <FontField label="Font family" name="font" value={selectedItem.font || settings?.default_font} onChange={font => updateItem(selectedId, { font })} />
                   </div>
 
                   <div className="flex gap-2 mt-3">
@@ -227,16 +217,7 @@ export default function ElementSettings({ selectedItem, dupCopies, setDupCopies,
               {selectedItem.type === 'html' && (
                 <>
                   <div>
-                    <label className={labelClass} htmlFor={`${tabId}-font`}>Font family</label>
-                    <div className="flex gap-2">
-                      <select id={`${tabId}-font`} name="font" value={selectedItem.font || settings?.default_font || 'RobotoCondensed.ttf'} onChange={handleChange} className={inputClass}>
-                        <option value="arial.ttf">System Arial</option>
-                        {fonts.map(f => (
-                          <option key={f.id} value={f.name}>{fontName(f.name)}</option>
-                        ))}
-                      </select>
-                      <FileUploadButton label="Upload custom font" accept=".ttf,.otf" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 px-3 hover:bg-neutral-200 dark:hover:bg-neutral-700" onChange={event => { if (event.target.files[0]) uploadFont(event.target.files[0]); }}><Plus size={16} /></FileUploadButton>
-                    </div>
+                    <FontField label="Font family" name="font" value={selectedItem.font || settings?.default_font} onChange={font => updateItem(selectedId, { font })} />
                   </div>
                   <div>
                     <div className="flex items-center justify-between mb-1">

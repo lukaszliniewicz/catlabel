@@ -36,7 +36,7 @@ _FONT_DIRECTORY = FONTS_DIRECTORY
 _FONT_PROMOTION_LOCK = threading.Lock()
 # PDFium is not thread-safe: two conversions at once crash the process.
 _PDFIUM_LOCK = threading.Lock()
-_PDF_SCALE = 203 / 72
+_PDF_POINTS_PER_INCH = 72
 _PDF_RESPONSE_OVERHEAD_BYTES = 1024
 _PDF_DATA_URL_JSON_OVERHEAD_BYTES = 3
 _PDF_DATA_URL_PREFIX = "data:image/png;base64,"
@@ -179,8 +179,8 @@ def _remove_own_file(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
-async def convert_uploaded_pdf(file: UploadFile) -> list[str]:
-    """Render a bounded PDF upload into PNG data URLs.
+async def convert_uploaded_pdf(file: UploadFile, dpi: float = 203) -> list[str]:
+    """Render a bounded PDF upload into PNG data URLs, in its real size at this dpi.
 
     Caller cancellation requests that the synchronous worker stop and drains
     its task before returning. Independent cancellation of that task, or event
@@ -194,7 +194,9 @@ async def convert_uploaded_pdf(file: UploadFile) -> list[str]:
 
         stop_event = threading.Event()
         conversion_task = asyncio.create_task(
-            asyncio.to_thread(_convert_uploaded_pdf_sync, data, stop_event=stop_event)
+            asyncio.to_thread(
+                _convert_uploaded_pdf_sync, data, dpi=dpi, stop_event=stop_event
+            )
         )
         try:
             return await asyncio.shield(conversion_task)
@@ -255,13 +257,15 @@ def _exclusive_pdfium(stop_event: threading.Event | None) -> Generator[None]:
 
 
 def _convert_uploaded_pdf_sync(
-    data: bytes, *, stop_event: threading.Event | None = None
+    data: bytes, *, dpi: float = 203, stop_event: threading.Event | None = None
 ) -> list[str]:
     with _exclusive_pdfium(stop_event):
-        return _render_pdf_pages(data, stop_event)
+        return _render_pdf_pages(data, dpi / _PDF_POINTS_PER_INCH, stop_event)
 
 
-def _render_pdf_pages(data: bytes, stop_event: threading.Event | None) -> list[str]:
+def _render_pdf_pages(
+    data: bytes, scale: float, stop_event: threading.Event | None
+) -> list[str]:
     _raise_if_pdf_conversion_stopped(stop_event)
     try:
         document = pdfium.PdfDocument(data)
@@ -272,6 +276,7 @@ def _render_pdf_pages(data: bytes, stop_event: threading.Event | None) -> list[s
     with ExitStack() as document_stack:
         document_stack.callback(document.close)
         try:
+            document.init_forms()  # Without this, filled-in fields stay blank.
             page_count = len(document)
         except Exception as exc:
             raise _InvalidUploadedPDF from exc
@@ -297,8 +302,8 @@ def _render_pdf_pages(data: bytes, stop_event: threading.Event | None) -> list[s
                 width = _pdf_dimension(raw_width)
                 height = _pdf_dimension(raw_height)
 
-                scaled_width = width * _PDF_SCALE
-                scaled_height = height * _PDF_SCALE
+                scaled_width = width * scale
+                scaled_height = height * scale
                 if not math.isfinite(scaled_width) or not math.isfinite(scaled_height):
                     raise _InvalidUploadedPDF
                 try:
@@ -324,7 +329,7 @@ def _render_pdf_pages(data: bytes, stop_event: threading.Event | None) -> list[s
                 page_stack.callback(page.close)
 
                 try:
-                    bitmap = page.render(_PDF_SCALE)
+                    bitmap = page.render(scale)
                     page_stack.callback(bitmap.close)
                     source_image = bitmap.to_pil()
                     page_stack.callback(source_image.close)

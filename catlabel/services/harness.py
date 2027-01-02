@@ -19,7 +19,6 @@ from ..core.models import LabelPreset, Settings
 from ..core.paths import FRONTEND_DIRECTORY
 from ..core.resource_limits import (
     MAX_IMAGE_BYTES,
-    MAX_REQUEST_BYTES,
     MAX_UPLOAD_BYTES,
     validate_render_budget,
 )
@@ -28,13 +27,14 @@ from ..rendering.image_payload import decode_image_payloads
 from ..rendering.owned_decode import add_copies, decode_owned
 from ..rendering.template import render_via_browser_async
 from . import printers, projects
-from .artifacts import ArtifactStore
+from .artifacts import PREVIEW_OWNER, ArtifactStore
 from .documents import (
     canonical_bytes,
     content_hash,
     create_document,
     normalize_document,
 )
+from .embedded_data import embed_pictures
 from .layout_engine import TEMPLATE_METADATA
 from .print_executor import execute_owned_print_jobs
 from .print_jobs import PrintJobCoordinator
@@ -50,6 +50,11 @@ def _png(image: Image.Image) -> bytes:
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
+
+
+def _dimensions(picture: bytes) -> JsonObject:
+    with Image.open(io.BytesIO(picture)) as image:
+        return {"width": image.width, "height": image.height}
 
 
 def _require_printer_resolution(document: JsonObject, printer: JsonObject) -> None:
@@ -128,34 +133,9 @@ class HarnessServices:
         return projects.get_project_document(design_id, db_engine=self.engine)
 
     def export_design(self, design_id: int) -> JsonObject:
-        design = self.get_design(design_id)
-        document = copy.deepcopy(design["canvas_state"])
-        stack = list(document.get("items", []))
-        embedded_bytes = 0
-        while stack:
-            element = stack.pop()
-            src = element.get("src")
-            if isinstance(src, str) and src.startswith("catlabel://artifacts/"):
-                metadata = self.artifacts.get(src.rsplit("/", 1)[-1])
-                embedded_bytes += (metadata["size_bytes"] + 2) // 3 * 4
-                if embedded_bytes > MAX_REQUEST_BYTES:
-                    raise ValueError("Portable export exceeds the document byte limit.")
-                raw = self.artifacts.read_bytes(metadata["id"])
-                element["src"] = "data:image/png;base64," + base64.b64encode(
-                    raw
-                ).decode("ascii")
-            stack.extend(element.get("children", []))
-        exported = {
-            "catlabel_export_version": "1.0",
-            "data": {
-                "type": "project",
-                "name": design["name"],
-                "canvas_state": document,
-            },
-        }
-        if len(canonical_bytes(exported)) > MAX_REQUEST_BYTES:
-            raise ValueError("Portable export exceeds the document byte limit.")
-        return exported
+        return projects.export_filesystem(
+            project_id=design_id, db_engine=self.engine, artifacts=self.artifacts
+        )
 
     def document_from_preset(self, preset_id: int, dpi: float) -> JsonObject:
         with Session(self.engine) as session:
@@ -171,7 +151,9 @@ class HarnessServices:
                 border=preset.border,
             )
 
-    async def import_asset(self, encoded: str, mime_type: str) -> JsonObject:
+    async def import_asset(
+        self, encoded: str, mime_type: str, dpi: float = 203
+    ) -> JsonObject:
         from fastapi import UploadFile
 
         if len(encoded) > ((MAX_UPLOAD_BYTES + 2) // 3) * 4:
@@ -181,30 +163,27 @@ class HarnessServices:
             raise ValueError("Asset exceeds upload limit.")
         if mime_type == "application/pdf":
             file = UploadFile(io.BytesIO(data), filename="input.pdf")
-            pages = await convert_uploaded_pdf(file)
-            result: list[JsonObject] = []
-            for page in pages:
-                payload = base64.b64decode(page.split(",", 1)[-1], validate=True)
-                result.append(
-                    self.artifacts.put_bytes(
-                        payload, mime_type="image/png", kind="asset"
-                    )
-                )
-            return {"assets": result}
-        if len(data) > MAX_IMAGE_BYTES:
-            raise ValueError("Image exceeds image limit.")
-        images = decode_image_payloads([encoded])
-        try:
-            return {
-                "assets": [
-                    self.artifacts.put_bytes(
-                        _png(images[0]), mime_type="image/png", kind="asset"
-                    )
-                ]
-            }
-        finally:
-            for image in images:
-                image.close()
+            pages = await convert_uploaded_pdf(file, dpi=dpi)
+            pictures = [base64.b64decode(page.split(",", 1)[-1]) for page in pages]
+        else:
+            if len(data) > MAX_IMAGE_BYTES:
+                raise ValueError("Image exceeds image limit.")
+            kind = mime_type.removeprefix("image/").upper()
+            with decode_image_payloads([encoded], formats=(kind,))[0] as picture:
+                pictures = [_png(picture)]
+
+        def store() -> list[JsonObject]:
+            return self.artifacts.put_many(
+                pictures, mime_type="image/png", kind="asset"
+            )
+
+        stored = await run_in_thread(store)
+        return {
+            "assets": [
+                {"uri": record["uri"], **_dimensions(picture)}
+                for record, picture in zip(stored, pictures, strict=True)
+            ]
+        }
 
     def renderer_identity(self) -> JsonObject:
         from importlib.metadata import version
@@ -253,16 +232,12 @@ class HarnessServices:
         for item in render_document["items"]:
             item["pageIndex"] = page_mapping[item["pageIndex"]]
         render_document["currentPage"] = 0
+        embed_pictures(render_document["items"], self.artifacts.read_bytes)
         stack = list(render_document["items"])
         while stack:
             item = stack.pop()
             src = item.get("src")
-            if isinstance(src, str) and src.startswith("catlabel://artifacts/"):
-                raw = self.artifacts.read_bytes(src.rsplit("/", 1)[-1])
-                item["src"] = "data:image/png;base64," + base64.b64encode(raw).decode(
-                    "ascii"
-                )
-            elif isinstance(src, str) and not src.startswith("data:"):
+            if isinstance(src, str) and not src.startswith("data:"):
                 raise ValueError(
                     "Import image bytes as a managed asset before rendering."
                 )
@@ -304,7 +279,7 @@ class HarnessServices:
             canonical_bytes(manifest), mime_type="application/json", kind="preview"
         )
         self.artifacts.pin(
-            "preview:" + metadata["id"],
+            PREVIEW_OWNER + metadata["id"],
             [metadata["id"], *[a["id"] for a in artifacts]],
             expires_at=time.time() + 86400,
         )

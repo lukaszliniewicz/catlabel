@@ -1,12 +1,14 @@
-"""Short names for the pictures inside a design, for readers with little room."""
+"""Pictures inside a design: as data, by a short name, or kept in the artifact store."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 
+MANAGED_PICTURE = "catlabel://artifacts/"
 _SHORTEST = 200
 _EMBEDDED = re.compile(
     rf"data:[\w.+-]+/[\w.+-]+(?:;[\w.=-]+)*,[^\"'\s<>)]{{{_SHORTEST},}}"
@@ -70,3 +72,25 @@ def restore_pictures(value: Any, design: Any = None) -> Any:
             ) from None
 
     return _map_strings(value, lambda text: _NAME.sub(restore, text))
+
+
+def managed_pictures(elements: object) -> Iterator[dict[str, Any]]:
+    """Find each element, also in groups, that shows a picture of the artifact store."""
+    pending = [elements]
+    while pending:
+        part = pending.pop()
+        if isinstance(part, list):
+            pending.extend(cast(list[object], part))
+        elif isinstance(part, dict):
+            element = cast(dict[str, Any], part)
+            src = element.get("src")
+            if isinstance(src, str) and src.startswith(MANAGED_PICTURE):
+                yield element
+            pending.append(element.get("children"))
+
+
+def embed_pictures(elements: object, read: Callable[[str], bytes]) -> None:
+    """Replace each reference to the artifact store by the picture itself."""
+    for element in managed_pictures(elements):
+        data = base64.b64encode(read(element["src"].removeprefix(MANAGED_PICTURE)))
+        element["src"] = "data:image/png;base64," + data.decode("ascii")

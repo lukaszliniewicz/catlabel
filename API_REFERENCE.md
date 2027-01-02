@@ -84,7 +84,7 @@ entry; they do not inherit another page's HTML or template.
 | Text | `text`, `font`, `size`, `weight`, `align`, `fit_to_width`, `no_wrap`, `invert` |
 | Barcode / QR | `data`, `width`, `height`; barcodes also use `barcode_type`, such as `code128` |
 | Shape | `shapeType`: `rect`, `circle`, `ellipse` or `line`; `fill`, `stroke`, `strokeWidth` |
-| Image | `src` and geometry; use managed assets or an embedded image for portability |
+| Image | `src` and geometry; `name`, shown in the list of elements; use managed assets or an embedded image for portability |
 | Group | `children`, containing its nested elements |
 
 The renderer uses `data` for barcode/QR contents, with `text` as a compatibility

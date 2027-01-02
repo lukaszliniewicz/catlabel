@@ -5,6 +5,7 @@ import io
 import re
 import unittest
 
+import pypdfium2 as pdfium
 from PIL import Image
 from playwright.sync_api import Locator, expect
 
@@ -43,6 +44,57 @@ class EditorTests(EditorTestCase):
         self.page.get_by_role("tab", name="Canvas and printer").click()
         self.page.get_by_label("Dithering").uncheck()
         self.assertEqual(self._dark_pixels(), dithered)
+
+    def test_each_page_of_a_pdf_gets_a_label_of_its_own(self) -> None:
+        document = pdfium.PdfDocument.new()
+        for width, height in ((72, 36), (720, 72)):
+            document.new_page(width, height).close()
+        pdf = io.BytesIO()
+        document.save(pdf)
+        document.close()
+        self.page.locator("input[type=file][accept='application/pdf']").set_input_files(
+            {
+                "name": "parcels.pdf",
+                "mimeType": "application/pdf",
+                "buffer": pdf.getvalue(),
+            }
+        )
+        expect(
+            self.page.get_by_text("2 pages added, each on a label of its own")
+        ).to_be_visible()
+        first = self.page.get_by_role("button", name="Image: parcels.pdf, page 1")
+        expect(first).to_be_visible()
+        # One inch stays one inch.
+        expect(self.page.get_by_label("Width (mm)")).to_have_value("25.4")
+        expect(self.page.get_by_role("button", name="Print all (2)")).to_be_visible()
+        self.page.get_by_role("button", name="Undo").click()
+        expect(first).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Print all (2)")).to_be_hidden()
+
+    def test_an_exported_project_can_be_imported_after_it_was_deleted(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_label("Name").fill("Backup")
+        page.get_by_role("dialog").get_by_role("button", name="Save").click()
+        row = page.get_by_role("treeitem", name="Backup")
+        expect(row).to_be_visible()
+
+        def choose(action: str) -> None:
+            row.hover()
+            row.get_by_role("button", name="Actions for Backup").click()
+            page.get_by_role("dialog").get_by_role("button", name=action).click()
+
+        with page.expect_download() as download:
+            choose("Export")
+        self.assertEqual(download.value.suggested_filename, "Backup.json")
+        choose("Delete")
+        page.get_by_role("button", name="Delete saved project").click()
+        expect(row).to_be_hidden()
+        page.locator("input[aria-label='Import project package']").set_input_files(
+            download.value.path()
+        )
+        expect(row).to_be_visible()
 
     def test_an_icon_is_drawn_and_kept_small(self) -> None:
         page = self.page

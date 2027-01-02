@@ -37,6 +37,15 @@ class PicturePayloadTests(unittest.TestCase):
             _decode(palette, transparency=0).getpixel((1, 0)), (0, 0, 0), "opaque entry"
         )
 
+    def test_formats_that_run_other_programs_are_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not a PNG or JPEG or WEBP"):
+            _decode(Image.new("RGB", (4, 4), "black"), "EPS")
+        for kind in ("JPEG", "WEBP", "GIF", "BMP"):
+            with self.subTest(kind=kind):
+                self.assertEqual(
+                    _decode(Image.new("RGB", (4, 2), "white"), kind).size, (4, 2)
+                )
+
     def test_half_transparent_ink_becomes_grey(self) -> None:
         decoded = _decode(Image.new("RGBA", (1, 1), (0, 0, 0, 128)))
         self.assertEqual(decoded.getpixel((0, 0)), (127, 127, 127))

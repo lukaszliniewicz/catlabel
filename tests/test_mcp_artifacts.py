@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -146,6 +147,38 @@ class ArtifactStoreTests(unittest.TestCase):
             b"123456", mime_type="application/octet-stream", kind="fixture"
         )
         self.assertEqual(second["size_bytes"], 6)
+
+    def test_full_storage_makes_room_but_keeps_what_is_new_or_in_use(self) -> None:
+        store = ArtifactStore(self.engine, self.artifact_root, quota_bytes=60)
+
+        def put(kind: str, age_minutes: int = 0) -> str:
+            moment = time.time() - 60 * age_minutes
+            with patch("catlabel.services.artifacts.time.time", return_value=moment):
+                made = store.put_bytes(b"0123456789", mime_type="image/png", kind=kind)
+            return made["id"]
+
+        planned, preview, unused, new = (
+            put("preview_page", 30),
+            put("preview", 30),
+            put("asset", 30),
+            put("preview_page", 5),
+        )
+        shown = put("asset", 30)
+        store.pin("plan:held", [planned])
+        store.pin(f"preview:{preview}", [planned, preview])
+        store.pin("design:7", [shown])
+
+        put("preview")
+        self.assertTrue(store.get(unused), "there was room")
+        put("preview")
+        for kept in (planned, new, shown):
+            self.assertTrue(store.get(kept))
+        for gone in (preview, unused):
+            with self.assertRaisesRegex(ArtifactError, "not found"):
+                store.get(gone)
+
+        with self.assertRaisesRegex(ArtifactError, "try again in ten minutes"):
+            store.put_bytes(b"0" * 11, mime_type="image/png", kind="asset")
 
     def test_pages_stored_together_are_recorded_together_or_not_at_all(self) -> None:
         store = ArtifactStore(self.engine, self.artifact_root, quota_bytes=6)

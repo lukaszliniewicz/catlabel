@@ -68,7 +68,7 @@ ELEMENT_FIELDS: dict[str, tuple[str, ...]] = {
         "color",
         "bgColor",
     ),
-    "image": ("src",),
+    "image": ("src", "name"),
     "qrcode": ("data", "text"),
     "barcode": ("data", "text", "barcode_type"),
     "shape": ("shapeType", "fill", "stroke", "strokeWidth"),

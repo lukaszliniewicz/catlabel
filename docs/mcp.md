@@ -185,7 +185,8 @@ images so designs remain usable outside the original artifact store.
 Assets/previews have a 24-hour default lifetime; saved designs retain their image
 assets. Unstarted plans expire after 15 minutes. Job receipts and idempotency
 reservations are retained for 90 days; uncertain delivery sources are retained
-for seven days. The artifact quota is 1 GiB. Limits also bound request size,
+for seven days. The artifact quota is 1 GiB. When it is full, previews and pictures
+that are older than ten minutes and that no design or print needs make room. Limits also bound request size,
 image/PDF decoding, document complexity and rendered pixels.
 
 The server supports July `2026-07-28` and legacy `2025-11-25` through the official

@@ -533,7 +533,7 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
                 mime_type="image/png",
             )
             asset = imported["assets"][0]
-            self.assertEqual(asset["kind"], "asset")
+            self.assertEqual((asset["width"], asset["height"]), (3, 3))
             document = create_document(48, 25)
             document["items"] = [{"id": "img", "type": "image", "src": asset["uri"]}]
             design = await self.call(
@@ -551,6 +551,13 @@ class MCPWorkflowTests(unittest.IsolatedAsyncioTestCase):
                 client, "catlabel_design_get", design_id=design["id"]
             )
             self.assertEqual(original["canvas_state"]["items"][0]["src"], asset["uri"])
+            mislabelled = await self.refuse(
+                client,
+                "catlabel_asset_import",
+                base64_data=base64.b64encode(output.getvalue()).decode(),
+                mime_type="image/jpeg",
+            )
+            self.assertEqual(mislabelled["message"], "The data is not a JPEG picture.")
             file = await client.read_resource(exported["uri"])
             assert isinstance(file.contents[0], TextResourceContents)
             self.assertEqual(json.loads(file.contents[0].text), exported["export"])
