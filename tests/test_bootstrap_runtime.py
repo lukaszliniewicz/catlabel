@@ -140,6 +140,10 @@ class BootstrapRuntimeTests(unittest.TestCase):
 
             self.assertFalse(missing_stamp.parent.exists())
 
+    def test_everything_it_looks_for_is_a_dependency(self) -> None:
+        """Import the real modules, as the checks install exactly what is declared."""
+        bootstrap_runtime.verify_runtime("default")
+
     def test_platform_specific_imports_follow_runtime_platform(self) -> None:
         platform_modules = {
             "win32": (
