@@ -328,6 +328,22 @@ test('edits during save remain dirty and a late save cannot attach to another pr
   expect(useStore.getState()).toMatchObject({ currentProjectId: 8, currentProjectRevision: 2, isDocumentDirty: false });
 });
 
+test('text that is measured again during a save does not count as an edit', async () => {
+  let resolveSave;
+  vi.spyOn(apiClient, 'apiFetch').mockImplementation(() => new Promise(resolve => { resolveSave = resolve; }));
+  vi.spyOn(apiClient, 'apiJson').mockImplementation(async url => url.startsWith('/api/projects/summaries') ? { projects: [], next_after_id: null } : []);
+  const measure = size => useStore.setState({ items: [{ id: 'first', type: 'text', size }] }, false, { history: 'skip', document: 'remeasured' });
+  useStore.getState().setItems([{ id: 'first', type: 'text', size: 10 }]);
+  const saving = useStore.getState().saveProject('First');
+  measure(11);
+  measure(12);
+  resolveSave({ json: async () => ({ id: 7, revision: 1 }) });
+  await saving;
+  expect(useStore.getState()).toMatchObject({ saveStatus: 'saved', isDocumentDirty: false, items: [{ size: 12 }] });
+  useStore.getState().setItems([{ id: 'first', type: 'text', size: 13 }]);
+  expect(useStore.getState().isDocumentDirty).toBe(true);
+});
+
 test('opening a project protects declined and newly made unsaved edits', async () => {
   useStore.getState().setItems([{ id: 'kept', type: 'text' }]);
   const fetch = vi.spyOn(apiClient, 'apiJson');

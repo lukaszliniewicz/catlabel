@@ -1,5 +1,5 @@
 import TEMPLATE_CATALOG from '../../../catlabel/data/templates.json';
-import { applyVars } from './variables';
+import { textToHtml } from './variables';
 import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 
 const DEFAULT_ICON_SRC = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwb2x5Z29uIHBvaW50cz0iMTIgMiAxNS4wOSA4LjI2IDIyIDkuMjcgMTcgMTQuMTQgMTguMTggMjEuMDIgMTIgMTcuNzcgNS44MiAyMS4wMiA3IDE0LjE0IDIgOS4yNyA4LjkxIDguMjYgMTIgMiI+PC9wb2x5Z29uPjwvc3ZnPg==';
@@ -193,14 +193,14 @@ export const TEMPLATE_METADATA = [
             </div>
             <div style="flex: 1; display: flex; flex-direction: column; padding: 4%; gap: 2%;">
               <div style="flex: 0.35; display: flex; flex-direction: row; gap: 4%;">
-                <div style="flex: 0.15; font-weight: 900; font-size: 10px; display: flex; align-items: flex-start;">FROM:</div>
+                <div style="flex: 0.15; font-weight: 900; font-size: max(10px, 4cqmin); display: flex; align-items: flex-start;">FROM:</div>
                 <div class="bound-box" style="flex: 0.85; align-items: flex-start; justify-content: flex-start;">
                   <div class="auto-text" style="font-weight: 600; text-align: left;">${p.sender || ''}</div>
                 </div>
               </div>
               <div style="height: 2px; background: black; width: 100%; flex-shrink: 0;"></div>
               <div style="flex: 0.65; display: flex; flex-direction: column; gap: 2%;">
-                <div style="background: black; color: white; padding: 2px 6px; font-weight: 900; align-self: flex-start; font-size: 12px; border-radius: 2px;">SHIP TO:</div>
+                <div style="background: black; color: white; padding: 2px 6px; font-weight: 900; align-self: flex-start; font-size: max(12px, 6cqmin); line-height: 1.2; border-radius: 2px;">SHIP TO:</div>
                 <div class="bound-box" style="flex: 1; align-items: flex-start; justify-content: flex-start;">
                   <div class="auto-text" style="font-weight: 900; text-align: left; line-height: 1.1 !important;">${p.recipient || ''}</div>
                 </div>
@@ -222,7 +222,7 @@ export const TEMPLATE_METADATA = [
             </div>
             <div style="height: 2px; background: black; width: 100%; flex-shrink: 0;"></div>
             <div style="flex: 0.7; display: flex; flex-direction: column; gap: 2%;">
-              <div style="font-weight: 900; font-size: 14px; display: flex; align-items: flex-start;">TO:</div>
+              <div style="font-weight: 900; font-size: max(14px, 7cqmin); line-height: 1; display: flex; align-items: flex-start;">TO:</div>
               <div class="bound-box" style="flex: 1; align-items: flex-start; justify-content: flex-start;">
                 <div class="auto-text" style="font-weight: 900; text-align: left; line-height: 1.1 !important;">${p.recipient || ''}</div>
               </div>
@@ -313,15 +313,6 @@ export const TEMPLATE_METADATA = [
     } },
 ];
 
-const escapeHtml = (value = '') => String(value)
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&#39;');
-
-const formatText = (value = '') => escapeHtml(value).replace(/\n/g, '<br />');
-
 const LEGACY_FIELD_NAMES = [
   'text',
   'title',
@@ -360,7 +351,8 @@ const LEGACY_FIELD_NAMES = [
 const getTemplateMetadata = (templateId) =>
   TEMPLATE_METADATA.find((template) => template.id === templateId) || TEMPLATE_METADATA.find(t => t.id === 'title_subtitle');
 
-const resolveTemplateParams = (item = {}, record = {}) => {
+/** Write the values of a template as HTML. Variables and dates are filled in when a label is drawn. */
+const resolveTemplateParams = (item) => {
   const templateId = item.template_id || 'title_subtitle';
   const templateMetadata = getTemplateMetadata(templateId);
   const sourceParams = item.params && typeof item.params === 'object' ? item.params : {};
@@ -376,24 +368,18 @@ const resolveTemplateParams = (item = {}, record = {}) => {
     }
   });
 
-  const resolvedParams = {};
-  Object.entries(mergedParams).forEach(([key, value]) => {
-    if (typeof value === 'boolean') {
-      resolvedParams[key] = value;
-      return;
-    }
-    const resolvedValue = applyVars(value ?? '', record);
-    resolvedParams[key] = key === 'custom_html'
-      ? sanitizeLabelHtml(resolvedValue)
-      : formatText(resolvedValue);
-  });
-
-  return resolvedParams;
+  const isSwitch = new Set((templateMetadata.fields || []).filter(({ type }) => type === 'boolean').map(({ name }) => name));
+  return Object.fromEntries(Object.entries(mergedParams).map(([key, value]) => {
+    // Older versions saved a switch as text once it was edited.
+    if (isSwitch.has(key)) return [key, value === true || value === 'true'];
+    if (typeof value === 'boolean') return [key, value];
+    return [key, key === 'custom_html' ? sanitizeLabelHtml(value ?? '') : textToHtml(value ?? '')];
+  }));
 };
 
-export const buildLabelTemplateMarkup = (item = {}, record = {}) => {
+export const buildLabelTemplateMarkup = (item = {}) => {
   const templateId = item.template_id || 'title_subtitle';
-  const p = resolveTemplateParams(item, record);
+  const p = resolveTemplateParams(item);
   const isLandscape = Number(item.width || 384) > Number(item.height || 384);
   const templateMetadata = getTemplateMetadata(templateId);
 
@@ -404,7 +390,7 @@ export const buildLabelTemplateMarkup = (item = {}, record = {}) => {
   let rawHtml = templateMetadata.html || '<div class="label-canvas-container"><div class="bound-box"><div class="auto-text">{{ text }}</div></div></div>';
   Object.entries(p).forEach(([key, val]) => {
     const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'g');
-    rawHtml = rawHtml.replace(regex, val);
+    rawHtml = rawHtml.replace(regex, () => val);
   });
   return rawHtml;
 };

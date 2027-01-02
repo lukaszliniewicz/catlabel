@@ -23,6 +23,16 @@ export default function TemplateSettings({ layout, onEject, onChangeParams, onPi
                 const value = activeTemplate.params[field.name] ?? field.default ?? '';
                 const handleParamChange = (val) => onChangeParams({ [field.name]: val });
 
+                if (field.type === 'boolean') {
+                  return (
+                    <label key={field.name} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                      <input type="checkbox" checked={value === true || value === 'true'}
+                        onChange={(e) => handleParamChange(e.target.checked)} className="size-4 accent-blue-700" />
+                      {field.label}
+                    </label>
+                  );
+                }
+
                 if (field.type === 'icon') {
                   return (
                     <div key={field.name}>

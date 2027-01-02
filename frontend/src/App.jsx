@@ -2,6 +2,7 @@ import React, { lazy, useEffect, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import Toolbar from './components/Toolbar';
 import CanvasArea from './components/CanvasArea';
+import CanvasCapture from './components/CanvasCapture';
 import PropertiesPanel from './components/PropertiesPanel';
 import DocumentHeader from './components/DocumentHeader';
 import DocumentRecovery from './components/DocumentRecovery';
@@ -93,6 +94,13 @@ function App() {
   }, [fetchFonts, isHeadless]);
 
   useEffect(() => {
+    if (isHeadless || !document.fonts) return;
+    const refresh = () => useStore.getState().refreshFonts();
+    document.fonts.addEventListener('loadingdone', refresh);
+    return () => document.fonts.removeEventListener('loadingdone', refresh);
+  }, [isHeadless]);
+
+  useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
 
@@ -124,6 +132,7 @@ function App() {
         <CanvasArea />
       </div>
       <PropertiesPanel />
+      <CanvasCapture />
       <DocumentStatus open={isStatusOpen} onClose={() => setIsStatusOpen(false)} onAttentionChange={setStatusNeedsAttention} />
       {pendingProjectLoad && <ProjectSwitchDialog />}
       {apiError && (

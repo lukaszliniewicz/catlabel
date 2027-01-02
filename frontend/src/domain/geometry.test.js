@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boundsOf, centreItem, fillLabel, itemBounds, outOfGroup, resizeItem, withDots } from './geometry';
+import { arrangeItems, boundsOf, centreItem, fillLabel, fitItems, isCutOff, itemBounds, outOfGroup, placeItem, resizeItem, withDots } from './geometry';
 
 const rect = extra => ({ id: 'rect', type: 'shape', shapeType: 'rect', x: 10, y: 20, width: 40, height: 20, ...extra });
 const near = value => expect.closeTo(value, 6);
@@ -50,4 +50,50 @@ test('filling the label neither thickens a line nor distorts a code', () => {
 test('elements stay where they are when their turned group is taken apart', () => {
   const group = { id: 'g', type: 'group', x: 100, y: 50, rotation: 90 };
   expect(outOfGroup({ id: 'c', x: 10, y: 20, rotation: 15 }, group)).toEqual({ x: near(80), y: near(60), rotation: 105 });
+});
+
+test('a new element lands inside the label, smaller if it has to be', () => {
+  const code = { type: 'qrcode', width: 120, height: 120 };
+  expect(placeItem(code, 384, 384)).toMatchObject({ x: 132, y: 132, width: 120, height: 120 });
+  const small = placeItem(code, 320, 96);
+  expect(small.width).toBeCloseTo(86.4);
+  expect(small.width).toBe(small.height);
+  expect(itemBounds(small).y).toBeGreaterThan(0);
+  expect(placeItem({ type: 'barcode', width: 200, height: 50 }, 96, 320)).toMatchObject({ width: near(86.4), height: 50 });
+  expect(placeItem({ type: 'text', text: 'Tea', size: 24, width: 320, height: 40 }, 320, 20)).toMatchObject({ x: 0, y: 0, width: 320, height: 20, size: 12 });
+  expect(placeItem({ type: 'shape', shapeType: 'line', width: 100, height: 4 }, 50, 50)).toMatchObject({ width: 45, height: 4, y: 25 });
+});
+
+test('a new element does not hide one that was added before it', () => {
+  const code = { type: 'qrcode', width: 120, height: 120 };
+  const first = placeItem(code, 384, 384);
+  const second = placeItem(code, 384, 384, [first]);
+  expect(second).toMatchObject({ x: 132, y: 148 });
+  expect(placeItem(code, 384, 384, [first, second])).toMatchObject({ y: 164 });
+});
+
+test('only what the label really cuts off is reported', () => {
+  expect(isCutOff(rect({ x: -15 }), 400, 200), 'a little over the edge').toBe(false);
+  expect(isCutOff(rect({ x: -25 }), 400, 200)).toBe(true);
+  expect(isCutOff(rect({ type: 'barcode', x: -2 }), 400, 200), 'a code needs its edges').toBe(true);
+  expect(isCutOff(rect({ type: 'barcode', x: -8, y: 0, width: 416, height: 200 }), 400, 200), 'even one that covers the label').toBe(true);
+  expect(isCutOff(rect({ type: 'image', x: -400, y: -400, width: 1200, height: 1200 }), 400, 200), 'a background').toBe(false);
+});
+
+test('fitting keeps the arrangement, and the size where there is room', () => {
+  const pair = [rect({ id: 'a', x: 380, y: 20 }), rect({ id: 'b', x: 380, y: 60 })];
+  expect(fitItems(pair, 400, 200)).toMatchObject([{ x: 360, y: 20, width: 40 }, { x: 360, y: 60, width: 40 }]);
+  const wide = [rect({ id: 'a', x: 0, y: 0 }), rect({ id: 'b', x: 760, y: 0 })];
+  expect(fitItems(wide, 400, 200)).toMatchObject([{ x: 0, width: 20, height: 10 }, { x: 380, width: 20, height: 10 }]);
+});
+
+test('elements line up by what is visible, and share the space between them', () => {
+  const row = [rect({ id: 'a', x: 0 }), rect({ id: 'b', x: 50, width: 20 }), rect({ id: 'c', x: 200 })];
+  const places = how => arrangeItems(row, how).map(({ x }) => x);
+  expect(places('left')).toEqual([0, 0, 0]);
+  expect(places('right')).toEqual([200, 220, 200]);
+  expect(places('centre')).toEqual([100, 110, 100]);
+  expect(places('across')).toEqual([0, 110, 200]);
+  const turned = rect({ id: 'turned', x: 100, rotation: 90 });
+  expect(itemBounds(arrangeItems([rect({ x: 0 }), turned], 'left')[1]).x).toBeCloseTo(0);
 });

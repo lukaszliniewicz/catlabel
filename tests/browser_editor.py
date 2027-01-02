@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import unittest
 
 from PIL import Image
@@ -102,7 +103,7 @@ class EditorTests(EditorTestCase):
         page.get_by_role("button", name="Add text").click()
         page.get_by_role("button", name="QR code", exact=True).click()
         page.get_by_role("button", name="Text: Text").press("Shift+Space")
-        page.get_by_role("button", name="Group", exact=True).click()
+        page.get_by_label("Group", exact=True).click()
         page.get_by_role("tab", name="Canvas and printer").click()
         page.get_by_role("button", name="Duplicate page").click()
         page.get_by_role("tab", name="Batch data").click()
@@ -155,6 +156,112 @@ class EditorTests(EditorTestCase):
         expect(page.get_by_text("was kept in this browser")).to_be_visible()
         page.get_by_role("button", name="Discard", exact=True).click()
         expect(page.get_by_text("was kept in this browser")).to_be_hidden()
+
+    def test_text_follows_its_box_until_somebody_types_a_size(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Add text").click()
+        size, fit = page.get_by_label("Font size"), page.get_by_label("Fit to box")
+        before = float(size.input_value())
+        fit.check()
+        expect(size).not_to_have_value(f"{before:g}")
+        filled = float(size.input_value())
+        page.get_by_role("textbox", name="Content").fill(
+            "A much longer text that has to become smaller"
+        )
+        expect(size).not_to_have_value(f"{filled:g}")
+        self.assertLess(float(size.input_value()), filled)
+        self._type(size, "20")
+        size.press("Tab")
+        expect(fit).not_to_be_checked()
+        expect(size).to_have_value("20")
+
+    def test_an_added_date_is_that_of_the_day_it_is_printed(self) -> None:
+        page = self.page
+        content = page.get_by_role("textbox", name="Content")
+        page.get_by_role("button", name="Add date").click()
+        dialog = page.get_by_role("dialog", name="Add a date")
+        dialog.get_by_role("button", name="Days ahead").click()
+        dialog.get_by_label("Days from today").fill("7")
+        dialog.get_by_label("Format").select_option("DD/MM/YYYY")
+        dialog.get_by_role("button", name="Add to label").click()
+        expect(content).to_have_value("{{ $date+7 | DD/MM/YYYY }}")
+        page.get_by_role("button", name="Add date").click()
+        dialog.get_by_label("Use the date of the day it is printed").uncheck()
+        dialog.get_by_role("button", name="Add to label").click()
+        expect(content).to_have_value(re.compile(r"^\d{4}-\d\d-\d\d$"))
+
+    def test_a_broken_code_is_named_beside_the_rest_of_the_label(self) -> None:
+        page = self.page
+        page.get_by_role("tab", name="Element").click()
+        layout = page.get_by_label("Background layout HTML")
+        layout.fill(
+            "<p>HELLO</p><style>button { display: none !important }</style>"
+            "<div class='catlabel-code' data-type='barcode' data-format='ean13'"
+            " data-value='tea'></div>"
+        )
+        problem = page.get_by_role("alert").filter(has_text="label code")
+        expect(problem).to_be_visible()
+        expect(page.get_by_text("HELLO", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Undo")).to_be_visible()
+        layout.fill("<p>HELLO</p>")
+        expect(problem).to_be_hidden()
+
+    def test_a_code_says_when_it_will_not_print_well(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Barcode", exact=True).click()
+        content = page.get_by_label("Barcode data")
+        note = page.get_by_role("status").filter(
+            has_text=re.compile("may not scan|digits")
+        )
+        content.fill("TEA")
+        expect(note).to_be_hidden()
+        content.fill("A very long text that needs far too many narrow bars")
+        expect(note).to_contain_text("The bars are very thin")
+        page.get_by_label("Type").select_option("ean13")
+        expect(note).to_have_text("EAN-13 must be 12 or 13 digits")
+        content.fill("5901234123457")
+        expect(note).to_be_hidden()
+
+    def test_the_preview_shows_the_dots_with_and_without_dithering(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("tab", name="Canvas and printer").click()
+        page.get_by_role("button", name="Preview in black and white").click()
+        dialog = page.get_by_role("dialog", name="Preview in black and white")
+        picture = dialog.get_by_role("img", name="The label as the printer draws it")
+        expect(picture).to_be_visible()
+        before = picture.get_attribute("src")
+        dialog.get_by_label("Dithering").uncheck()
+        expect(picture).not_to_have_attribute("src", str(before))
+        colours = picture.evaluate(
+            """async image => {
+                await image.decode();
+                const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+                const context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+                return [...new Set(data.filter((_, index) => index % 4 === 0))].sort();
+            }"""
+        )
+        self.assertEqual(colours, [0, 255])
+        dialog.get_by_role("button", name="Close").click()
+        expect(page.get_by_label("Dithering")).not_to_be_checked()
+
+    def test_a_switch_of_a_template_can_be_turned_back_on(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Wizards").click()
+        page.get_by_role("button", name="Pantry / spice jar").click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_label("Top header text").fill("HEADER")
+        dialog.get_by_role("button", name=re.compile("Create|Generate|Add")).click()
+        header = page.get_by_text("HEADER", exact=True)
+        expect(header).to_be_visible()
+        page.get_by_role("tab", name="Element").click()
+        switch = page.get_by_label("Include top header")
+        switch.uncheck()
+        expect(header).to_be_hidden()
+        switch.check()
+        expect(header).to_be_visible()
 
 
 if __name__ == "__main__":

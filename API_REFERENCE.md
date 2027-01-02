@@ -88,8 +88,17 @@ entry; they do not inherit another page's HTML or template.
 | Group | `children`, containing its nested elements |
 
 The renderer uses `data` for barcode/QR contents, with `text` as a compatibility
-fallback. Placeholders such as `{{ sku }}` are substituted per record. Built-in
-date/time variables include `{{ $date }}`, `{{ $date+7 }}` and `{{ $time }}`.
+fallback. Placeholders such as `{{ sku }}` are substituted per record. A value is
+always text: in HTML its quotes and angle brackets are escaped, and a line break
+becomes `<br />`.
+
+`{{ $date }}`, `{{ $date+7 }}` and `{{ $time }}` give the date and time of the moment
+when a label is drawn. A format may follow, as in `{{ $date+7 | DD/MM/YYYY }}`, and a
+record may contain them too.
+
+Text with `fit_to_width: true` gets the largest `size` at which every record fits its
+box, whatever `size` the request gives. `batch_scale_mode: "individual"` fits each
+record by itself. Text without a `font` uses the default font of the settings.
 
 The direct-print routes accept a canvas object rather than requiring the full
 saved-document schema. Use the document structure above for new integrations;
@@ -103,7 +112,9 @@ canonical document field and does not disable the canvas layer.
 
 For auto-sized text or generated codes, use `.bound-box` around `.auto-text` or
 `.catlabel-code`. Give the wrapper its layout dimensions, and let `.auto-text`
-calculate its font size. For a single line, add `white-space: nowrap`.
+calculate its font size. Without a `.bound-box`, the text fills the nearest element
+that does not grow with it, or the whole label. For a single line, add
+`white-space: nowrap`. Use `style` attributes: `<style>` blocks are removed.
 
 This example is one entry inside `pageLayouts`:
 
@@ -185,6 +196,13 @@ the [resource limits](docs/resource-limits.md).
 `variables_sequence` belongs to the separate manual AI `set_batch_records` tool;
 it is not a field of this REST request. Generate the sequence in your client and
 send `variables_list`, or use the saved-design workflow through MCP.
+
+### `POST /api/print/preview`
+
+Required: `image` (a PNG, as for `/api/print/images`). Optional: `dither` (default
+`true`). It returns the label as a black and white PNG, one pixel for each dot, and
+prints nothing. Dithering turns shades into patterns of dots; the edges of text, lines
+and codes stay sharp.
 
 ### `POST /api/print/images`
 

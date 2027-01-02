@@ -37,6 +37,9 @@ We use a custom "3-Pass Rendering Pipeline" to guarantee text auto-scales perfec
    *(Note: You can freely use standard HTML outside of bound-boxes for decorative lines, e.g., `<div style="height: 2px; background: black;"></div>`)*
 3. Inside the bound-box, place `<div class="auto-text">`.
 4. Place your text or {{{{ variables }}}} inside the auto-text div.
+5. Style with `style` attributes only. `<style>` blocks are removed.
+
+DATES: `{{{{ $date }}}}`, `{{{{ $date+7 | DD/MM/YYYY }}}}` and `{{{{ $time }}}}` are filled in when the label is printed, in HTML and in text elements. Use them for "printed on" and "use by" dates instead of writing today's date.
 
 THERMAL PRINTING SAFETY & BACKGROUNDS:
 Avoid large, solid blocks of black background, as they cause thermal smudging. If you want a background pattern, use sparse, subtle CSS patterns (e.g., widely spaced radial-gradient dots).

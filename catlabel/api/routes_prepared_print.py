@@ -13,12 +13,14 @@ from pydantic import BaseModel, Field
 
 from ..core.resource_limits import (
     MAX_IMAGE_BYTES,
+    MAX_PRINT_COPIES,
     MAX_PRINT_JOBS,
+    MAX_RENDER_PIXELS,
     ResourceLimitError,
     validate_image_budget,
 )
 from ..rendering.image_payload import flatten_on_white
-from ..rendering.owned_decode import decode_owned
+from ..rendering.owned_decode import add_copies, decode_owned
 from ..services.prepared_prints import (
     PreparedPrintCapacityError,
     PreparedPrintConflict,
@@ -44,6 +46,8 @@ class PreparedPrintCommitRequest(BaseModel):
     split_mode: bool = Field(default=False, strict=True)
     is_rotated: bool = Field(default=False, strict=True)
     dither: bool = Field(default=True, strict=True)
+    copies: int = Field(default=1, strict=True, ge=1, le=MAX_PRINT_COPIES)
+    pages_per_record: int = Field(default=1, strict=True, ge=1)
 
 
 def _store(request: Request) -> PreparedPrintStore:
@@ -113,8 +117,10 @@ def _decode_prepared_png(
 
 
 async def _decode_lease_pages(
-    lease: PreparedPrintLease, *, rotate: bool
+    lease: PreparedPrintLease, *, rotate: bool, copies: int, pages_per_record: int
 ) -> list[Image.Image]:
+    if len(lease.page_paths) * copies > MAX_PRINT_JOBS:
+        raise ResourceLimitError(f"The print has more than {MAX_PRINT_JOBS} labels.")
     images: list[Image.Image] = []
     pixels = 0
     try:
@@ -136,7 +142,9 @@ async def _decode_lease_pages(
             image = decoded[0]
             images.append(image)
             pixels += image.width * image.height
-        return images
+        if pixels * copies > MAX_RENDER_PIXELS:
+            raise ResourceLimitError("The copies are too large to print together.")
+        return await decode_owned(lambda: add_copies(images, pages_per_record, copies))
     except BaseException:
         for image in images:
             with suppress(Exception):
@@ -206,7 +214,12 @@ async def commit_prepared_print(
 
     async def prepare() -> list[Image.Image]:
         try:
-            return await _decode_lease_pages(lease, rotate=body.is_rotated)
+            return await _decode_lease_pages(
+                lease,
+                rotate=body.is_rotated,
+                copies=body.copies,
+                pages_per_record=body.pages_per_record,
+            )
         except ResourceLimitError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except PreparedPrintInvalidImage as exc:

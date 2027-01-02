@@ -1,8 +1,7 @@
-import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
+import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates } from '../../domain/normalization';
 import { cloneItem } from '../../domain/items';
-import { boundsOf, itemBounds, outOfGroup, scaleItem } from '../../domain/geometry';
-import { normalizePageIndex } from '../../utils/canvasPages';
-import { calculateAutoFitItem } from '../../utils/rendering';
+import { arrangeItems, boundsOf, fitItems, itemBounds, outOfGroup, placeItem, scaleItem } from '../../domain/geometry';
+import { getPageItems, normalizePageIndex } from '../../utils/canvasPages';
 import { newId } from '../../utils/newId';
 import { restoreStep } from '../history';
 
@@ -193,6 +192,7 @@ export const createDocumentSlice = (set, get) => ({
   hydrateCanvasState: (canvasState, options = {}) => set(
     (state) => ({
       ...buildCanvasDocumentPatch(canvasState, state),
+      ...(options.resetHistory ? { zoomScale: null } : {}),
       ...(options.currentProjectId !== undefined
         ? { currentProjectId: options.currentProjectId }
         : {}),
@@ -218,8 +218,7 @@ export const createDocumentSlice = (set, get) => ({
       isRotated,
       splitMode,
       canvasBorder: preset.border || 'none',
-      pageLayouts: rebuildTemplates(state.pageLayouts, nextCanvasWidth, nextCanvasHeight),
-      items: recalcAutoFit(state.items, state.batchRecords)
+      pageLayouts: rebuildTemplates(state.pageLayouts, nextCanvasWidth, nextCanvasHeight)
     };
   }),
   setIsRotated: (val) => {
@@ -231,12 +230,12 @@ export const createDocumentSlice = (set, get) => ({
   setCanvasBorder: (val) => set({ canvasBorder: val }),
   setCanvasBorderThickness: (val) => set({ canvasBorderThickness: val }),
   setSplitMode: (val) => set({ splitMode: val }),
-  setItems: (items) => set((state) => ({
-    items: recalcAutoFit(items, state.batchRecords),
+  setItems: (items) => set({
+    items,
     selectedId: null,
     selectedIds: [],
     selectedPagesForPrint: []
-  })),
+  }),
   clearCanvas: () => set({
     items: [],
     selectedId: null,
@@ -257,9 +256,46 @@ export const createDocumentSlice = (set, get) => ({
       currentPage: normalizePageIndex(nextItem.pageIndex)
     };
   }),
+  /** Add a new element in the middle of the label and open its settings. */
+  insertItem: (element) => {
+    const { items, currentPage, canvasWidth, canvasHeight, addItem, showElementSettings } = get();
+    addItem({ ...placeItem(element, canvasWidth, canvasHeight, getPageItems(items, currentPage)), id: newId() });
+    showElementSettings();
+  },
   addItems: (items) => set((state) => {
     const last = items.at(-1);
     return last ? { items: [...state.items, ...items], selectedId: last.id, selectedIds: [last.id] } : state;
+  }),
+  clipboard: { items: [], dpi: 203 },
+  copySelected: () => set((state) => {
+    const items = state.items.filter((item) => state.selectedIds.includes(item.id));
+    return items.length ? { clipboard: { items, dpi: state.currentDpi } } : state;
+  }),
+  paste: () => {
+    const { clipboard, currentDpi, insertCopies } = get();
+    insertCopies(clipboard.items.map((item) => scaleItem(item, currentDpi / clipboard.dpi)));
+  },
+  duplicateSelected: () => {
+    const { items, selectedIds, insertCopies } = get();
+    insertCopies(items.filter((item) => selectedIds.includes(item.id)));
+  },
+  /** Add copies to the label in view and select them, moved aside if they would hide an element. */
+  insertCopies: (originals) => set((state) => {
+    if (!originals.length) return state;
+    const onPage = getPageItems(state.items, state.currentPage);
+    let shift = 0;
+    while (onPage.some(({ x, y }) => x === originals[0].x + shift && y === originals[0].y + shift)) shift += 16;
+    const copies = originals.map((item) => cloneItem(item, { x: item.x + shift, y: item.y + shift, pageIndex: state.currentPage }));
+    return { items: [...state.items, ...copies], selectedIds: copies.map(({ id }) => id), selectedId: copies.at(-1).id };
+  }),
+  arrangeSelected: (how) => set((state) => {
+    const arranged = arrangeItems(state.items.filter((item) => state.selectedIds.includes(item.id)), how);
+    return { items: state.items.map((item) => arranged.find(({ id }) => id === item.id) ?? item) };
+  }),
+  /** Bring everything on a page inside the label and keep its arrangement. */
+  fitPage: (pageIndex) => set((state) => {
+    const fitted = fitItems(getPageItems(state.items, pageIndex), state.canvasWidth, state.canvasHeight);
+    return { items: state.items.map((item) => fitted.find(({ id }) => id === item.id) ?? item) };
   }),
   duplicateItem: (id, copies, gapMm) => set((state) => {
     const itemToClone = state.items.find(i => i.id === id);
@@ -306,18 +342,7 @@ export const createDocumentSlice = (set, get) => ({
   }),
   updateItem: (id, newAttrs) => set((state) => {
     if (!state.items.some(item => item.id === id)) return state;
-    const newItems = state.items.map((item) => {
-      if (item.id === id) {
-        const updatedItem = { ...item, ...newAttrs };
-        if (updatedItem.fit_to_width) {
-          return calculateAutoFitItem(updatedItem, state.batchRecords);
-        }
-        return updatedItem;
-      }
-      return item;
-    });
-
-    return { items: newItems };
+    return { items: state.items.map((item) => item.id === id ? { ...item, ...newAttrs } : item) };
   }),
   moveItemZ: (dir) => set((state) => {
     if (!state.selectedId) return state;
@@ -438,8 +463,7 @@ export const createDocumentSlice = (set, get) => ({
       canvasWidth: nextWidth,
       canvasHeight: nextHeight,
       isRotated: Boolean(isRotated),
-      pageLayouts: rebuildTemplates(state.pageLayouts, nextWidth, nextHeight),
-      items: recalcAutoFit(state.items, state.batchRecords)
+      pageLayouts: rebuildTemplates(state.pageLayouts, nextWidth, nextHeight)
     };
   }),
   setCanvasSize: (width, height) => get().setCanvasGeometry(width, height, get().isRotated)

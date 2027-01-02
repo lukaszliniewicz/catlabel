@@ -388,7 +388,8 @@
         "name": "exp_date",
         "label": "Expiration date",
         "type": "date",
-        "default": "2025-12-31"
+        "required": true,
+        "default": ""
       },
       {
         "name": "made_date",

@@ -1,3 +1,4 @@
+import { fontName } from '../../domain/fonts';
 import React, { useId } from 'react';
 import { useStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
@@ -35,12 +36,12 @@ export default function GlobalDefaults({ localSettings, setLocalSettings }) {
           <select id={`${tabId}-default-font`} name="default_font" value={localSettings.default_font || 'RobotoCondensed.ttf'} onChange={(e) => setLocalSettings({ ...localSettings, default_font: e.target.value })} className={inputClass}>
             <option value="arial.ttf">System Arial</option>
             {fonts.map(f => (
-              <option key={f.id} value={f.name}>{f.name.split('.')[0]}</option>
+              <option key={f.id} value={f.name}>{fontName(f.name)}</option>
             ))}
           </select>
           <FileUploadButton label="Upload custom font" accept=".ttf,.otf" className="min-h-11 min-w-11 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 px-3 hover:bg-neutral-200 dark:hover:bg-neutral-700" onChange={event => { if (event.target.files[0]) uploadFont(event.target.files[0]); }}><Plus size={16} /></FileUploadButton>
         </div>
-        <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">Applies to all newly created text items.</p>
+        <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">Used for new text, for HTML, and for text without a font of its own.</p>
       </div>
       {saveStatus === 'failed' && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{saveError}</p>}
       <p role="status" aria-live="polite">{saveStatus === 'saved' && !draftChanged ? 'Global defaults saved.' : draftChanged ? 'Unsaved default changes' : ''}</p>

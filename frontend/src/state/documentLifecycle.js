@@ -9,6 +9,10 @@ export const documentSnapshot = (state) => Object.fromEntries(
   DOCUMENT_KEYS.map(key => [key, state[key]])
 );
 
+// A design that was only measured again is still the same one, also for a save that began before.
+const measuredFrom = new WeakMap();
+const original = (value) => measuredFrom.get(value) ?? value;
+
 export const withDocumentLifecycle = (config) => (set, get, api) => {
   let baseline;
   const update = (args, replace, options = {}) => {
@@ -20,17 +24,23 @@ export const withDocumentLifecycle = (config) => (set, get, api) => {
     const replacement = options.document === 'replace' || replace;
     const detached = options.document === 'detach';
     if (detached) baseline = null;
+    const isRemeasured = options.document === 'remeasured';
+    if (isRemeasured) {
+      for (const key of ['items', 'pageLayouts']) {
+        if (previous[key] !== next[key]) measuredFrom.set(next[key], original(previous[key]));
+      }
+    }
     if (replacement) baseline = documentSnapshot(next);
     if (options.savedDocument) baseline = options.savedDocument;
     if (options.dirty) baseline = null;
-    const dirty = !baseline || DOCUMENT_KEYS.some(key => baseline[key] !== next[key]);
+    const dirty = !baseline || DOCUMENT_KEYS.some(key => original(baseline[key]) !== original(next[key]));
     const sessionChanged = replacement || detached;
     const isCompared = sessionChanged || options.savedDocument || options.dirty
       || (changed && next.saveStatus !== 'saving');
     const saveStatus = isCompared ? (dirty ? 'dirty' : 'saved') : next.saveStatus;
     set({ ...patch,
       documentSessionId: (previous.documentSessionId || 0) + Number(sessionChanged),
-      documentRevision: (previous.documentRevision || 0) + Number(changed || sessionChanged),
+      documentRevision: (previous.documentRevision || 0) + Number((changed && !isRemeasured) || sessionChanged),
       isDocumentDirty: dirty,
       saveStatus
     }, replace);

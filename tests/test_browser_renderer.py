@@ -513,7 +513,7 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
         with factory.patch_import():
             images = await renderer.render({}, [{}])
             images[0].close()
-            self.assertEqual(factory.pages[-1].default_timeout, 30_250)
+            self.assertEqual(factory.pages[-1].default_timeout, 30_000)
             await renderer.close()
 
         gate = asyncio.Event()
@@ -521,10 +521,9 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
         renderer = template.BrowserRenderer()
         with (
             factory.patch_import(),
-            patch.object(template, "RENDER_BASE_TIMEOUT_SECONDS", 5.0),
-            patch.object(template, "RENDER_PER_JOB_TIMEOUT_SECONDS", 0.0),
+            patch.object(template, "RENDER_IDLE_SECONDS", 5.0),
         ):
-            factory.outputs = [_png(), _png()]
+            factory.outputs = [_png()]
             active = [
                 asyncio.create_task(renderer.render({}, [{}], copies=2))
                 for _ in range(2)
@@ -533,12 +532,17 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(factory.started.get(), 1)
             # Only the queued job gets the short deadline. The blocked active
             # jobs must not race that timeout on a busy check runner.
-            with patch.object(template, "RENDER_BASE_TIMEOUT_SECONDS", 0.02):
+            with patch.object(template, "MAX_RENDER_SECONDS", 0.02):
                 queued = asyncio.create_task(renderer.render({}, [{}]))
                 with self.assertRaises(TimeoutError):
                     await asyncio.wait_for(queued, 1)
             self.assertEqual(len(factory.contexts), 2)
             self.assertEqual(renderer._admitted, 2)
+            with patch.object(template, "RENDER_IDLE_SECONDS", 0.02):
+                patient = asyncio.create_task(renderer.render({}, [{}]))
+                await asyncio.sleep(0.1)
+            self.assertFalse(patient.done(), "a busy renderer is not a stuck one")
+            active.append(patient)
             gate.set()
             images_sets = await asyncio.gather(*active)
             for images in images_sets:
@@ -768,15 +772,8 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
                     wait_gate=asyncio.Event(), context_close_gate=close_gate
                 )
                 renderer = template.BrowserRenderer(request_cleanup_budget_seconds=0.12)
-                constants = (
-                    patch.object(
-                        template,
-                        "RENDER_BASE_TIMEOUT_SECONDS",
-                        2.0,
-                    ),
-                    patch.object(template, "RENDER_PER_JOB_TIMEOUT_SECONDS", 0.0),
-                )
-                with factory.patch_import(), constants[0], constants[1]:
+                idle = patch.object(template, "RENDER_IDLE_SECONDS", 2.0)
+                with factory.patch_import(), idle:
                     request = asyncio.create_task(renderer.render({}, [{}]))
                     await asyncio.wait_for(factory.started.get(), 1)
                     owned_job = next(iter(renderer._jobs)).task
@@ -794,7 +791,7 @@ class BrowserRendererTests(unittest.IsolatedAsyncioTestCase):
                     if use_timeout:
                         self.assertEqual(
                             str(raised.exception),
-                            "Preparing 1 label took longer than 2 seconds.",
+                            "Preparing 1 label stopped making progress.",
                         )
                     elapsed = asyncio.get_running_loop().time() - start
                     self.assertLess(elapsed, 0.3)

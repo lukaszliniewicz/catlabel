@@ -1,6 +1,6 @@
 import { resolveDpi } from '../../domain/document';
 import { scaleItem } from '../../domain/geometry';
-import { rebuildTemplates, recalcAutoFit } from '../../domain/normalization';
+import { rebuildTemplates } from '../../domain/normalization';
 import { apiJson } from '../../utils/apiClient';
 import {
   asModel, changedPrinterSettings, isDiscoveredPrinter, isPrinterProfile, isPrinterScanResponse,
@@ -278,7 +278,7 @@ export const createPrinterSlice = (set, get) => ({
       canvasHeight: newH,
       isRotated: rot,
       canvasBorder: border,
-      items: recalcAutoFit(nextItems, currentState.batchRecords),
+      items: nextItems,
       pageLayouts: rebuildTemplates(currentState.pageLayouts, newW, newH)
     }, false, isUntouched ? { history: 'reset', document: 'replace' } : {});
 

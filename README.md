@@ -160,15 +160,20 @@ not currently implemented.
 ## What you can make
 
 - **Visual labels:** text, QR codes, barcodes, icons, images and shapes; drag,
-  resize, align, group and reorder elements. Millimetre controls help keep the
-  design matched to the paper. Upload your own fonts and import PDF pages.
+  resize, align, group and reorder elements. Shift-click or draw a box to select
+  several. Ctrl+C, X, V, D and A work as usual, and Alt drags without snapping.
+  Millimetre controls help keep the design matched to the paper. Upload your own fonts and import PDF pages.
 - **Reusable layouts:** shipping/address labels, price tags, inventory/IT asset
   labels and date tools, with saved projects, folders and JSON export/import.
 - **Batch labels:** put `{{ product_name }}` or `{{ sku }}` in text, codes or
   HTML, then populate the Batch Data tab from CSV, a table, number sequences or
-  a matrix of combinations.
+  a matrix of combinations. `{{ $date+7 | DD/MM/YYYY }}` prints the date a week from
+  the day of printing; the date tool writes it for you.
 - **HTML/CSS designs:** compose sanitized layouts alongside canvas elements.
   Auto-fitting text and dynamic code elements make dense labels easier to build.
+- **Sharp output:** barcodes and QR codes are drawn in whole printer dots, and the
+  editor says when their bars become too thin to scan. A black and white preview shows
+  photos as the printer draws them, with and without dithering.
 - **Printer profiles:** save the darkness, feed, speed and paper mode for each
   printer. Only the controls that a printer really uses are shown.
 - **Long or oversized layouts:** rotate a continuous-roll design for a banner,

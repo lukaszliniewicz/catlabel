@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import HeadlessPage from './components/HeadlessPage';
+import { usePreparedDocument } from './rendering/usePreparedDocument';
 import { useStore } from './store';
 import { getPageIndices } from './utils/canvasPages';
+import { describeFailure } from './rendering/readiness';
 import { getPrintJobCount, getRenderPixelCount, MAX_PRINT_JOBS, MAX_RENDER_PIXELS } from './utils/batchData';
 
 
@@ -12,9 +14,11 @@ export default function HeadlessRenderer() {
     window.__CATLABEL_HEADLESS_VERSION__ = 1;
     window.__CATLABEL_RENDER_STREAM_VERSION__ = 1;
     let active = true;
-    useStore.getState().fetchFonts().then((loaded) => {
+    // The default font is one of the settings.
+    const { fetchFonts, fetchSettings } = useStore.getState();
+    Promise.all([fetchFonts(), fetchSettings()]).then((loaded) => {
       if (!active) return;
-      if (loaded === false) setFontError(new Error('Label fonts could not be loaded.'));
+      if (loaded.includes(false)) setFontError(new Error('The fonts for the label could not be loaded.'));
       setFontsReady(true);
     });
     return () => { active = false; };
@@ -37,6 +41,8 @@ export default function HeadlessRenderer() {
 
   return payload && fontsReady ? <HeadlessJob payload={payload} initialError={fontError} /> : null;
 }
+
+const NO_DESIGN = {};
 
 function HeadlessJob({ payload, initialError }) {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -72,8 +78,6 @@ function HeadlessJob({ payload, initialError }) {
     }
   }, []);
 
-
-
   const renderPlan = useMemo(() => {
     if (initialError) return { jobs: [], error: initialError };
     if (!payload) return { jobs: [], error: null };
@@ -81,10 +85,9 @@ function HeadlessJob({ payload, initialError }) {
     const canvasState = payload.canvas_state || {};
     const pages = getPageIndices(canvasState, { includeCurrent: false });
     const variablesCollection = payload.variables_collection?.length ? payload.variables_collection : [{}];
-    const copies = Math.max(1, Number(payload.copies) || 1);
     const jobCount = getPrintJobCount({
       records: variablesCollection.length,
-      copies,
+      copies: 1,
       pages: pages.length
     });
 
@@ -110,15 +113,7 @@ function HeadlessJob({ payload, initialError }) {
 
     const jobs = [];
     variablesCollection.forEach((record, recordIndex) => {
-      for (let copyIndex = 0; copyIndex < copies; copyIndex += 1) {
-        pages.forEach((pageIndex) => {
-          jobs.push({
-            id: `job-${recordIndex}-${copyIndex}-${pageIndex}`,
-            pageIndex,
-            record
-          });
-        });
-      }
+      pages.forEach((pageIndex) => jobs.push({ id: `job-${recordIndex}-${pageIndex}`, recordIndex, pageIndex, record }));
     });
 
     return { jobs, error: null };
@@ -178,25 +173,29 @@ function HeadlessJob({ payload, initialError }) {
     setCurrentIndex((idx) => idx + 1);
   }, [currentIndex, markDone, payload.stream_output, renderJobs.length]);
 
-  const handlePageError = useCallback((error) => {
+  const handleError = useCallback((error) => {
     if (completedRef.current) return;
     completedRef.current = true;
     markDone([], error);
   }, [markDone]);
 
+  const activeJob = renderJobs[currentIndex];
+  const handlePageError = useCallback((error) => {
+    handleError(describeFailure(error, activeJob, payload.variables_collection?.length));
+  }, [activeJob, handleError, payload.variables_collection]);
+
+  const prepared = usePreparedDocument(activeJob ? payload.canvas_state || NO_DESIGN : null, payload.variables_collection, handleError);
+
   if (!payload || renderJobs.length === 0) {
     return null;
   }
 
-  const canvasState = payload.canvas_state || {};
-  const activeJob = renderJobs[currentIndex];
-
   return (
     <div style={{ position: 'absolute', top: '-9999px', left: '-9999px', pointerEvents: 'none' }}>
-      {activeJob && (
+      {prepared && activeJob && (
         <HeadlessPage
           key={activeJob.id}
-          state={canvasState}
+          state={prepared}
           record={activeJob.record}
           pageIndex={activeJob.pageIndex}
           onReady={handlePageReady}

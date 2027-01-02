@@ -1,17 +1,19 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import CanvasPagePreview from './CanvasPagePreview';
-import CanvasCapture from './CanvasCapture';
 import useCanvasKeyboard from './useCanvasKeyboard';
-import useCanvasInteractions, { WORKSPACE_PAD, followPointer } from './useCanvasInteractions';
+import useCanvasInteractions, { followPointer } from './useCanvasInteractions';
+import { currentZoom } from '../domain/zoom';
 import { isTurned, labelFit, printWidthPx } from '../domain/labelFit';
 import { getPageIndices, getPageItems, getPageLayout } from '../utils/canvasPages';
+
+// The name of a label and its buttons stand above it.
+const PAGE_HEADER_PX = 52;
 
 export default function CanvasArea() {
   const {
     items,
-    selectedId,
     selectedIds,
     selectItem,
     selectItems,
@@ -19,8 +21,9 @@ export default function CanvasArea() {
     moveSelectedItems,
     canvasWidth,
     canvasHeight,
-    zoomScale: userZoomScale,
-    isNarrowLayout,
+    zoomScale,
+    setZoomScale,
+    setViewSize,
     canvasBorder,
     canvasBorderThickness,
     settings,
@@ -40,7 +43,6 @@ export default function CanvasArea() {
     batchRecords
   } = useStore(useShallow((state) => ({
     items: state.items,
-    selectedId: state.selectedId,
     selectedIds: state.selectedIds,
     selectItem: state.selectItem,
     selectItems: state.selectItems,
@@ -48,8 +50,9 @@ export default function CanvasArea() {
     moveSelectedItems: state.moveSelectedItems,
     canvasWidth: state.canvasWidth,
     canvasHeight: state.canvasHeight,
-    zoomScale: state.zoomScale,
-    isNarrowLayout: state.isNarrowLayout,
+    zoomScale: currentZoom(state),
+    setZoomScale: state.setZoomScale,
+    setViewSize: state.setViewSize,
     canvasBorder: state.canvasBorder,
     canvasBorderThickness: state.canvasBorderThickness,
     settings: state.settings,
@@ -71,21 +74,45 @@ export default function CanvasArea() {
 
   const isPanning = useCanvasKeyboard();
   const containerRef = useRef(null);
-  const [availableWidth, setAvailableWidth] = useState(0);
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
     const measure = () => {
       const style = getComputedStyle(container);
-      setAvailableWidth(container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+      const inner = (size, ...sides) => size - sides.reduce((sum, side) => sum + parseFloat(style[side]), 0);
+      setViewSize(inner(container.clientWidth, 'paddingLeft', 'paddingRight'),
+        inner(container.clientHeight, 'paddingTop', 'paddingBottom') - PAGE_HEADER_PX);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
-  const fitScale = isNarrowLayout && availableWidth > 0 ? Math.min(1, availableWidth / (canvasWidth + WORKSPACE_PAD * 2)) : 1;
-  const zoomScale = userZoomScale * fitScale;
+  }, [setViewSize]);
+
+  // Zooming with the wheel keeps the spot under the pointer where it is.
+  const wheelSpot = useRef(null);
+  useEffect(() => {
+    const container = containerRef.current;
+    const zoomWithWheel = event => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const zoom = currentZoom(useStore.getState());
+      const page = event.target.closest('[data-label-page]');
+      const box = page?.getBoundingClientRect();
+      wheelSpot.current = page && { page, clientX: event.clientX, clientY: event.clientY,
+        x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
+      // A mouse wheel reports about 100 per notch and a touchpad a few at a time.
+      setZoomScale(zoom * Math.exp(-Math.max(-100, Math.min(100, event.deltaY)) * 0.002));
+    };
+    container.addEventListener('wheel', zoomWithWheel, { passive: false });
+    return () => container.removeEventListener('wheel', zoomWithWheel);
+  }, [setZoomScale]);
+  useLayoutEffect(() => {
+    const spot = wheelSpot.current;
+    wheelSpot.current = null;
+    if (!spot) return;
+    const box = spot.page.getBoundingClientRect();
+    containerRef.current.scrollBy(box.left + spot.x * zoomScale - spot.clientX, box.top + spot.y * zoomScale - spot.clientY);
+  }, [zoomScale]);
   const cvThick = canvasBorderThickness || 4;
 
   const dotsPerMm = (currentDpi || settings.default_dpi || 203) / 25.4;
@@ -100,8 +127,6 @@ export default function CanvasArea() {
   
   const pages = getPageIndices({ items, pageLayouts, currentPage });
   
-  const selectedItem = items.find((item) => item.id === selectedId);
-
   const interactions = useCanvasInteractions({
     items, selectedIds, currentPage, canvasWidth, canvasHeight, zoomScale, isPanning, updateItem, moveSelectedItems, setCurrentPage, selectItem, selectItems
   });
@@ -121,7 +146,7 @@ export default function CanvasArea() {
     <div 
       ref={containerRef}
       onPointerDown={pan}
-      className={`flex-1 flex flex-col items-center p-2 sm:p-8 bg-neutral-100 dark:bg-neutral-900 transition-colors duration-300 gap-8 overflow-auto ${isPanning ? 'cursor-grab select-none active:cursor-grabbing' : ''}`}
+      className={`flex-1 flex flex-col items-center p-2 sm:p-8 bg-neutral-100 dark:bg-neutral-900 transition-colors duration-300 gap-8 overflow-auto [scrollbar-gutter:stable] ${isPanning ? 'cursor-grab select-none active:cursor-grabbing' : ''}`}
     >
       <div className="flex flex-col self-start mx-auto gap-10 min-h-max min-w-max pb-16">
         {visibleRecords.map((record, rIdx) => (
@@ -144,7 +169,7 @@ export default function CanvasArea() {
                 <CanvasPagePreview key={`${rIdx}-${pageIndex}`} pageIndex={pageIndex} pageNumber={pageIdx + 1} pageCount={pages.length}
                   pageItems={pageItems} layout={layout} record={record} isActive={isActive} showControls={showControls}
                   isSelectedForPrint={isSelectedForPrint} rootRef={containerRef}
-                  view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode: showsJoins, isRotated: runsAlong, printPx, marginPx, selectedIds, selectedItem }}
+                  view={{ canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode: showsJoins, isRotated: runsAlong, printPx, marginPx, selectedIds }}
                   interactions={{ isPanning, ...interactions }}
                   actions={{ setCurrentPage, togglePageForPrint, printPages, deletePage }} />
               );
@@ -160,9 +185,7 @@ export default function CanvasArea() {
         Add a label
       </button>
 
-      <p className="text-sm text-neutral-600 dark:text-neutral-400">Hold Space and drag to move around.</p>
-
-      <CanvasCapture />
+      <p className="text-sm text-neutral-600 dark:text-neutral-400 pointer-coarse:hidden">Hold Space and drag to move around. Hold Ctrl and scroll to zoom.</p>
     </div>
   );
 }

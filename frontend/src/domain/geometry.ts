@@ -1,5 +1,8 @@
 import type { CanvasItem } from './document';
 
+/** The empty space around a label, where elements can be parked or selected from. */
+export const WORKSPACE_PAD = 40;
+
 export interface Box { x: number; y: number; width: number; height: number }
 
 const finite = (value: unknown, fallback: number): number => {
@@ -143,4 +146,70 @@ export const fillLabel = (item: CanvasItem, width: number, height: number): Canv
 const sizeOf = (item: CanvasItem): { width: number; height: number } => {
   const { width, height } = localBox(item);
   return { width, height };
+};
+
+/** Put a new element in the middle of the label, no larger than the label and clear of what lies there. */
+export const placeItem = (item: CanvasItem, width: number, height: number, others: CanvasItem[] = []): CanvasItem => {
+  const box = localBox(item);
+  const isFullWidth = item.type === 'text' || item.type === 'html';
+  // Anything else gets a margin, because codes do not scan without one.
+  const room = isFullWidth ? 1 : 0.9;
+  const across = Math.min(1, width * room / box.width), down = Math.min(1, height * room / box.height);
+  const sized = keepsShape(item) ? scaleItem(item, Math.min(across, down)) : { ...item, width: box.width * across };
+  if (!keepsShape(item) && !isLine(item)) {
+    if (item.height) sized.height = box.height * down;
+    if (item.size) sized.size = finite(item.size, 12) * down;
+  }
+  const placed = { ...sized, ...centreItem(sized, width, height) };
+  const step = 16, bottom = height - localBox(placed).height;
+  while (placed.y + step <= bottom && others.some(other => other.x === placed.x && other.y === placed.y)) placed.y += step;
+  return placed;
+};
+
+const isCode = (item: CanvasItem): boolean => item.type === 'qrcode' || item.type === 'barcode';
+
+/** Say whether the label cuts off so much of an element that it cannot be meant. */
+export const isCutOff = (item: CanvasItem, width: number, height: number): boolean => {
+  const box = itemBounds(item);
+  const visible = Math.max(0, Math.min(width, box.x + box.width) - Math.max(0, box.x))
+    * Math.max(0, Math.min(height, box.y + box.height) - Math.max(0, box.y));
+  // A code is useless without its edge. A picture may be larger than the label that it covers.
+  if (isCode(item)) return visible < box.width * box.height * 0.99;
+  return visible < box.width * box.height * 0.5 && visible < width * height * 0.9;
+};
+
+/** Bring elements inside the label together, making them smaller only if they have to be. */
+export const fitItems = (items: CanvasItem[], width: number, height: number): CanvasItem[] => {
+  const start = boundsOf(items);
+  const scale = Math.min(1, width / start.width, height / start.height);
+  const inside = (at: number, size: number, span: number): number => Math.max(0, Math.min(at, span - size * scale));
+  const left = inside(start.x, start.width, width), top = inside(start.y, start.height, height);
+  return items.map(item => ({
+    ...scaleItem(item, scale),
+    x: left + (finite(item.x, 0) - start.x) * scale,
+    y: top + (finite(item.y, 0) - start.y) * scale,
+  }));
+};
+
+export type Arrangement = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom' | 'across' | 'down';
+
+/** Line elements up with each other, or leave equal gaps between them. */
+export const arrangeItems = (items: CanvasItem[], how: Arrangement): CanvasItem[] => {
+  const whole = boundsOf(items);
+  const isAcross = ['left', 'centre', 'right', 'across'].includes(how);
+  const [at, size] = isAcross ? ['x', 'width'] as const : ['y', 'height'] as const;
+  const move = (item: CanvasItem, target: number): CanvasItem => ({ ...item, [at]: finite(item[at], 0) + target - itemBounds(item)[at] });
+  if (how === 'across' || how === 'down') {
+    const order = [...items].sort((a, b) => itemBounds(a)[at] - itemBounds(b)[at]);
+    const gap = (whole[size] - order.reduce((sum, item) => sum + itemBounds(item)[size], 0)) / Math.max(1, items.length - 1);
+    let next = whole[at];
+    const targets = new Map(order.map(item => {
+      const target = next;
+      next += itemBounds(item)[size] + gap;
+      return [item.id, target];
+    }));
+    return items.map(item => move(item, targets.get(item.id) ?? itemBounds(item)[at]));
+  }
+  const share = { left: 0, top: 0, centre: 0.5, middle: 0.5, right: 1, bottom: 1 }[how];
+  return items.map(item => move(item, whole[at] + (whole[size] - itemBounds(item)[size]) * share));
 };

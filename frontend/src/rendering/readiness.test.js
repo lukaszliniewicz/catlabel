@@ -42,6 +42,7 @@ test('image failure and deadline reject, and cancelled loads cannot complete lat
     const failed = expect(loadRenderImage('broken')).rejects.toThrow('could not be loaded');
     images[0].onerror();
     await failed;
+    await expect(loadRenderImage('https://%')).rejects.toThrow('Pictures from websites');
     const timed = expect(loadRenderImage('slow')).rejects.toThrow('8 seconds');
     await vi.advanceTimersByTimeAsync(8_000);
     await timed;

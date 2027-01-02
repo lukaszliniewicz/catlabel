@@ -39,13 +39,14 @@ class CanvasTests(EditorTestCase):
         *items: dict[str, Any],
         page: Page | None = None,
         record: dict[str, str] | None = None,
+        size: tuple[int, int] = (384, 384),
     ) -> None:
         page = page or self.page
         document = {
             "document_version": 1,
             "dpi": 203,
-            "width": 384,
-            "height": 384,
+            "width": size[0],
+            "height": size[1],
             "items": list(items),
             "pageLayouts": [],
             "batchRecords": [record or {}],
@@ -58,11 +59,26 @@ class CanvasTests(EditorTestCase):
         page.reload()
         page.get_by_role("button", name="Start designing").click()
         page.get_by_role("button", name="Recover", exact=True).click()
+        if size == (384, 384):
+            self._zoom_to(page, 100)
         canvas = page.locator("canvas").first
         canvas.scroll_into_view_if_needed()
         place = canvas.bounding_box()
         assert place is not None
         self.left, self.top = place["x"] + PAD, place["y"] + PAD
+
+    def _zoom(self, page: Page) -> int:
+        fit = page.get_by_role("button", name="Show the whole label")
+        return int(fit.inner_text().rstrip("%"))
+
+    def _zoom_to(self, page: Page, percent: int) -> None:
+        for _ in range(20):
+            zoom = self._zoom(page)
+            if zoom == percent:
+                return
+            name = "Zoom in" if zoom < percent else "Zoom out"
+            page.get_by_role("button", name=name).click()
+        self.fail(f"The zoom never came to {percent}%")
 
     def _items(self, page: Page | None = None) -> dict[str, dict[str, Any]]:
         """Read the design from the copy that the editor keeps of unsaved work."""
@@ -206,8 +222,7 @@ class CanvasTests(EditorTestCase):
     def test_space_moves_the_page_and_not_the_elements_on_it(self) -> None:
         self._open(_box("a", 30, 30))
         page = self.page
-        for _ in range(4):
-            page.get_by_role("button", name="Zoom in").click()
+        self._zoom_to(page, 200)
         page.mouse.click(700, 500)  # Space would press the button again.
         canvas = page.locator("canvas").first
         before = canvas.bounding_box()
@@ -242,11 +257,64 @@ class CanvasTests(EditorTestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         self._open(_box("a", 30, 30), page=page)
-        delete = page.locator("[title='Delete item']")
+        delete = page.get_by_role("button", name="Delete", exact=True)
         page.touchscreen.tap(self.left + 50, self.top + 50)
         expect(delete).to_be_visible()
         page.touchscreen.tap(self.left + 250, self.top + 250)
         expect(delete).to_be_hidden()
+
+    def test_a_code_that_cannot_be_drawn_can_still_be_selected(self) -> None:
+        code = _box("code", 30, 30, type="barcode", data="tea", width=200)
+        self._open({**code, "barcode_type": "ean13"})
+        self._click(100, 60)
+        self.page.keyboard.press("Delete")
+        self.assertEqual(self._items(), {})
+
+    def test_new_elements_land_inside_a_narrow_label(self) -> None:
+        self._open(size=(320, 96))
+        for name in ("Add text", "Barcode", "QR code"):
+            self.page.get_by_role("button", name=name, exact=True).click()
+        items = self._items().values()
+        self.assertEqual(
+            sorted(item["type"] for item in items), ["barcode", "qrcode", "text"]
+        )
+        for item in items:
+            self.assertGreaterEqual(item["y"], 0, item)
+            self.assertLessEqual(item["y"] + item["height"], 96, item)
+        expect(self.page.get_by_text("not fit.")).to_be_hidden()
+
+    def test_what_a_smaller_label_cuts_off_can_be_brought_back(self) -> None:
+        code = _box("code", 200, 30, type="qrcode", data="tea", width=100, height=100)
+        self._open(code, size=(320, 96))
+        notice = self.page.get_by_text("One object does not fit.")
+        expect(notice).to_be_visible()
+        self.page.get_by_role("button", name="Fit everything on the label").click()
+        expect(notice).to_be_hidden()
+        fitted = self._items()["code"]
+        self.assertAlmostEqual(fitted["height"], 96)
+        self.assertAlmostEqual(fitted["y"], 0)
+
+    def test_a_banner_opens_whole_and_the_wheel_zooms_at_the_pointer(self) -> None:
+        self._open(_box("a", 30, 10), size=(2400, 96))
+        page = self.page
+        canvas = page.locator("canvas").first
+        fitted = canvas.bounding_box()
+        viewport = page.viewport_size
+        assert fitted and viewport
+        self.assertLess(fitted["width"], viewport["width"] / 2)
+        x, y = fitted["x"] + 0.7 * fitted["width"], fitted["y"] + 20
+        page.mouse.move(x, y)
+        page.keyboard.down("Control")
+        for _ in range(8):
+            page.mouse.wheel(0, -100)
+            self._wait_for_frame()
+        page.keyboard.up("Control")
+        grown = canvas.bounding_box()
+        assert grown
+        self.assertGreater(grown["width"], 3 * fitted["width"])
+        self.assertAlmostEqual((x - grown["x"]) / grown["width"], 0.7, delta=0.01)
+        page.get_by_role("button", name="Show the whole label").click()
+        self.assertEqual(canvas.bounding_box(), fitted)
 
 
 if __name__ == "__main__":

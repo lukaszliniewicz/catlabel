@@ -135,3 +135,9 @@ test('cancellation drops a rendered successor waiting behind the current upload'
   expect(requests.filter(x => x.url.includes('/pages/'))).toHaveLength(1);
   expect(complete).not.toHaveBeenCalled();
 });
+
+test('each label is drawn once, however many copies are wanted', async () => {
+  useStore.setState({ pendingPrintJob: { ...useStore.getState().pendingPrintJob, copies: 30, batchRecords: [{ name: 'A' }, { name: 'B' }], pageIndices: [0, 2] } });
+  await mount();
+  expect(JSON.parse(requests[0].options.body)).toEqual({ expected_jobs: 4 });
+});

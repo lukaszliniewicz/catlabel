@@ -24,7 +24,8 @@ const SANITIZE_OPTIONS = {
     'link',
     'meta',
     'base',
-    'foreignObject'
+    'foreignObject',
+    'style' // It would change the editor around the label.
   ],
   FORBID_ATTR: ['srcdoc', 'nonce'],
   ALLOW_DATA_ATTR: true

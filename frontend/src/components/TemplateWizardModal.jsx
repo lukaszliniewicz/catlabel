@@ -78,7 +78,7 @@ function TemplateWizard({ template, onClose }) {
         : field.type === 'select' ? <select value={value} onChange={change} className={inputClass}>
           {field.options?.map(option => <option key={option.value || option} value={option.value || option}>{option.label || option}</option>)}
         </select>
-        : <input type={batchMode && field.type === 'date' ? 'text' : (field.type || 'text')} value={value} onChange={change} className={inputClass} />}
+        : <input type={batchMode && field.type === 'date' ? 'text' : (field.type || 'text')} required={field.required} value={value} onChange={change} className={inputClass} />}
     </Field>;
   };
 

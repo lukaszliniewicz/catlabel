@@ -11,7 +11,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   pages.current = null; pages.mounts = [];
-  useStore.setState({ fetchFonts: () => Promise.resolve(true) });
+  useStore.setState({ fetchFonts: () => Promise.resolve(true), fetchSettings: () => Promise.resolve(true) });
   window.__INJECTED_PAYLOAD__ = { canvas_state: { width: 384, height: 384, pageLayouts: [{ pageIndex: 0 }, { pageIndex: 1 }] }, stream_output: true };
 });
 afterEach(async () => {

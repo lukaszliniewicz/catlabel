@@ -1,39 +1,43 @@
 import React, { useRef } from 'react';
 import { Ellipse, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva';
 import { localBox, resizeItem } from '../domain/geometry';
-import { applyVars, computeOptimalTextSize, useCodeGenerator } from '../utils/rendering';
+import { fontFamily } from '../domain/fonts';
+import { applyVars, applyVarsToHtml } from '../domain/variables';
+import { fitText } from '../rendering/textFit';
 import { useStore } from '../store';
-import { useCanvasImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
+import { useCanvasImage, useCodeImage, useHtmlRasterizer } from '../rendering/useCanvasResources';
 
 
-const RasterizedHtml = ({ html, width, height, font = 'Arial' }) => {
-  const image = useHtmlRasterizer(html, width, height, font);
+const Missing = ({ width, height, error }) => <Group>
+  <Rect width={width} height={height} fill="#e5e7eb" />
+  <Text width={width} height={height} padding={4} text={error.message} fontSize={14} fontFamily="sans-serif" fill="#991b1b" align="center" verticalAlign="middle" ellipsis />
+</Group>;
 
-  if (!image) {
-    return null;
-  }
-
-  return <KonvaImage image={image} width={width} height={height} />;
+const Picture = ({ image, error, width, height, ...props }) => {
+  if (image) return <KonvaImage image={image} width={width} height={height} {...props} />;
+  return error ? <Missing width={width} height={height} error={error} /> : <Rect width={width} height={height} fill="transparent" />;
 };
 
-const URLImage = ({ src, width, height }) => {
-  const image = useCanvasImage(src);
+const RasterizedHtml = ({ html, width, height, font }) => (
+  <Picture {...useHtmlRasterizer(html, width, height, font)} width={width} height={height} />
+);
 
-  if (!image) {
-    return <Rect width={width} height={height} fill="transparent" />;
-  }
+const URLImage = ({ src, width, height }) => <Picture {...useCanvasImage(src)} width={width} height={height} />;
 
-  return <KonvaImage image={image} width={width} height={height} />;
+/** Move a picture that is not at an angle to the nearest dot, or all its edges would turn grey. */
+const drawOnWholeDots = (context, shape) => {
+  const [a, b, c, d, x, y] = shape.getAbsoluteTransform().m;
+  const isUpright = [a, b, c, d].every(value => Math.abs(value - Math.round(value)) < 1e-6) && Math.abs(a * d - b * c) < 1.5;
+  const [right, down] = isUpright ? [Math.round(x) - x, Math.round(y) - y] : [0, 0];
+  context.drawImage(shape.image(), a * right + b * down, c * right + d * down, shape.width(), shape.height());
 };
+
+const CODE_FORMATS = new Set(['code128', 'code39', 'ean13']);
 
 const CodeImage = ({ type, data, barcodeType, width, height }) => {
-  const src = useCodeGenerator(type, data, barcodeType);
-
-  if (!src) {
-    return <Rect width={width} height={height} fill="#e5e7eb" />;
-  }
-
-  return <URLImage src={src} width={width} height={height} />;
+  const [columns, rows] = [width, height].map(side => Math.max(1, Math.round(side)));
+  const format = CODE_FORMATS.has(barcodeType) ? barcodeType : 'code128';
+  return <Picture {...useCodeImage(type, data, format, columns, rows)} width={columns} height={rows} sceneFunc={drawOnWholeDots} />;
 };
 
 const renderItemBorder = (item, visualW, approxHeight) => {
@@ -72,21 +76,22 @@ function CanvasItemNode({
   onDragEnd
 }) {
   const substitutedText = applyVars(item.text, record);
-  const substitutedHtml = applyVars(item.html, record);
+  const substitutedHtml = applyVarsToHtml(item.html, record);
   const substitutedData = applyVars(item.data, record);
 
   const { width: visualW, height: approxHeight } = localBox(item, substitutedText);
   const activePad = Number(item.padding) || 0;
   const actualLineHeight = item.lineHeight ?? (String(substitutedText || '').includes('\n') ? 1.15 : 1);
   const groupRef = useRef(null);
-  const defaultFont = useStore((state) => state.settings?.default_font) || 'Arial';
+  const defaultFont = useStore((state) => state.settings?.default_font);
+  // Konva keeps what it measured, so text is made anew when a font arrives.
+  const fontsVersion = useStore((state) => state.fontsVersion);
+  const family = fontFamily(item.font, defaultFont);
 
   let activeItem = item;
   if (item.type === 'text' && item.fit_to_width && item.batch_scale_mode === 'individual') {
-    const targetWidth = Math.max(10, visualW - (activePad * 2));
-    const targetHeight = Math.max(10, approxHeight - (activePad * 2));
-    const dynamicSize = computeOptimalTextSize(item, substitutedText, targetWidth, targetHeight);
-    activeItem = { ...item, size: dynamicSize };
+    // Fit into the box that is drawn. Without a height of its own, that is not the usual one.
+    activeItem = { ...item, size: fitText({ ...item, height: approxHeight }, substitutedText, defaultFont) };
   }
 
   const commonProps = interactive
@@ -144,7 +149,6 @@ function CanvasItemNode({
   let element = null;
 
   if (item.type === 'text') {
-    const fontFamily = activeItem.font ? activeItem.font.split('.')[0] : 'Arial';
     const fontStyleAttr = [
       activeItem.italic ? 'italic' : '',
       activeItem.weight || 700
@@ -158,6 +162,7 @@ function CanvasItemNode({
       <Group>
         {actualBg !== 'transparent' && <Rect width={visualW} height={approxHeight} fill={actualBg} cornerRadius={2} listening={false} />}
         <Text
+          key={fontsVersion}
           text={substitutedText}
           x={activePad}
           y={activePad}
@@ -165,7 +170,7 @@ function CanvasItemNode({
           height={availHeight}
           align={activeItem.align || 'center'}
           verticalAlign={activeItem.verticalAlign || 'middle'}
-          fontFamily={fontFamily}
+          fontFamily={family}
           fontStyle={fontStyleAttr}
           textDecoration={activeItem.underline ? 'underline' : ''}
           wrap={activeItem.no_wrap ? 'none' : 'word'}
@@ -176,7 +181,6 @@ function CanvasItemNode({
       </Group>
     );
   } else if (item.type === 'icon_text') {
-    const fontFamily = activeItem.font ? activeItem.font.split('.')[0] : 'Arial';
     const capHeight = activeItem.size * 0.71;
     const konvaY = activeItem.text_y + capHeight - (activeItem.size * 0.76);
 
@@ -186,13 +190,14 @@ function CanvasItemNode({
           <URLImage src={activeItem.icon_src} width={activeItem.icon_size} height={activeItem.icon_size} />
         </Group>
         <Text
+          key={fontsVersion}
           text={substitutedText}
           x={activeItem.text_x}
           y={konvaY}
           width={activeItem.width ? Math.max(0, visualW - activeItem.text_x) : undefined}
           align={activeItem.align || 'left'}
           fontSize={activeItem.size}
-          fontFamily={fontFamily}
+          fontFamily={family}
           fontStyle={(activeItem.weight || 700).toString()}
           fill="black"
           padding={0}
@@ -252,6 +257,7 @@ function CanvasItemNode({
   } else if (item.type === 'html') {
     element = (
       <RasterizedHtml
+        key={fontsVersion}
         html={substitutedHtml || ''}
         width={visualW}
         height={approxHeight}

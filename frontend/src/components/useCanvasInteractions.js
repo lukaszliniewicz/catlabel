@@ -1,9 +1,8 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { useStore } from '../store';
-import { boundsOf, itemBounds, overlaps } from '../domain/geometry';
+import { WORKSPACE_PAD, boundsOf, itemBounds, overlaps } from '../domain/geometry';
 import { normalizePageIndex } from '../utils/canvasPages';
 
-export const WORKSPACE_PAD = 40;
 const SNAP_PX = 6;
 const FAR = 9999;
 
@@ -89,6 +88,7 @@ export default function useCanvasInteractions({ items, selectedIds, currentPage,
     if (isPanning || event.evt.button === 1) return;
     event.cancelBubble = true;
     setCurrentPage(normalizePageIndex(item.pageIndex));
+    useStore.getState().showElementSettings();
     // A press on one of several selected elements may start dragging them all.
     if (isAdding(event.evt) || !selectedIds.includes(item.id)) selectItem(item.id, isAdding(event.evt));
   }, [isPanning, selectItem, selectedIds, setCurrentPage]);
@@ -120,6 +120,7 @@ export default function useCanvasInteractions({ items, selectedIds, currentPage,
     }, ({ type }) => {
       setSelectionBox(null);
       if (type !== 'pointerup' || !box || box.width < 3 || box.height < 3) return;
+      useStore.getState().showElementSettings();
       selectItems(useStore.getState().items
         .filter(item => normalizePageIndex(item.pageIndex) === pageIndex && overlaps(itemBounds(item), box))
         .map(({ id }) => id), adds);

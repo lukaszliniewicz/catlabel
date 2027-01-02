@@ -2,46 +2,34 @@ import React, { useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import Dialog, { Field } from './Dialog';
+import { formatDate } from '../domain/variables';
 import { inputClass, primaryButton, secondaryButton } from './styles';
 
+const MAX_DAYS = 36500;
+
 export default function DateToolModal({ onClose }) {
-  const { addItem, canvasWidth, settings } = useStore(useShallow((state) => ({
-    addItem: state.addItem, canvasWidth: state.canvasWidth, settings: state.settings
+  const { insertItem, canvasWidth, settings } = useStore(useShallow((state) => ({
+    insertItem: state.insertItem, canvasWidth: state.canvasWidth, settings: state.settings
   })));
   const [mode, setMode] = useState('today');
   const [offsetDays, setOffsetDays] = useState(1);
   const [customDate, setCustomDate] = useState('');
   const [format, setFormat] = useState('YYYY-MM-DD');
+  const [isLive, setIsLive] = useState(true);
 
-  const generateDateString = () => {
-    let targetDate = new Date();
-    if (mode === 'offset') {
-      targetDate.setDate(targetDate.getDate() + parseInt(offsetDays, 10));
-    } else if (mode === 'custom' && customDate) {
-      const [year, month, day] = customDate.split('-').map(Number);
-      targetDate = new Date(year, month - 1, day);
-    }
-
-    const yyyy = targetDate.getFullYear();
-    const mm = String(targetDate.getMonth() + 1).padStart(2, '0');
-    const dd = String(targetDate.getDate()).padStart(2, '0');
-
-    if (format === 'YYYY-MM-DD') return `${yyyy}-${mm}-${dd}`;
-    if (format === 'DD/MM/YYYY') return `${dd}/${mm}/${yyyy}`;
-    if (format === 'MM/DD/YYYY') return `${mm}/${dd}/${yyyy}`;
-    return targetDate.toDateString();
-  };
+  const days = mode === 'offset' ? Math.max(-MAX_DAYS, Math.min(MAX_DAYS, Math.round(Number(offsetDays)) || 0)) : 0;
+  const date = mode === 'custom' && customDate ? new Date(`${customDate}T12:00`) : new Date();
+  date.setDate(date.getDate() + days);
+  const shown = formatDate(date, format);
+  const canBeLive = mode !== 'custom';
+  const tag = `{{ $date${days ? (days > 0 ? '+' : '') + days : ''}${format === 'YYYY-MM-DD' ? '' : ` | ${format}`} }}`;
 
   const handleAdd = () => {
-    const dateText = generateDateString();
     const defaultFont = settings.default_font || 'RobotoCondensed.ttf';
     
-    addItem({
-      id: Date.now().toString(),
+    insertItem({
       type: 'text',
-      text: dateText,
-      x: 0,
-      y: 50,
+      text: canBeLive && isLive ? tag : shown,
       size: 32,
       weight: 700,
       font: defaultFont,
@@ -64,7 +52,7 @@ export default function DateToolModal({ onClose }) {
         <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)} className={modeClass(mode === value)}>{label}</button>)}
     </div>
     {mode === 'offset' && <Field label="Days from today">
-      <input type="number" value={offsetDays} onChange={event => setOffsetDays(event.target.value)} className={inputClass} />
+      <input type="number" min={-MAX_DAYS} max={MAX_DAYS} value={offsetDays} onChange={event => setOffsetDays(event.target.value)} className={inputClass} />
     </Field>}
     {mode === 'custom' && <Field label="Date">
       <input type="date" value={customDate} onChange={event => setCustomDate(event.target.value)} className={`${inputClass} scheme-light dark:scheme-dark`} />
@@ -74,6 +62,10 @@ export default function DateToolModal({ onClose }) {
         {['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'].map(value => <option key={value}>{value}</option>)}
       </select>
     </Field>
-    <p className="text-sm">On the label: <strong>{generateDateString()}</strong></p>
+    {canBeLive && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+      <input type="checkbox" checked={isLive} onChange={event => setIsLive(event.target.checked)} className="size-4 accent-blue-700" />
+      Use the date of the day it is printed
+    </label>}
+    <p className="text-sm">On the label{canBeLive && isLive ? ' today' : ''}: <strong>{shown}</strong></p>
   </Dialog>;
 }

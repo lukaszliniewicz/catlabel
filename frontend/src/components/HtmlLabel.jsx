@@ -1,30 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { applyVars, processHtmlDynamicElements } from '../utils/rendering';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { fontFamily } from '../domain/fonts';
+import { applyVarsToHtml } from '../domain/variables';
+import { processHtmlDynamicElements } from '../utils/rendering';
+import { nextPaint } from '../rendering/readiness';
 import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 import { useStore } from '../store';
-
-const overlayBaseStyle = {
-  position: 'absolute',
-  pointerEvents: 'none',
-  boxSizing: 'border-box'
-};
 
 export default function HtmlLabel({
   html,
   record,
   width,
   height,
-  canvasBorder = 'none',
-  canvasBorderThickness = 4,
   onRenderComplete,
   onRenderError
 }) {
   const containerRef = useRef(null);
-  const defaultFont = useStore((state) => state.settings?.default_font) || 'Arial';
-  const fontFamily = defaultFont.split('.')[0];
-  const processedHtml = sanitizeLabelHtml(applyVars(html || '', record));
-  const borderThickness = Math.max(1, Number(canvasBorderThickness) || 4);
+  const family = `${fontFamily(useStore((state) => state.settings?.default_font))}, sans-serif`;
+  const fontsVersion = useStore((state) => state.fontsVersion);
+  const processedHtml = useMemo(() => sanitizeLabelHtml(applyVarsToHtml(html || '', record)), [html, record]);
   const [isReady, setIsReady] = useState(false);
+  const [problem, setProblem] = useState('');
 
   useEffect(() => {
     const container = containerRef.current;
@@ -32,7 +27,9 @@ export default function HtmlLabel({
 
     let cancelled = false;
     setIsReady(false);
+    setProblem('');
     container.innerHTML = processedHtml;
+    void container.offsetHeight; // The browser asks for a font when it lays out text in it.
 
     const process = async () => {
       try {
@@ -47,10 +44,12 @@ export default function HtmlLabel({
       if (cancelled) return;
 
       try {
-        await processHtmlDynamicElements(container, width, height, () => cancelled);
+        await processHtmlDynamicElements(container, () => cancelled);
       } catch (error) {
-        if (!cancelled) onRenderError?.(error);
-        return;
+        if (cancelled) return;
+        if (onRenderError) { onRenderError(error); return; }
+        // Show what there is in the editor, and what is wrong with it.
+        setProblem(error.message);
       }
 
       if (cancelled) return;
@@ -58,13 +57,8 @@ export default function HtmlLabel({
       setIsReady(true);
 
       if (onRenderComplete) {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (!cancelled) {
-              onRenderComplete();
-            }
-          });
-        });
+        await nextPaint();
+        if (!cancelled) onRenderComplete();
       }
     };
 
@@ -73,7 +67,7 @@ export default function HtmlLabel({
     return () => {
       cancelled = true;
     };
-  }, [processedHtml, width, height, fontFamily, onRenderComplete, onRenderError]);
+  }, [processedHtml, width, height, family, fontsVersion, onRenderComplete, onRenderError]);
 
   return (
     <div
@@ -84,58 +78,15 @@ export default function HtmlLabel({
         position: 'relative',
         backgroundColor: 'white',
         color: 'black',
-        fontFamily: `'${fontFamily}', sans-serif`,
+        fontFamily: family,
         opacity: isReady ? 1 : 0
       }}
     >
       <div
         ref={containerRef}
-        style={{ width: '100%', height: '100%' }}
+        style={{ width: '100%', height: '100%', containerType: 'size' }}
       />
-      {canvasBorder === 'box' && (
-        <div
-          style={{
-            ...overlayBaseStyle,
-            inset: 0,
-            border: `${borderThickness}px solid black`
-          }}
-        />
-      )}
-      {canvasBorder === 'top' && (
-        <div
-          style={{
-            ...overlayBaseStyle,
-            top: 0,
-            left: 0,
-            right: 0,
-            height: borderThickness,
-            backgroundColor: 'black'
-          }}
-        />
-      )}
-      {canvasBorder === 'bottom' && (
-        <div
-          style={{
-            ...overlayBaseStyle,
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: borderThickness,
-            backgroundColor: 'black'
-          }}
-        />
-      )}
-      {canvasBorder === 'cut_line' && (
-        <div
-          style={{
-            ...overlayBaseStyle,
-            bottom: 0,
-            left: 0,
-            right: 0,
-            borderBottom: `${borderThickness}px dashed black`
-          }}
-        />
-      )}
+      {problem && <p role="alert" style={{ position: 'absolute', insetInline: 0, top: 0, padding: '2px 6px', font: '12px/1.4 sans-serif', color: '#991b1b', background: '#fef2f2' }}>{problem}</p>}
     </div>
   );
 }

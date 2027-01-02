@@ -1,3 +1,4 @@
+import { fontFamily } from '../domain/fonts';
 import { apiBlob } from '../utils/apiClient';
 
 // Readiness belongs to one immutable render job. Never reuse it across snapshots.
@@ -40,7 +41,14 @@ export function createRenderReadiness() {
   };
 }
 
+export const REMOTE_IMAGE = 'Pictures from websites cannot be printed. Save the picture and add it with "Upload image".';
+export const isRemoteImage = (src) => {
+  if (!/^(https?:)?\/\//i.test(src)) return false;
+  try { return new URL(src, window.location.href).origin !== window.location.origin; } catch { return true; }
+};
+
 export function loadRenderImage(src, signal) {
+  if (isRemoteImage(src)) return Promise.reject(new Error(REMOTE_IMAGE));
   if (src.startsWith('catlabel://artifacts/')) return loadManagedImage(src, signal);
   return new Promise((resolve, reject) => {
     const image = new window.Image();
@@ -78,18 +86,33 @@ async function loadManagedImage(src, signal) {
   }
 }
 
-export const nextPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+/** Wait until the browser has painted. It paints nothing in a tab that is not in view, so do not wait there. */
+export const nextPaint = () => new Promise((resolve) => {
+  let frame;
+  const finish = () => {
+    cancelAnimationFrame(frame);
+    document.removeEventListener('visibilitychange', finish);
+    resolve();
+  };
+  if (document.hidden) { resolve(); return; }
+  document.addEventListener('visibilitychange', finish);
+  frame = requestAnimationFrame(finish);
+});
 
-export async function prepareRenderFonts(items, defaultFont = 'Arial') {
+/** Load the fonts that a design uses, so that text is measured and drawn with them. */
+export async function prepareRenderFonts(items, defaultFont) {
   if (!document.fonts) return;
-  const requests = new Set([`normal 400 16px "${defaultFont.split('.')[0].replace(/["\\]/g, '')}"`]);
+  const requests = new Set([`normal 400 16px ${fontFamily(defaultFont)}`]);
   const collect = (entries) => entries.forEach((item) => {
-    const font = String(item.font || defaultFont).split('.')[0].replace(/["\\]/g, '');
-    const weight = Number(item.weight) || 700;
-    requests.add(`${item.italic ? 'italic' : 'normal'} ${weight} 16px "${font}"`);
+    requests.add(`${item.italic ? 'italic' : 'normal'} ${Number(item.weight) || 700} 16px ${fontFamily(item.font, defaultFont)}`);
     if (Array.isArray(item.children)) collect(item.children);
   });
   collect(items || []);
   await Promise.all([...requests].map((font) => document.fonts.load(font)));
   await document.fonts.ready;
 }
+
+/** Say which label a batch could not draw. */
+export const describeFailure = (error, { recordIndex, pageIndex }, recordCount) => (
+  recordCount > 1 ? new Error(`Row ${recordIndex + 1}, label ${pageIndex + 1}: ${error.message}`, { cause: error }) : error
+);

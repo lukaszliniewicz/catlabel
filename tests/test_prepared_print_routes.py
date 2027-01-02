@@ -254,6 +254,39 @@ class PreparedPrintRouteTests(unittest.TestCase):
         )
         self.assertEqual(len(claimed), 1)
 
+    def test_copies_are_made_here_and_keep_the_labels_of_a_record_together(
+        self,
+    ) -> None:
+        printed: list[int] = []
+
+        async def execute(_address: str, prepare: Any, *_: Any, **__: Any) -> Any:
+            images = await prepare()
+            printed.extend(image.width for image in images)
+            self.assertEqual(len({id(image) for image in images}), len(images))
+            return {"status": "submitted"}
+
+        def commit(**options: int) -> Any:
+            prepared_id = self._start(4)
+            for index in range(4):
+                self._append(prepared_id, index, _png(index + 1, 1))
+            return self.client.post(
+                f"/api/print/prepared/{prepared_id}/commit",
+                json={"mac_address": "AA:BB:CC:DD:EE:FF", **options},
+            )
+
+        with patch.object(routes_prepared_print, "execute_owned_print_jobs", execute):
+            response = commit(copies=2, pages_per_record=2)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(printed, [1, 2, 1, 2, 3, 4, 3, 4])
+            # Four labels of 10 dots together are within both limits. Two copies are not.
+            for limit, allowed in (("MAX_PRINT_JOBS", 7), ("MAX_RENDER_PIXELS", 15)):
+                with (
+                    self.subTest(limit=limit),
+                    patch.object(routes_prepared_print, limit, allowed),
+                ):
+                    self.assertEqual(commit().status_code, 200)
+                    self.assertEqual(commit(copies=2).status_code, 422)
+
     def test_corrupt_png_fails_decode_before_claim_and_releases_storage(self) -> None:
         prepared_id = self._start()
         corrupt = bytearray(_png())

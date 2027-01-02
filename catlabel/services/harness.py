@@ -25,7 +25,7 @@ from ..core.resource_limits import (
 )
 from ..core.threads import run_in_thread
 from ..rendering.image_payload import decode_image_payloads
-from ..rendering.owned_decode import decode_owned
+from ..rendering.owned_decode import add_copies, decode_owned
 from ..rendering.template import render_via_browser_async
 from . import printers, projects
 from .artifacts import ArtifactStore
@@ -430,20 +430,13 @@ class HarnessServices:
         self, manifest: JsonObject, on_delivery_start: Callable[[], Awaitable[None]]
     ) -> JsonObject:
         def load_labels() -> list[Image.Image]:
-            sources = manifest["source_artifacts"]
-            pages_per_record = manifest["pages_per_record"]
             images: list[Image.Image] = []
             try:
-                for start in range(0, len(sources), pages_per_record):
-                    first_copy = len(images)
-                    for source in sources[start : start + pages_per_record]:
-                        images.append(
-                            self._load_page(source["id"], manifest["is_rotated"])
-                        )
-                    record = images[first_copy:]
-                    for _ in range(manifest["copies"] - 1):
-                        images.extend(page.copy() for page in record)
-                return images
+                for source in manifest["source_artifacts"]:
+                    images.append(self._load_page(source["id"], manifest["is_rotated"]))
+                return add_copies(
+                    images, manifest["pages_per_record"], manifest["copies"]
+                )
             except BaseException:
                 for image in images:
                     image.close()

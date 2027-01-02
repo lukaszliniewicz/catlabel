@@ -1,4 +1,3 @@
-import { recalcAutoFit } from '../../domain/normalization';
 import { describePrintError } from '../../utils/apiErrors';
 import { apiJson } from '../../utils/apiClient';
 import { isPrintReceipt } from '../../domain/print';
@@ -100,7 +99,7 @@ export const createBatchSlice = (set, get) => ({
 
     set({
       isPreparingForPrint: true,
-      printPreparationProgress: { completed: 0, total: printJobCount },
+      printPreparationProgress: { completed: 0, total: printJobCount / (state.printCopies || 1) },
       lastPrintReceipt: null,
       pendingPrintJob: {
         id: ++nextPrintJobId,
@@ -147,7 +146,7 @@ export const createBatchSlice = (set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mac_address: pendingPrintJob.macAddress,
-          ...(prepared ? {} : { images }),
+          ...(prepared ? { copies: pendingPrintJob.copies, pages_per_record: pendingPrintJob.pageIndices.length } : { images }),
           split_mode: pendingPrintJob.splitMode,
           is_rotated: pendingPrintJob.canvasState.isRotated || false,
           dither: pendingPrintJob.dither
@@ -163,19 +162,12 @@ export const createBatchSlice = (set, get) => ({
       set({ isPrinting: false, pendingPrintJob: null });
     }
   },
-  setBatchRecords: (records) => set((state) => {
+  setBatchRecords: (records) => {
     const validRecords = Array.isArray(records) && records.length ? records : [{}];
-    if (validRecords.length > MAX_BATCH_RECORDS) {
-      return {
-        batchGenerationError: `Batch data is limited to ${MAX_BATCH_RECORDS.toLocaleString()} records.`
-      };
-    }
-    return {
-      batchRecords: validRecords,
-      batchGenerationError: '',
-      items: recalcAutoFit(state.items, validRecords)
-    };
-  }),
+    set(validRecords.length > MAX_BATCH_RECORDS
+      ? { batchGenerationError: `Batch data is limited to ${MAX_BATCH_RECORDS.toLocaleString()} records.` }
+      : { batchRecords: validRecords, batchGenerationError: '' });
+  },
   batchGenerationError: '',
   clearBatchGenerationError: () => set({ batchGenerationError: '' }),
   generateBatchMatrix: (matrixDef) => {
@@ -200,8 +192,7 @@ export const createBatchSlice = (set, get) => ({
     const newRecords = [...state.batchRecords];
     newRecords[index] = newRecord;
     return {
-      batchRecords: newRecords,
-      items: recalcAutoFit(state.items, newRecords)
+      batchRecords: newRecords
     };
   }),
   addBatchRecord: (record = {}) => set((state) => {
@@ -213,16 +204,14 @@ export const createBatchSlice = (set, get) => ({
     const newRecords = [...state.batchRecords, record];
     return {
       batchRecords: newRecords,
-      batchGenerationError: '',
-      items: recalcAutoFit(state.items, newRecords)
+      batchGenerationError: ''
     };
   }),
   removeBatchRecord: (index) => set((state) => {
     const newRecords = state.batchRecords.filter((_, i) => i !== index);
     const validRecords = newRecords.length ? newRecords : [{}];
     return {
-      batchRecords: validRecords,
-      items: recalcAutoFit(state.items, validRecords)
+      batchRecords: validRecords
     };
   }),
   setPrintCopies: (n) => set({

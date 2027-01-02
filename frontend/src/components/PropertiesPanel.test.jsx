@@ -171,3 +171,25 @@ test('QR numeric scrubbing changes both axes in one document revision', async ()
   expect(item.width).toBe(item.height); expect(item.width).toBeGreaterThan(20);
   expect(useStore.getState().documentRevision).toBe(revision + 1);
 });
+
+test('several selected objects are arranged and deleted together', async () => {
+  const box = (id, x, y) => ({ id, type: 'shape', shapeType: 'rect', x, y, width: 20, height: 20 });
+  useStore.setState({ items: [box('a', 0, 0), box('b', 30, 10), box('c', 100, 50)], selectedId: 'c', selectedIds: ['a', 'b', 'c'], propertiesTab: 'element' });
+  await act(() => root.render(<PropertiesPanel />));
+  const press = name => act(() => [...container.querySelectorAll('button')].find(button => button.textContent === name).click());
+  expect(container.querySelector('input[name="x"]'), 'one position cannot stand for three').toBeNull();
+  await press('Across');
+  expect(useStore.getState().items.map(({ x }) => x)).toEqual([0, 50, 100]);
+  await press('Top');
+  expect(useStore.getState().items.map(({ y }) => y)).toEqual([0, 0, 0]);
+  await press('Delete all 3');
+  expect(useStore.getState().items).toEqual([]);
+});
+
+test('a click on an object shows its settings, but leaves the data and the assistant open', () => {
+  const { showElementSettings, setPropertiesTab } = useStore.getState();
+  for (const [open, expected] of [['canvas', 'element'], ['data', 'data'], ['assistant', 'assistant']]) {
+    setPropertiesTab(open); showElementSettings();
+    expect(useStore.getState().propertiesTab).toBe(expected);
+  }
+});
