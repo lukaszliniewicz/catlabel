@@ -395,15 +395,20 @@ class V5GRuntimeController(RuntimeController):
     async def after_initialize(self, session, *, timeout: float) -> None:
         if not session.can_send_control_packet_wait_notification():
             return
-        await session.send_control_packet_wait_notification(
-            V5G_TEMPERATURE_QUERY_PACKET,
-            label="V5G temperature",
-            match=lambda payload: (
-                prefixed_packet_opcode(payload, ProtocolFamily.V5G) == 0xD3
-            ),
-            timeout=min(timeout, 0.4),
-            required=False,
-        )
+        queries = [("V5G temperature", V5G_TEMPERATURE_QUERY_PACKET, 0xD3)]
+        if self._state.helper_kind == "pd01":
+            # Its lid is read only before a job, so the answer has to be here by then.
+            queries.append(("PD01 lid", V5G_CONNECT_QUERY_PACKET, 0xA3))
+        for label, packet, reply in queries:
+            await session.send_control_packet_wait_notification(
+                packet,
+                label=label,
+                match=lambda payload, reply=reply: (
+                    prefixed_packet_opcode(payload, ProtocolFamily.V5G) == reply
+                ),
+                timeout=min(timeout, 0.4),
+                required=False,
+            )
 
     async def stop(self, session) -> None:
         if self._state.pending_reset_task is None:
