@@ -67,7 +67,7 @@ function NumericInput({ name, value, onChange, label, disabled = false, min = 0,
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
   return <div className="min-w-0 flex-1">
-    <label htmlFor={id} className={`mb-1.5 flex min-h-6 items-center text-[10px] font-bold uppercase tracking-widest ${disabled ? 'text-neutral-500' : 'cursor-ew-resize text-neutral-600 dark:text-neutral-300 hover:text-blue-600'}`}
+    <label htmlFor={id} className={`mb-1.5 flex min-h-6 items-center text-xs font-medium ${disabled ? 'text-neutral-500' : 'cursor-ew-resize text-neutral-600 dark:text-neutral-300 hover:text-blue-600'}`}
       style={{ touchAction: disabled ? 'auto' : 'none' }} title={disabled ? 'Locked' : 'Drag left/right to adjust; type or use arrow keys in the field'}
       onPointerDown={event => {
         if (disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;

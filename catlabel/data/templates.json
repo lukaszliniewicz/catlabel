@@ -2,20 +2,20 @@
   {
     "id": "spice_jar",
     "category": "Dedicated",
-    "name": "Pantry / Spice Jar",
+    "name": "Pantry / spice jar",
     "description": "Elegant typography for home organization. Highly adaptable.",
     "fields": [
       {
         "name": "style",
-        "label": "Design Style",
+        "label": "Design style",
         "type": "select",
         "options": [
           {
-            "label": "Apothecary (Classic)",
+            "label": "Apothecary (classic)",
             "value": "jar_apothecary"
           },
           {
-            "label": "Farmhouse (Stripes & Clean)",
+            "label": "Farmhouse (stripes & clean)",
             "value": "jar_farmhouse"
           }
         ],
@@ -23,31 +23,31 @@
       },
       {
         "name": "show_header",
-        "label": "Include Top Header",
+        "label": "Include top header",
         "type": "boolean",
         "default": true
       },
       {
         "name": "header_text",
-        "label": "Top Header Text",
+        "label": "Top header text",
         "type": "text",
         "default": "PREMIUM"
       },
       {
         "name": "title",
-        "label": "Main Label",
+        "label": "Main label",
         "type": "text",
         "default": "BASIL"
       },
       {
         "name": "show_subtitle",
-        "label": "Include Subtitle",
+        "label": "Include subtitle",
         "type": "boolean",
         "default": true
       },
       {
         "name": "subtitle_text",
-        "label": "Subtitle / Details",
+        "label": "Subtitle / details",
         "type": "text",
         "default": "Sweet & Aromatic"
       }
@@ -56,7 +56,7 @@
   {
     "id": "title_subtitle",
     "category": "Layout",
-    "name": "Title & Subtitle",
+    "name": "Title & subtitle",
     "description": "Stacked text with a large bold title.",
     "fields": [
       {
@@ -76,7 +76,7 @@
   {
     "id": "icon_text",
     "category": "Layout",
-    "name": "Icon + Text",
+    "name": "Icon + text",
     "description": "A clean icon next to your text.",
     "fields": [
       {
@@ -96,11 +96,11 @@
         "type": "select",
         "options": [
           {
-            "label": "Row (Left to Right)",
+            "label": "Row (left to right)",
             "value": "row"
           },
           {
-            "label": "Column (Top to Bottom)",
+            "label": "Column (top to bottom)",
             "value": "col"
           }
         ],
@@ -111,12 +111,12 @@
   {
     "id": "qr_text",
     "category": "Layout",
-    "name": "QR Code + Text",
+    "name": "QR code + text",
     "description": "A QR code with adjacent text.",
     "fields": [
       {
         "name": "data",
-        "label": "QR Data",
+        "label": "QR data",
         "type": "text",
         "default": "https://google.com"
       },
@@ -131,18 +131,18 @@
   {
     "id": "price_tag",
     "category": "Dedicated",
-    "name": "Price Tag with Barcode",
+    "name": "Price tag with barcode",
     "description": "Retail price tag. Automatically adapts to square or wide labels.",
     "fields": [
       {
         "name": "currency_symbol",
-        "label": "Currency Symbol",
+        "label": "Currency symbol",
         "type": "text",
         "default": "$"
       },
       {
         "name": "price_main",
-        "label": "Main Price",
+        "label": "Main price",
         "type": "text",
         "default": "19"
       },
@@ -160,13 +160,13 @@
       },
       {
         "name": "product_name",
-        "label": "Product Name",
+        "label": "Product name",
         "type": "text",
         "default": "Product Name"
       },
       {
         "name": "code_type",
-        "label": "Code Type",
+        "label": "Code type",
         "type": "select",
         "options": [
           {
@@ -174,7 +174,7 @@
             "value": "barcode"
           },
           {
-            "label": "QR Code",
+            "label": "QR code",
             "value": "qrcode"
           },
           {
@@ -186,7 +186,7 @@
       },
       {
         "name": "code_data",
-        "label": "Code Data",
+        "label": "Code data",
         "type": "text",
         "default": "123456789"
       }
@@ -195,34 +195,34 @@
   {
     "id": "inventory_tag",
     "category": "Dedicated",
-    "name": "Inventory Tag",
+    "name": "Inventory tag",
     "description": "Professional asset tag with inverted department header and QR/Barcode.",
     "fields": [
       {
         "name": "department",
-        "label": "Department / Category",
+        "label": "Department / category",
         "type": "text",
         "default": "WAREHOUSE"
       },
       {
         "name": "title",
-        "label": "Item Name",
+        "label": "Item name",
         "type": "text",
         "default": "Item Name"
       },
       {
         "name": "sku",
-        "label": "SKU / Subtext",
+        "label": "SKU / subtext",
         "type": "text",
         "default": "SKU-123"
       },
       {
         "name": "code_type",
-        "label": "Code Type",
+        "label": "Code type",
         "type": "select",
         "options": [
           {
-            "label": "QR Code",
+            "label": "QR code",
             "value": "qrcode"
           },
           {
@@ -234,7 +234,7 @@
       },
       {
         "name": "code_data",
-        "label": "Code Data",
+        "label": "Code data",
         "type": "text",
         "default": "INV-001"
       }
@@ -243,12 +243,12 @@
   {
     "id": "cable_flag",
     "category": "Dedicated",
-    "name": "Cable Flag",
+    "name": "Cable flag",
     "description": "Fold-over tag with a dashed center line. Repeats text on both sides.",
     "fields": [
       {
         "name": "text",
-        "label": "Cable ID / Text",
+        "label": "Cable ID / text",
         "type": "text",
         "default": "CABLE-01"
       }
@@ -257,24 +257,24 @@
   {
     "id": "shipping_address",
     "category": "Dedicated",
-    "name": "Shipping Address",
+    "name": "Shipping address",
     "description": "Professional shipping label with service banner and sender/recipient blocks.",
     "fields": [
       {
         "name": "service",
-        "label": "Service Type",
+        "label": "Service type",
         "type": "text",
         "default": "PRIORITY"
       },
       {
         "name": "sender",
-        "label": "Sender Address",
+        "label": "Sender address",
         "type": "textarea",
         "default": "John Doe\n123 Sender St."
       },
       {
         "name": "recipient",
-        "label": "Recipient Address",
+        "label": "Recipient address",
         "type": "textarea",
         "default": "Jane Smith\n456 Recipient Ave."
       }
@@ -283,12 +283,12 @@
   {
     "id": "warning_banner",
     "category": "Dedicated",
-    "name": "Warning Banner",
+    "name": "Warning banner",
     "description": "Inverted black background with bold white text.",
     "fields": [
       {
         "name": "text",
-        "label": "Warning Text",
+        "label": "Warning text",
         "type": "text",
         "default": "FRAGILE"
       }
@@ -297,7 +297,7 @@
   {
     "id": "sale_tag",
     "category": "Dedicated",
-    "name": "Retail Sale Tag",
+    "name": "Retail sale tag",
     "description": "High contrast inverted price box.",
     "fields": [
       {
@@ -308,13 +308,13 @@
       },
       {
         "name": "old_price",
-        "label": "Old Price",
+        "label": "Old price",
         "type": "text",
         "default": "29.99"
       },
       {
         "name": "new_price",
-        "label": "New Price",
+        "label": "New price",
         "type": "text",
         "default": "19.99"
       },
@@ -329,7 +329,7 @@
   {
     "id": "asset_tag",
     "category": "Dedicated",
-    "name": "IT Asset Tag",
+    "name": "IT asset tag",
     "description": "Header bar, QR code, and details.",
     "fields": [
       {
@@ -352,11 +352,11 @@
       },
       {
         "name": "code_type",
-        "label": "Code Type",
+        "label": "Code type",
         "type": "select",
         "options": [
           {
-            "label": "QR Code",
+            "label": "QR code",
             "value": "qrcode"
           },
           {
@@ -375,24 +375,24 @@
   {
     "id": "expiration_date",
     "category": "Dedicated",
-    "name": "Expiration / Batch Date",
+    "name": "Expiration / batch date",
     "description": "Prominent expiration date.",
     "fields": [
       {
         "name": "product_name",
-        "label": "Product Name (Optional)",
+        "label": "Product name (optional)",
         "type": "text",
         "default": ""
       },
       {
         "name": "exp_date",
-        "label": "Expiration Date",
+        "label": "Expiration date",
         "type": "date",
         "default": "2025-12-31"
       },
       {
         "name": "made_date",
-        "label": "Mfg / Made On (Optional)",
+        "label": "Mfg / made on (optional)",
         "type": "date",
         "default": ""
       }

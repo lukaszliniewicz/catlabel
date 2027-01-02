@@ -91,7 +91,7 @@ test('format loading cannot overwrite a newer background edit', async () => {
   await act(() => root.render(<PropertiesPanel />));
   await act(() => container.querySelector('[aria-label="Element and layout"]').click());
   await act(() => {
-    [...container.querySelectorAll('button')].find(button => button.textContent === 'Auto-Format').click();
+    [...container.querySelectorAll('button')].find(button => button.textContent === 'Auto-format').click();
     useStore.getState().setHtmlContent('<div>Newer edit</div>');
   });
   await vi.waitFor(() => expect(useStore.getState().apiError).toContain('changed while formatting'));
@@ -106,7 +106,7 @@ test('global defaults show pending and failed saves while retaining newer draft 
   const media = () => container.querySelector('select[name="intended_media_type"]');
   const change = async value => act(() => { media().value = value; media().dispatchEvent(new Event('change', { bubbles: true })); });
   await change('both');
-  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save Global Defaults').click());
+  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save defaults').click());
   expect([...container.querySelectorAll('button')].find(button => button.textContent.includes('Saving global defaults')).disabled).toBe(true);
   expect(container.textContent).not.toContain('Global defaults saved.');
   await change('continuous');
@@ -123,7 +123,7 @@ test('global defaults report saved only after acknowledgement and until another 
   await act(() => root.render(<PropertiesPanel />));
   const media = container.querySelector('select[name="intended_media_type"]');
   await act(() => { media.value = 'both'; media.dispatchEvent(new Event('change', { bubbles: true })); });
-  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save Global Defaults').click());
+  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save defaults').click());
   await act(async () => resolveRequest({ status: 200 }));
   expect(container.textContent).toContain('Global defaults saved.');
   await act(() => { media.value = 'continuous'; media.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -135,7 +135,7 @@ test('delayed element icon selection cannot change another document', async () =
   useStore.setState({ selectedId: 'icon-target', items: [{ id: 'icon-target', type: 'icon_text', text: 'Original', icon_src: 'old', size: 12, icon_x: 0, icon_y: 0, text_x: 0, text_y: 0 }] });
   await act(() => root.render(<PropertiesPanel />));
   await act(() => container.querySelector('[aria-label="Element and layout"]').click());
-  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Change Icon').click());
+  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Change icon').click());
   await act(async () => {});
   const select = iconFixture.select;
   expect(select).toBeTypeOf('function');

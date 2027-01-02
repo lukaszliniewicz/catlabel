@@ -13,9 +13,9 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
                   resetAiChat();
                   setShowHistory(false);
                 }}
-                className="mb-4 text-blue-500 font-bold text-xs uppercase tracking-widest flex items-center gap-2 px-3 py-2 border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-sm transition-colors"
+                className="mb-4 text-blue-500 font-medium text-sm flex items-center gap-2 px-3 py-2 border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-sm transition-colors"
               >
-                <Plus size={16} /> Start New Conversation
+                <Plus size={16} /> Start a new conversation
               </button>
               {histories.map((history) => (
                 <div
@@ -83,7 +83,7 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
               </button>
             </form>
             {(sessionUsage.tokens > 0 || sessionUsage.promptTokens > 0) && (
-              <div className="flex justify-between items-center mt-2 px-1 text-[10px] uppercase tracking-widest font-bold text-neutral-400 dark:text-neutral-500">
+              <div className="flex justify-between items-center mt-2 px-1 text-xs font-medium text-neutral-400 dark:text-neutral-500">
                 <span
                   title={`Prompt: ${(sessionUsage.promptTokens || 0).toLocaleString()} | Completion: ${(sessionUsage.completionTokens || 0).toLocaleString()}`}
                 >
@@ -95,7 +95,7 @@ export default function LiveChatPanel({ showHistory, histories, historyLoading, 
                   ).toLocaleString()}
                 </span>
                 <span title="Estimated API cost based on LiteLLM pricing">
-                  Cost: {sessionUsage.cost > 0 ? `$${sessionUsage.cost.toFixed(4)}` : 'Unknown / Free'}
+                  Cost: {sessionUsage.cost > 0 ? `$${sessionUsage.cost.toFixed(4)}` : 'Unknown / free'}
                 </span>
               </div>
             )}

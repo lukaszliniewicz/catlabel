@@ -35,12 +35,12 @@ class EditorTests(EditorTestCase):
         expect(self.page.get_by_role("textbox", name="Content")).to_be_visible()
 
     def test_codes_stay_visible_without_dithering(self) -> None:
-        self.page.get_by_role("button", name="QR Code", exact=True).click()
+        self.page.get_by_role("button", name="QR code", exact=True).click()
         expect(self.page.get_by_label("Size (mm)")).to_be_visible()
         dithered = self._dark_pixels()
         self.assertGreater(dithered, 500)
         self.page.get_by_role("tab", name="Canvas and printer").click()
-        self.page.get_by_label("Enable Dithering").uncheck()
+        self.page.get_by_label("Dithering").uncheck()
         self.assertEqual(self._dark_pixels(), dithered)
 
     def test_a_typed_position_survives_a_click_on_the_label(self) -> None:
@@ -48,7 +48,7 @@ class EditorTests(EditorTestCase):
         undo = self.page.get_by_role("button", name="Undo")
         # A pause ends an undo step; without it both edits would be one.
         expect(undo).to_be_enabled()
-        position = self.page.get_by_label("X Pos (mm)")
+        position = self.page.get_by_label("X (mm)")
         self._type(position, "-3")
         box = self.page.locator("canvas").first.bounding_box()
         assert box is not None
@@ -85,7 +85,7 @@ class EditorTests(EditorTestCase):
 
     def test_the_small_arrows_of_a_number_field_apply_at_once(self) -> None:
         self.page.get_by_role("button", name="Add text").click()
-        size = self.page.get_by_label("Font Size")
+        size = self.page.get_by_label("Font size")
         before = float(size.input_value())
         box = size.bounding_box()
         assert box is not None
@@ -100,7 +100,7 @@ class EditorTests(EditorTestCase):
     def test_what_the_editor_makes_can_be_saved_and_opened_again(self) -> None:
         page = self.page
         page.get_by_role("button", name="Add text").click()
-        page.get_by_role("button", name="QR Code", exact=True).click()
+        page.get_by_role("button", name="QR code", exact=True).click()
         page.get_by_role("button", name="Text: Text").press("Shift+Space")
         page.get_by_role("button", name="Group", exact=True).click()
         page.get_by_role("tab", name="Canvas and printer").click()
@@ -144,7 +144,7 @@ class EditorTests(EditorTestCase):
     def test_work_left_unsaved_is_offered_and_new_work_is_kept_too(self) -> None:
         page = self.page
         page.on("dialog", lambda dialog: dialog.accept())
-        for name in ("Add Text", "QR Code"):
+        for name in ("Add text", "QR code"):
             page.get_by_role("button", name=name, exact=True).click()
             page.reload()
             expect(page.get_by_text("was kept in this browser")).to_be_visible()

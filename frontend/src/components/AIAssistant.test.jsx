@@ -69,7 +69,7 @@ test('duplicate submits share one request and accepted replies apply only after 
 test('reset during eager conversation creation cannot attach the late id or call the provider', async () => {
   useStore.setState({ aiConvId: null }); const created = deferred();
   api.handler = (url, init) => url === '/api/ai/history' && init?.method === 'POST' ? created.promise : [];
-  await mount(); await send(); await click('[title="New Chat"]'); await act(() => created.resolve({ id: 22 }));
+  await mount(); await send(); await click('[title="New chat"]'); await act(() => created.resolve({ id: 22 }));
   expect(useStore.getState().aiConvId).toBeNull(); expect(api.json.mock.calls.some(([url]) => url === '/api/ai/chat')).toBe(false);
 });
 
@@ -80,23 +80,23 @@ test('a malformed provider response fails visibly without hydrating the document
 
 test('external prompts belong to the captured design and become unusable after an edit', async () => {
   useStore.setState({ aiMode: 'external' }); api.handler = () => ({ prompt: 'Owned prompt' });
-  await mount(); await clickText('Generate Prompt');
+  await mount(); await clickText('Generate prompt');
   expect(useStore.getState().aiExternalPrompt).toBe('Owned prompt');
   await act(() => useStore.getState().addItem({ id: 'later', type: 'text', text: 'New edit' }));
-  const apply = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Apply Tool Calls');
+  const apply = [...container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Apply tool calls');
   expect(apply.disabled).toBe(true); expect(container.textContent).toContain('Generate a fresh prompt');
   expect(api.json.mock.calls.some(([url]) => url === '/api/ai/manual/execute')).toBe(false);
 });
 
 test('an empty first external prompt shows its error before a response field exists', async () => {
   useStore.setState({ aiMode: 'external' }); api.handler = () => ({ prompt: '' }); await mount();
-  await clickText('Generate Prompt');
+  await clickText('Generate prompt');
   expect(container.querySelector('[role="alert"]').textContent).toContain('Unexpected server response');
 });
 
 test('a late external prompt cannot attach to a replacement document', async () => {
   useStore.setState({ aiMode: 'external' }); const response = deferred(); api.handler = () => response.promise;
-  await mount(); await clickText('Generate Prompt');
+  await mount(); await clickText('Generate prompt');
   await act(() => useStore.getState().hydrateCanvasState(canvas(), { resetHistory: true }));
   await act(() => response.resolve({ prompt: 'Old prompt' }));
   expect(useStore.getState().aiExternalPrompt).toBe('');
@@ -106,7 +106,7 @@ test('a late external prompt cannot attach to a replacement document', async () 
 test('cancelling an external execution discards its late canvas and print action', async () => {
   useStore.setState({ aiMode: 'external' }); const response = deferred();
   api.handler = url => url.endsWith('prompt-builder') ? { prompt: 'Owned prompt' } : response.promise;
-  await mount(); await clickText('Generate Prompt'); await clickText('Apply Tool Calls'); await clickText('Cancel assistant request');
+  await mount(); await clickText('Generate prompt'); await clickText('Apply tool calls'); await clickText('Cancel assistant request');
   await act(() => response.resolve({ canvas_state: canvas({ __actions__: [{ action: 'print' }] }), execution_results: [] }));
   expect(useStore.getState().items).toEqual([]); expect(useStore.getState().printPages).not.toHaveBeenCalled();
 });
@@ -117,7 +117,7 @@ test('a deletion review is shown without issuing a delete request', async () => 
     canvas_state: canvas({ __actions__: [{ action: 'deletion_review_required', target_kind: 'folder', target_id: 8, name: 'Saved labels' }] }),
     execution_results: [{ index: 0, tool: 'delete_category', status: 'confirmation_required', result: 'Confirmation required: review Saved labels.' }]
   };
-  await mount(); await clickText('Generate Prompt'); await clickText('Apply Tool Calls');
+  await mount(); await clickText('Generate prompt'); await clickText('Apply tool calls');
   expect(container.textContent).toContain('No saved content was deleted by the assistant');
   expect(container.textContent).toContain('Needs confirmation');
   expect(api.json.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
@@ -132,7 +132,7 @@ test.each(['print', 'print_review_required'])('an accepted %s action requires vi
 
 test('history deletion requires confirmation and cancellation preserves the conversation', async () => {
   api.handler = () => [{ id: 1, title: 'Saved chat' }]; await mount(); await settle();
-  await click('[title="Chat History"]'); await click('[aria-label="Delete conversation Saved chat"]');
+  await click('[title="Chat history"]'); await click('[aria-label="Delete conversation Saved chat"]');
   const dialog = document.querySelector('[role="dialog"]'); expect(dialog).not.toBeNull();
   await act(() => [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Cancel').click()); await settle();
   expect(useStore.getState().aiConvId).toBe(1); expect(api.json.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);

@@ -50,7 +50,7 @@ export default function BatchDataPanel() {
 
   const emptyRecord = () => Object.fromEntries(keys.map((key) => [key, '']));
   const modeButton = (buttonMode) => (
-    `flex-1 py-2 text-[10px] uppercase font-bold tracking-widest transition-colors border ${
+    `flex-1 py-2 text-xs font-medium transition-colors border ${
       mode === buttonMode
         ? 'bg-blue-50 border-blue-200 text-blue-600 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-400'
         : 'bg-neutral-50 border-transparent text-neutral-500 dark:bg-neutral-900'
@@ -59,8 +59,8 @@ export default function BatchDataPanel() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Variable Data</h2>
-      <p className="text-[10px] text-neutral-500 mb-2 leading-relaxed">
+      <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white pb-2 border-b border-neutral-100 dark:border-neutral-800">Variable data</h2>
+      <p className="text-xs text-neutral-500 mb-2 leading-relaxed">
         Variables replace matching <code>{'{{ variable }}'}</code> tags on the canvas. Each row represents one printed label.
       </p>
 
@@ -78,7 +78,7 @@ export default function BatchDataPanel() {
       )}
 
       <div className="flex gap-2 mb-2">
-        <button type="button" onClick={() => setShowImport(true)} className="flex-1 flex items-center justify-center gap-2 py-1.5 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-[10px] uppercase font-bold tracking-widest transition-colors">
+        <button type="button" onClick={() => setShowImport(true)} className="flex-1 flex items-center justify-center gap-2 py-1.5 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-medium transition-colors">
           <FileSpreadsheet size={14} /> Import CSV
         </button>
         <button type="button" onClick={() => setBatchRecords([emptyRecord()])} aria-label="Clear all batch data" className="px-3 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors">
@@ -95,7 +95,7 @@ export default function BatchDataPanel() {
       {keys.length > 0 && mode === 'table' && (
         <div className="w-full overflow-x-auto border border-neutral-200 dark:border-neutral-800">
           <table className="w-full text-left text-xs whitespace-nowrap">
-            <thead className="bg-neutral-100 dark:bg-neutral-900 text-[10px] uppercase tracking-wider text-neutral-500">
+            <thead className="bg-neutral-100 dark:bg-neutral-900 text-xs text-neutral-500">
               <tr>
                 <th className="p-2 font-bold w-8 text-center">#</th>
                 {keys.map((key) => <th key={key} className="p-2 font-bold border-l border-neutral-200 dark:border-neutral-800">{key}</th>)}
@@ -126,7 +126,7 @@ export default function BatchDataPanel() {
               ))}
             </tbody>
           </table>
-          <button type="button" onClick={() => addBatchRecord(emptyRecord())} className="w-full flex justify-center items-center gap-2 py-2 bg-neutral-50 dark:bg-neutral-900 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-[10px] uppercase tracking-widest font-bold">
+          <button type="button" onClick={() => addBatchRecord(emptyRecord())} className="w-full flex justify-center items-center gap-2 py-2 bg-neutral-50 dark:bg-neutral-900 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-xs font-medium">
             <Plus size={14} /> Add Row
           </button>
         </div>
@@ -134,28 +134,28 @@ export default function BatchDataPanel() {
 
       {keys.length > 0 && mode === 'matrix' && (
         <div className="space-y-3 p-4 border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50">
-          <p className="text-[10px] text-neutral-500 mb-2 leading-relaxed">Enter comma-separated values for each variable to generate their Cartesian product.</p>
+          <p className="text-xs text-neutral-500 mb-2 leading-relaxed">Enter comma-separated values for each variable to generate their Cartesian product.</p>
           {keys.map((key) => (
             <div key={key}>
-              <label className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1 block" htmlFor={`matrix-${key}`}>{key} (comma separated)</label>
+              <label className="text-xs font-medium text-neutral-600 dark:text-neutral-300 mb-1 block" htmlFor={`matrix-${key}`}>{key} (comma separated)</label>
               <input id={`matrix-${key}`} type="text" value={matrixInputs[key] || ''} onChange={(event) => setMatrixInputs((previous) => ({ ...previous, [key]: event.target.value }))} className={inputClass} placeholder="e.g. item 1, item 2" />
             </div>
           ))}
-          <button type="button" onClick={() => { if (generateBatchMatrix(matrixInputs)) setMode('table'); }} className="w-full mt-2 py-2 bg-blue-600 text-white hover:bg-blue-700 text-[10px] uppercase tracking-widest font-bold">Generate Combinations</button>
+          <button type="button" onClick={() => { if (generateBatchMatrix(matrixInputs)) setMode('table'); }} className="w-full mt-2 py-2 bg-blue-600 text-white hover:bg-blue-700 text-xs font-medium">Generate combinations</button>
         </div>
       )}
 
       {keys.length > 0 && mode === 'sequence' && (
         <div className="space-y-3 p-4 border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50">
-          <p className="text-[10px] text-neutral-500">Generate serialized values such as asset tags and barcodes.</p>
-          <label className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block" htmlFor="sequence-variable">Target Variable</label>
+          <p className="text-xs text-neutral-500">Generate serialized values such as asset tags and barcodes.</p>
+          <label className="text-xs font-medium text-neutral-600 dark:text-neutral-300 block" htmlFor="sequence-variable">Target variable</label>
           <select id="sequence-variable" value={sequence.varName} onChange={(event) => setSequence({ ...sequence, varName: event.target.value })} className={inputClass}>
             <option value="" disabled>Select variable…</option>
             {keys.map((key) => <option key={key} value={key}>{key}</option>)}
           </select>
           <div className="grid grid-cols-2 gap-2">
             {['prefix', 'suffix', 'start', 'end', 'padding'].map((field) => (
-              <label key={field} className="text-[10px] font-bold text-neutral-500 uppercase">
+              <label key={field} className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
                 {field === 'padding' ? '0-Pad' : field}
                 <input
                   type={['start', 'end', 'padding'].includes(field) ? 'number' : 'text'}
@@ -168,7 +168,7 @@ export default function BatchDataPanel() {
               </label>
             ))}
           </div>
-          <button type="button" disabled={!sequence.varName} onClick={() => { if (generateBatchSequence(sequence)) setMode('table'); }} className="w-full mt-2 py-2 bg-blue-600 text-white hover:bg-blue-700 text-[10px] uppercase tracking-widest font-bold disabled:opacity-50">Generate Sequence</button>
+          <button type="button" disabled={!sequence.varName} onClick={() => { if (generateBatchSequence(sequence)) setMode('table'); }} className="w-full mt-2 py-2 bg-blue-600 text-white hover:bg-blue-700 text-xs font-medium disabled:opacity-50">Generate sequence</button>
         </div>
       )}
 

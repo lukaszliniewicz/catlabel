@@ -102,17 +102,13 @@ export default function CanvasArea() {
       ref={containerRef}
       className={`flex-1 flex flex-col items-center p-2 sm:p-8 bg-neutral-100 dark:bg-neutral-900 transition-colors duration-300 gap-8 ${isPanning ? 'cursor-grab active:cursor-grabbing overflow-hidden' : 'overflow-auto'}`}
     >
-      <div className="text-neutral-600 dark:text-neutral-300 text-[10px] uppercase tracking-widest font-bold sticky top-0 bg-neutral-100 dark:bg-neutral-900/90 z-10 py-1">
-        Canvas Feed Engine: {isRotated ? 'Landscape' : 'Portrait'}
-      </div>
-
       <div className="flex flex-col self-start mx-auto gap-10 min-h-max min-w-max pb-16">
         {visibleRecords.map((record, rIdx) => (
           <div key={rIdx} className="flex flex-col items-center gap-4">
             {batchRecords.length > 1 && (
-              <div className="text-[10px] uppercase tracking-widest font-bold text-neutral-600 dark:text-neutral-300">
-                Record {rIdx + 1} {rIdx === 9 && batchRecords.length > 10 ? `(Showing 10 of ${batchRecords.length} records)` : ''}
-              </div>
+              <h3 className="text-sm font-medium text-neutral-800 dark:text-neutral-200">
+                Row {rIdx + 1}{rIdx === 9 && batchRecords.length > 10 ? ` (showing 10 of ${batchRecords.length})` : ''}
+              </h3>
             )}
 
             {pages.map((pageIndex, pageIdx) => {
@@ -138,14 +134,12 @@ export default function CanvasArea() {
 
       <button
         onClick={addPage}
-        className="py-3 px-8 border-2 border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors rounded-sm text-xs uppercase tracking-widest font-bold"
+        className="py-3 px-8 border-2 border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors rounded-sm text-sm font-medium"
       >
-        + Add New Label Page
+        Add a label
       </button>
 
-      <div className="text-neutral-400 dark:text-neutral-600 text-[10px] uppercase tracking-widest sticky bottom-0 bg-neutral-100 dark:bg-neutral-900/90 py-1 z-10">
-        Drag items to move. Click empty space to deselect. Hold Space to Pan.
-      </div>
+      <p className="text-sm text-neutral-600 dark:text-neutral-400">Hold Space and drag to move around.</p>
 
       <CanvasCapture />
     </div>

@@ -51,7 +51,7 @@ test('Start designing completes welcome without scanning, AI configuration or se
 test('model search shows geometry and protocol, and a selected offline profile is remembered', async () => {
   models();
   await mount(OnboardingWizard);
-  await click('Manual Setup');
+  await click('Manual setup');
   await click('Generic Chinese');
   const input = container.querySelector('input[type=search]');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'PD01');
@@ -76,7 +76,7 @@ test('Sidebar waits for an explicit scan and discovery preserves the selected of
   const api = vi.spyOn(apiClient, 'apiJson').mockResolvedValue({ devices: [{ ...pd01, address: 'fixture-device', transport: 'ble' }] });
   await mount(Sidebar);
   expect(api).not.toHaveBeenCalled();
-  await click('Scan for Printers');
+  await click('Scan for printers');
   expect(api).toHaveBeenCalledTimes(1);
   expect(useStore.getState().selectedPrinter).toBe(offline.address);
   expect(container.textContent).toContain('Offline profile: design and export now');

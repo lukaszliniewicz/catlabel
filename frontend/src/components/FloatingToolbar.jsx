@@ -102,16 +102,16 @@ export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHe
     >
       {isText && (
         <>
-          <HoverMenuGroup currentIcon={HAlignIcon} title="Horizontal Alignment">
-            <ToolbarButton icon={AlignLeft} active={item.align === 'left'} onClick={() => updateItem(item.id, { align: 'left' })} title="Align Left" />
-            <ToolbarButton icon={AlignCenter} active={item.align === 'center' || !item.align} onClick={() => updateItem(item.id, { align: 'center' })} title="Align Center" />
-            <ToolbarButton icon={AlignRight} active={item.align === 'right'} onClick={() => updateItem(item.id, { align: 'right' })} title="Align Right" />
+          <HoverMenuGroup currentIcon={HAlignIcon} title="Horizontal alignment">
+            <ToolbarButton icon={AlignLeft} active={item.align === 'left'} onClick={() => updateItem(item.id, { align: 'left' })} title="Align left" />
+            <ToolbarButton icon={AlignCenter} active={item.align === 'center' || !item.align} onClick={() => updateItem(item.id, { align: 'center' })} title="Align centre" />
+            <ToolbarButton icon={AlignRight} active={item.align === 'right'} onClick={() => updateItem(item.id, { align: 'right' })} title="Align right" />
           </HoverMenuGroup>
 
-          <HoverMenuGroup currentIcon={VAlignIcon} title="Vertical Alignment">
-            <ToolbarButton icon={AlignStartVertical} active={item.verticalAlign === 'top'} onClick={() => updateItem(item.id, { verticalAlign: 'top' })} title="Align Top" />
-            <ToolbarButton icon={AlignCenterVertical} active={item.verticalAlign === 'middle' || !item.verticalAlign} onClick={() => updateItem(item.id, { verticalAlign: 'middle' })} title="Align Middle" />
-            <ToolbarButton icon={AlignEndVertical} active={item.verticalAlign === 'bottom'} onClick={() => updateItem(item.id, { verticalAlign: 'bottom' })} title="Align Bottom" />
+          <HoverMenuGroup currentIcon={VAlignIcon} title="Vertical alignment">
+            <ToolbarButton icon={AlignStartVertical} active={item.verticalAlign === 'top'} onClick={() => updateItem(item.id, { verticalAlign: 'top' })} title="Align top" />
+            <ToolbarButton icon={AlignCenterVertical} active={item.verticalAlign === 'middle' || !item.verticalAlign} onClick={() => updateItem(item.id, { verticalAlign: 'middle' })} title="Align middle" />
+            <ToolbarButton icon={AlignEndVertical} active={item.verticalAlign === 'bottom'} onClick={() => updateItem(item.id, { verticalAlign: 'bottom' })} title="Align bottom" />
           </HoverMenuGroup>
 
           <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
@@ -130,16 +130,16 @@ export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHe
                   : next
               );
             }}
-            title={item.no_wrap ? 'Enable Word Wrap' : 'Force Single Line'}
+            title={item.no_wrap ? 'Wrap words' : 'Keep on one line'}
           />
 
           <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
 
-          <ToolbarButton icon={BoxSelect} active={item.fit_to_width} onClick={handleFitBox} title="Auto-Scale Font to Fit Box" />
+          <ToolbarButton icon={BoxSelect} active={item.fit_to_width} onClick={handleFitBox} title="Auto-scale font to fit box" />
         </>
       )}
 
-      <ToolbarButton icon={Maximize} active={false} onClick={handleFillCanvas} title="Maximize to Fill Entire Canvas" />
+      <ToolbarButton icon={Maximize} active={false} onClick={handleFillCanvas} title="Fill the whole label" />
 
       <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
 
@@ -147,7 +147,7 @@ export default function FloatingToolbar({ item, zoomScale, canvasWidth, canvasHe
         icon={Trash2}
         active={false}
         onClick={() => deleteItem(item.id)}
-        title="Delete Item"
+        title="Delete item"
         className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
       />
     </div>
