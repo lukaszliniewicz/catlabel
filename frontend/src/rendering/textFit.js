@@ -1,6 +1,6 @@
 import Konva from 'konva';
 import { fontFamily } from '../domain/fonts';
-import { applyVars } from '../domain/variables';
+import { textOf } from '../domain/itemText';
 
 const SMALLEST = 6, LARGEST = 800;
 const SAMPLE = 100;
@@ -94,7 +94,7 @@ const fitItem = (item, records, defaultFont) => {
   const children = item.children && fitTexts(item.children, records, defaultFont);
   if (children && children !== item.children) return { ...item, children };
   if (!item.fit_to_width || item.batch_scale_mode === 'individual') return item;
-  const texts = [...new Set(records.map(record => applyVars(item.text, record)))].filter(Boolean);
+  const texts = [...new Set(records.map(record => textOf(item, record)))].filter(Boolean);
   if (!texts.length) return item;
   if (item.type === 'icon_text') return fitIconText(item, texts, defaultFont);
   const size = item.type === 'text' ? textSize(item, texts, defaultFont) : item.size;

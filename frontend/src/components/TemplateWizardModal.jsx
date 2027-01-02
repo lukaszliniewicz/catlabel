@@ -46,7 +46,7 @@ export default function TemplateWizardModal({ template, onClose }) {
     });
     onClose();
     if (isSeries) setLeftPanel('data');
-    else finishLeftPanel();
+    else finishLeftPanel('templates');
   };
 
   const setField = (name, value) => setFormData(previous => ({ ...previous, [name]: value }));

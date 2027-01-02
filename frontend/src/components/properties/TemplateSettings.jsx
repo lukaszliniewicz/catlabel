@@ -1,6 +1,6 @@
 import React, { lazy, useId, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { TEMPLATE_METADATA } from '../../domain/templates';
+import { TEMPLATE_METADATA, templateFields } from '../../domain/templates';
 import { useStore } from '../../store';
 import { getPageLayout } from '../../utils/canvasPages';
 import { formatHtml } from '../../utils/formatHtml';
@@ -46,7 +46,7 @@ export function TemplateFields() {
   // The picker belongs to the label that was in view when it was opened.
   const owner = `${session}-${page}-${template.id}`;
   return <SettingsSection title={metadata.name}>
-    {metadata.fields.map(field => <TemplateField key={field.name} field={field} value={template.params[field.name] ?? field.default ?? ''}
+    {templateFields(metadata, template.params).map(field => <TemplateField key={field.name} field={field} value={template.params[field.name] ?? field.default ?? ''}
       onChange={value => updateTemplateParams({ [field.name]: value })} onPickIcon={() => setIconField({ name: field.name, owner })} />)}
     {iconField?.owner === owner && <LazyFeature label="icon picker" onClose={() => setIconField(null)}>
       <IconPicker onClose={() => setIconField(null)} onSelect={icon => { updateTemplateParams({ [iconField.name]: icon }); setIconField(null); }} />
@@ -57,12 +57,12 @@ export function TemplateFields() {
 /** The HTML that lies under the objects of a label. */
 export function BackgroundHtml() {
   const id = useId();
-  const { html, isTemplate } = useStore(useShallow(state => {
+  const { page, html, isTemplate } = useStore(useShallow(state => {
     const layout = getPageLayout(state, state.currentPage);
-    return { html: layout?.htmlContent || '', isTemplate: Boolean(layout?.activeTemplate) };
+    return { page: state.currentPage, html: layout?.htmlContent || '', isTemplate: Boolean(layout?.activeTemplate) };
   }));
   const { setHtmlContent, ejectTemplate } = useStore.getState();
-  const format = () => formatHtml(html, state => getPageLayout(state, state.currentPage)?.htmlContent, setHtmlContent);
+  const format = () => formatHtml(html, state => state.currentPage === page ? getPageLayout(state, page)?.htmlContent : null, setHtmlContent);
   return <div>
     <div className="flex items-center justify-between gap-3">
       <label htmlFor={id} className={labelClass}>Background HTML</label>

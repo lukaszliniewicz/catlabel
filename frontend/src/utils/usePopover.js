@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Open and close a small list. Escape closes only the list, not the panel around it, and goes back to its button. */
 export function usePopover() {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef(null);
+  const close = useCallback(() => {
+    setIsOpen(false);
+    ref.current?.querySelector('[aria-expanded]')?.focus();
+  }, []);
   useEffect(() => {
     if (!isOpen) return undefined;
     const press = event => { if (!ref.current?.contains(event.target)) setIsOpen(false); };
@@ -13,8 +17,7 @@ export function usePopover() {
       const dialog = event.target.closest?.('[aria-modal="true"]');
       if (dialog && !dialog.contains(ref.current)) return;
       event.stopPropagation();
-      setIsOpen(false);
-      ref.current?.querySelector('[aria-expanded]')?.focus();
+      close();
     };
     document.addEventListener('pointerdown', press);
     document.addEventListener('keydown', key, true);
@@ -22,6 +25,6 @@ export function usePopover() {
       document.removeEventListener('pointerdown', press);
       document.removeEventListener('keydown', key, true);
     };
-  }, [isOpen]);
-  return { ref, isOpen, setIsOpen };
+  }, [isOpen, close]);
+  return { ref, isOpen, setIsOpen, close };
 }

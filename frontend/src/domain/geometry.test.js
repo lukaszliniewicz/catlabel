@@ -72,7 +72,10 @@ test('a new element does not hide one that was added before it', () => {
   expect(placeItem(code, 384, 600, [first, second]), 'above both').toMatchObject({ y: 112 });
   expect(placeItem(code, 384, 200, [placeItem(code, 384, 200)]), 'aside without room').toMatchObject({ y: 56 });
   const frame = rect({ x: 0, y: 0, width: 384, height: 600 });
-  expect(placeItem(code, 384, 600, [frame]), 'inside a frame').toMatchObject({ y: 240 });
+  expect(placeItem(code, 384, 600, [frame]), 'on a background').toMatchObject({ y: 240 });
+  const inside = { x: 92, y: 200, width: 200, height: 200 };
+  expect(placeItem(code, 384, 600, [rect({ ...inside, fill: 'transparent' })]), 'inside a frame').toMatchObject({ y: 240 });
+  expect(placeItem(code, 384, 600, [rect({ ...inside, fill: 'black' })]), 'beside a filled shape').toMatchObject({ y: 408 });
 });
 
 test('only what the label really cuts off is reported', () => {

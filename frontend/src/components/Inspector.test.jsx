@@ -1,6 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { textOf } from '../domain/itemText';
 import { TEMPLATE_METADATA } from '../domain/templates';
 import { useStore } from '../store';
 import Inspector from './Inspector';
@@ -104,6 +105,15 @@ test('tidying up HTML cannot overwrite a newer edit', async () => {
   expect(useStore.getState().pageLayouts[0].htmlContent).toBe('<div>Newer edit</div>');
 });
 
+test('tidying up HTML cannot reach another label with the same HTML', async () => {
+  const layout = pageIndex => ({ pageIndex, htmlContent: '<b>Tea</b><i>Mint</i>', activeTemplate: null });
+  useStore.setState({ pageLayouts: [layout(0), layout(1)], currentPage: 0 });
+  await show();
+  await act(async () => { button('Tidy up').click(); useStore.getState().setCurrentPage(1); });
+  await vi.waitFor(() => expect(useStore.getState().apiError).toContain('The design changed'));
+  expect(useStore.getState().pageLayouts).toEqual([layout(0), layout(1)]);
+});
+
 test('an icon chosen for one design cannot change another', async () => {
   await show({ type: 'icon_text', text: 'Original', icon_src: 'old', size: 12, icon_x: 0, icon_y: 0, text_x: 0, text_y: 0 });
   await press('Change icon');
@@ -155,6 +165,43 @@ test('the number of a barcode goes below its bars, which make room at the edge o
   expect(title()).toBe('Text');
 });
 
+test('the number below a barcode of each row ends with its check digit', async () => {
+  await show({ type: 'barcode', barcode_type: 'ean13', data: '{{ sku }}', width: 200, height: 80 });
+  await press('Add the number below');
+  const text = useStore.getState().items[1];
+  expect(textOf(text, { sku: '590123412345' })).toBe('5901234123457');
+  expect(textOf(text, { sku: '4006381333931' })).toBe('4006381333931');
+  expect(textOf({ type: 'text', text: '590123412345' })).toBe('590123412345');
+});
+
+test('another default font shows at once for an element without a font of its own', async () => {
+  useStore.setState({ fonts: [{ id: 1, name: 'Roboto.ttf' }, { id: 2, name: 'Oswald.ttf' }], settings: { ...useStore.getState().settings, default_font: 'Roboto.ttf' } });
+  await show({ type: 'text', text: 'Tea', size: 12, width: 100 });
+  expect(field('Font').value).toBe('Roboto.ttf');
+  await act(() => useStore.setState({ settings: { ...useStore.getState().settings, default_font: 'Oswald.ttf' } }));
+  expect(field('Font').value).toBe('Oswald.ttf');
+});
+
+test('an object chosen from the list is brought into view', async () => {
+  await show({ type: 'text', text: 'Tea', size: 12, width: 100 });
+  const before = useStore.getState().revealCount;
+  await act(() => container.querySelector('[role=toolbar] button').click());
+  expect(useStore.getState().revealCount).toBe(before + 1);
+});
+
+test('the header of an old jar label stays and can be changed', async () => {
+  const params = { title: 'Salt', style: 'jar_farmhouse', show_header: true, header_text: 'From Leith' };
+  useStore.getState().hydrateCanvasState({ document_version: 1, dpi: 203, width: 384, height: 200, items: [], pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: { id: 'spice_jar', params } }] });
+  const html = () => useStore.getState().pageLayouts[0].htmlContent;
+  expect(html()).toContain('From Leith');
+  await show();
+  expect(field('Top header text').value).toBe('From Leith');
+  await act(() => field('Include top header').click());
+  expect(html()).not.toContain('From Leith');
+  await act(() => useStore.getState().hydrateCanvasState({ document_version: 1, dpi: 203, width: 384, height: 200, items: [], pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: { id: 'spice_jar', params: { title: 'Salt' } } }] }));
+  expect(field('Top header text')).toBeUndefined();
+});
+
 test('several selected objects are arranged and deleted together', async () => {
   const box = (id, x, y) => ({ id, type: 'shape', shapeType: 'rect', x, y, width: 20, height: 20 });
   useStore.setState({ items: [box('a', 0, 0), box('b', 30, 10), box('c', 100, 50)], selectedId: 'c', selectedIds: ['a', 'b', 'c'] });
@@ -169,7 +216,10 @@ test('several selected objects are arranged and deleted together', async () => {
   expect(useStore.getState().items).toEqual([]);
 });
 
-test('the panel can be resized by pointer and keyboard', async () => {
+test('the panel can be resized by pointer and keyboard, as far as the label keeps its room', async () => {
+  const resizeWindow = width => act(() => { window.innerWidth = width; window.dispatchEvent(new Event('resize')); });
+  const usual = window.innerWidth;
+  await resizeWindow(1440);
   await show();
   const separator = container.querySelector('[role=separator]');
   const width = () => separator.getAttribute('aria-valuenow');
@@ -180,4 +230,11 @@ test('the panel can be resized by pointer and keyboard', async () => {
   expect(width()).toBe('280');
   await act(() => separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })));
   expect(Number(width())).toBeGreaterThan(280);
+  await pointer('pointerdown', 900); await pointer('pointermove', 0);
+  expect(width()).toBe('480');
+  await resizeWindow(1280);
+  expect(width()).toBe('400');
+  await resizeWindow(1440);
+  expect(width()).toBe('480');
+  await resizeWindow(usual);
 });

@@ -104,28 +104,37 @@ export default function CanvasArea() {
         x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
       // A mouse wheel reports about 100 per notch and a touchpad a few at a time.
       setZoomScale(zoom * Math.exp(-Math.max(-100, Math.min(100, event.deltaY)) * 0.002));
+      if (currentZoom(useStore.getState()) === zoom) wheelSpot.current = null; // It cannot go any further.
     };
     container.addEventListener('wheel', zoomWithWheel, { passive: false });
     return () => container.removeEventListener('wheel', zoomWithWheel);
   }, [setZoomScale]);
   useLayoutEffect(() => {
     const spot = wheelSpot.current;
-    wheelSpot.current = null;
     if (!spot) return;
     const box = spot.page.getBoundingClientRect();
     containerRef.current.scrollBy(box.left + spot.x * zoomScale - spot.clientX, box.top + spot.y * zoomScale - spot.clientY);
   }, [zoomScale]);
-  // The sheet with the settings covers the lower half of a small window.
+  // The sheet with the settings covers the lower half of a small window, and the list of objects can name one out of view.
   const isInspectorOpen = useStore(state => state.isInspectorOpen);
+  const revealCount = useStore(state => state.revealCount);
+  const revealed = useRef(revealCount);
   useEffect(() => {
+    const isWheelZoom = Boolean(wheelSpot.current), isAsked = revealed.current !== revealCount;
+    wheelSpot.current = null;
+    revealed.current = revealCount;
     const state = useStore.getState();
     const selected = state.items.filter(({ id }) => state.selectedIds.includes(id));
     const page = containerRef.current.querySelector(`[data-label-page="${state.currentPage}"]`);
-    if (!isInspectorOpen || !selected.length || !page) return;
-    const box = boundsOf(selected), view = containerRef.current.getBoundingClientRect();
-    const middle = page.getBoundingClientRect().top + (box.y + box.height / 2 + WORKSPACE_PAD) * zoomScale;
-    containerRef.current.scrollBy(0, middle - view.top - view.height / 2);
-  }, [isInspectorOpen, currentPage, zoomScale]);
+    if (!(isAsked || (isInspectorOpen && !isWheelZoom)) || !selected.length || !page) return;
+    const box = boundsOf(selected), sheet = page.getBoundingClientRect(), view = containerRef.current.getBoundingClientRect();
+    // Nothing moves while all of it can be seen.
+    const distance = (start, size, from, room) => start >= from && start + size <= from + room ? 0 : start + size / 2 - from - room / 2;
+    containerRef.current.scrollBy(
+      distance(sheet.left + (box.x + WORKSPACE_PAD) * zoomScale, box.width * zoomScale, view.left, view.width),
+      distance(sheet.top + (box.y + WORKSPACE_PAD) * zoomScale, box.height * zoomScale, view.top, view.height)
+    );
+  }, [isInspectorOpen, currentPage, zoomScale, revealCount]);
   const cvThick = canvasBorderThickness || 4;
 
   const dotsPerMm = (currentDpi || settings.default_dpi || 203) / 25.4;

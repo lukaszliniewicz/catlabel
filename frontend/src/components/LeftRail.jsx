@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useState } from 'react';
+import React, { lazy, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { FolderOpen, LayoutTemplate, Loader2, Plus, SlidersHorizontal, Sparkles, Table2, X } from 'lucide-react';
 import { useStore } from '../store';
@@ -9,6 +9,7 @@ import ProjectsPanel from './ProjectsPanel';
 import ResizeHandle from './ResizeHandle';
 import { useAiRequest } from './useAiRequestOwner';
 import useMediaImport from './useMediaImport';
+import usePanelWidth from './usePanelWidth';
 
 const TemplatesPanel = lazy(() => import('./TemplatesPanel'));
 const AIAssistant = lazy(() => import('./AIAssistant'));
@@ -43,7 +44,7 @@ export default function LeftRail() {
   const isSmall = layout === 'small';
   const isDocked = layout === 'wide';
   const isAssistantBusy = useAiRequest(state => state.busyKind === 'live');
-  const [width, setWidth] = useState(320);
+  const panel = usePanelWidth(320);
   // An import goes on while another panel is open.
   const mediaImport = useMediaImport();
   const { busy, message, clear } = mediaImport;
@@ -67,7 +68,7 @@ export default function LeftRail() {
           onClick={() => setOpen(open === name ? null : name)} />)}
       {isSmall && <RailButton icon={SlidersHorizontal} label="Edit" isOpen={isInspectorOpen} onClick={toggleInspector} />}
     </nav>
-    {open && <section aria-label={PANELS[open][0]} onKeyDown={closeOnEscape} style={isDocked ? { width } : undefined}
+    {open && <section aria-label={PANELS[open][0]} onKeyDown={closeOnEscape} style={isDocked ? { width: panel.width } : undefined}
       className={`flex flex-col border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950 ${PLACE[layout]} ${isSmall && open !== 'add' ? 'h-1/2' : ''}`}>
       <header className="flex shrink-0 items-center justify-between border-b border-neutral-200 py-1 pl-5 pr-2 dark:border-neutral-800">
         <h2 className="text-base font-semibold">{PANELS[open][0]}</h2>
@@ -81,7 +82,7 @@ export default function LeftRail() {
         {open === 'projects' && <ProjectsPanel />}
         {open === 'assistant' && <LazyFeature label="assistant" inline onClose={close}><AIAssistant /></LazyFeature>}
       </div>
-      {isDocked && <ResizeHandle label="Resize the left panel" side="left" width={width} onResize={setWidth} />}
+      {isDocked && <ResizeHandle label="Resize the left panel" side="left" panel={panel} />}
     </section>}
     {open !== 'add' && (message || mediaImport.error) && <div className={`absolute z-10 flex max-w-xs items-start gap-2 border border-neutral-300 bg-white p-4 shadow-xl dark:border-neutral-700 dark:bg-neutral-900 ${isSmall ? 'bottom-18 left-4' : 'bottom-4 left-24'}`}>
       <ImportStatus {...mediaImport} />

@@ -29,6 +29,9 @@ export const createUiSlice = (set, get) => ({
   zoomScale: null,
   viewSize: { width: 0, height: 0 },
   setViewSize: (width, height) => set(state => state.viewSize.width === width && state.viewSize.height === height ? state : { viewSize: { width, height } }),
+  /** Counts the requests to bring the selection into view on the canvas. */
+  revealCount: 0,
+  revealSelection: () => set(state => ({ revealCount: state.revealCount + 1 })),
   showAiConfig: false,
   setShowAiConfig: (val) => set({ showAiConfig: val }),
   apiError: '',
@@ -43,7 +46,7 @@ export const createUiSlice = (set, get) => ({
    * must not move the label under the finger, and only a new element opens its settings.
    */
   showElementSettings: ({ isNew = false } = {}) => set(state => {
-    if (state.layout === 'small') return isNew ? { leftPanel: null, isInspectorOpen: true } : state;
+    if (state.layout === 'small') return isNew ? { leftPanel: null, isPrintPanelOpen: false, isInspectorOpen: true } : state;
     return { isPrintPanelOpen: false, ...(state.layout === 'medium' ? { leftPanel: null } : {}) };
   }),
   /** The open panel next to the rail: add, templates, data, projects, assistant or null. */
@@ -57,8 +60,8 @@ export const createUiSlice = (set, get) => ({
       storePreferences(get());
     }
   },
-  /** Elsewhere the panel makes room for the label once it has done its work. */
-  finishLeftPanel: () => set(state => state.layout === 'wide' ? state : { leftPanel: null }),
+  /** Elsewhere the panel makes room for the label once it has done its work, unless another one is open by then. */
+  finishLeftPanel: panel => set(state => state.layout === 'wide' || state.leftPanel !== panel ? state : { leftPanel: null }),
   openFolders: [],
   setFolderOpen: (id, isOpen) => set(state => ({
     openFolders: isOpen ? [...new Set([...state.openFolders, id])] : state.openFolders.filter(folder => folder !== id)

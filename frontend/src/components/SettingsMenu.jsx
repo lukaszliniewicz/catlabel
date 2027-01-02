@@ -36,12 +36,13 @@ function ShortcutsDialog({ onClose }) {
 
 /** What belongs to the app and not to the open design. */
 export default function SettingsMenu({ onOpenHarness }) {
-  const { ref, isOpen, setIsOpen } = usePopover();
+  const { ref, isOpen, setIsOpen, close } = usePopover();
   const [dialog, setDialog] = useState(null);
   const { theme, setTheme, setShowAiConfig } = useStore(useShallow(state => ({
     theme: state.theme, setTheme: state.setTheme, setShowAiConfig: state.setShowAiConfig
   })));
-  const open = action => () => { setIsOpen(false); action(); };
+  // A dialog gives the focus back to what had it before, and that cannot be an entry that is gone.
+  const open = action => () => { close(); action(); };
   const entry = 'block min-h-11 w-full px-4 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800';
   return <div ref={ref} className="relative">
     <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="flex min-h-11 items-center gap-2 px-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">

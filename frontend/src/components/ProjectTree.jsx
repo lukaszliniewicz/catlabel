@@ -20,7 +20,7 @@ const toolButton = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 whi
 // --- Inline Edit Component ---
 const InlineEdit = ({ initialValue, onSave, onCancel }) => {
   const [val, setVal] = useState(initialValue || '');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isDone = React.useRef(false);
   const inputRef = React.useRef(null);
 
   React.useEffect(() => {
@@ -31,8 +31,8 @@ const InlineEdit = ({ initialValue, onSave, onCancel }) => {
   }, []);
 
   const submit = (finalVal) => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
+    if (isDone.current) return;
+    isDone.current = true;
     if (finalVal) onSave(finalVal);
     else onCancel();
   };
@@ -44,7 +44,10 @@ const InlineEdit = ({ initialValue, onSave, onCancel }) => {
     } else if (e.key === 'Escape') {
       e.stopPropagation(); // Leave the name, not the drawer around it.
       submit('');
-    }
+    } else return;
+    // The field goes away, so the keys go back to its row, or to the folder that got something new.
+    const row = e.target.closest('[role=treeitem]') || document.getElementById(e.target.closest('[role=group]')?.getAttribute('aria-labelledby'));
+    row?.focus();
   };
 
   return (

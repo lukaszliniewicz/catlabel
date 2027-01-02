@@ -29,12 +29,13 @@ function Check({ label, ...input }) {
 }
 
 function TextSettings({ item, change, update }) {
+  const defaultFont = useStore(state => state.settings?.default_font);
   const styles = [[Bold, 'Bold', item.weight >= 700, { weight: item.weight >= 700 ? 400 : 700 }],
     [Italic, 'Italic', Boolean(item.italic), { italic: !item.italic }], [Underline, 'Underline', Boolean(item.underline), { underline: !item.underline }]];
   return <>
     <Field label="Content"><textarea name="text" value={item.text} onChange={change} className={inputClass} rows={3} /></Field>
     <SettingsSection title="Style">
-      <FontField label="Font" name="font" value={item.font || useStore.getState().settings?.default_font} onChange={font => update({ font })} />
+      <FontField label="Font" name="font" value={item.font || defaultFont} onChange={font => update({ font })} />
       <div className="flex gap-2">
         {styles.map(([Icon, label, isOn, patch]) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={isOn} onClick={() => update(patch)}
           className={`grid min-h-11 flex-1 place-items-center border ${isOn ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200' : 'border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800'}`}><Icon size={16} /></button>)}
@@ -88,6 +89,7 @@ function IconTextSettings({ item, change, update }) {
 }
 
 function HtmlSettings({ item, change, update }) {
+  const defaultFont = useStore(state => state.settings?.default_font);
   const id = useId();
   const tidyUp = () => formatHtml(item.html || '', state => state.items.find(candidate => candidate.id === item.id)?.html || '', html => update({ html }));
   return <>
@@ -98,7 +100,7 @@ function HtmlSettings({ item, change, update }) {
       </div>
       <textarea id={id} name="html" value={item.html || ''} onChange={change} spellCheck={false} className={`${inputClass} font-mono`} rows={8} />
     </div>
-    <FontField label="Font" name="font" value={item.font || useStore.getState().settings?.default_font} onChange={font => update({ font })} />
+    <FontField label="Font" name="font" value={item.font || defaultFont} onChange={font => update({ font })} />
   </>;
 }
 

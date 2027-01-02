@@ -16,13 +16,16 @@ const iconButton = 'grid size-11 shrink-0 place-items-center text-neutral-600 ho
 const columnsOf = ({ items, pageLayouts, batchRecords }) =>
   [...new Set([...extractTemplateVariables({ items, pageLayouts }), ...batchRecords.flatMap(record => Object.keys(record || {}))])];
 
+/** A column may have any name, even one that every object answers to, such as "constructor". */
+const valueIn = (values, name) => (Object.hasOwn(values, name) && values[name]) || '';
+
 /** A row of its own, so that typing in one does not draw the other 999 again. */
 const Row = memo(function Row({ record, index, columns }) {
   const { updateBatchRecord, removeBatchRecord } = useStore.getState();
   return <tr className="border-t border-neutral-200 dark:border-neutral-800">
     <th scope="row" className="px-2 text-right text-xs font-normal tabular-nums text-neutral-600 dark:text-neutral-400">{index + 1}</th>
     {columns.map(name => <td key={name} className="border-l border-neutral-200 p-0 dark:border-neutral-800">
-      <input type="text" aria-label={`Row ${index + 1}, ${name}`} value={record[name] || ''}
+      <input type="text" aria-label={`Row ${index + 1}, ${name}`} value={valueIn(record, name)}
         onChange={event => updateBatchRecord(index, { ...record, [name]: event.target.value })}
         className="min-h-11 w-full min-w-24 bg-transparent px-2 text-sm focus:outline-2 focus:-outline-offset-2 focus:outline-blue-600" />
     </td>)}
@@ -52,17 +55,16 @@ function DataTable({ columns }) {
   </div>;
 }
 
-function Combinations({ columns, onDone }) {
-  const [values, setValues] = useState({});
-  const isEmpty = !columns.some(name => values[name]?.replace(/,/g, '').trim());
+function Combinations({ columns, values, setValues, onDone }) {
+  const isEmpty = !columns.some(name => valueIn(values, name).replace(/,/g, '').trim());
   const generate = event => {
     event.preventDefault();
-    if (useStore.getState().generateBatchMatrix(Object.fromEntries(columns.map(name => [name, values[name] ?? ''])))) onDone();
+    if (useStore.getState().generateBatchMatrix(Object.fromEntries(columns.map(name => [name, valueIn(values, name)])))) onDone();
   };
   return <form onSubmit={generate} className="space-y-3">
     <p className={hintClass}>List the values of each variable with commas between them. You get a row for every combination, in place of the rows you have.</p>
     {columns.map(name => <Field key={name} label={name}>
-      <input type="text" value={values[name] || ''} onChange={event => setValues({ ...values, [name]: event.target.value })} placeholder="red, green, blue" className={inputClass} />
+      <input type="text" value={valueIn(values, name)} onChange={event => setValues({ ...values, [name]: event.target.value })} placeholder="red, green, blue" className={inputClass} />
     </Field>)}
     <button type="submit" disabled={isEmpty} className={`${primaryButton} w-full`}>Create rows</button>
   </form>;
@@ -70,8 +72,7 @@ function Combinations({ columns, onDone }) {
 
 const SEQUENCE = [['start', 'From', 'number'], ['end', 'To', 'number'], ['prefix', 'Text before', 'text'], ['suffix', 'Text after', 'text']];
 
-function Sequence({ columns, onDone }) {
-  const [sequence, setSequence] = useState({ varName: '', start: 1, end: 10, prefix: '', suffix: '', padding: 3 });
+function Sequence({ columns, sequence, setSequence, onDone }) {
   const change = name => event => setSequence({ ...sequence, [name]: event.target.value });
   const generate = event => {
     event.preventDefault();
@@ -100,6 +101,9 @@ export default function BatchDataPanel() {
   const [isImporting, setIsImporting] = useState(false);
   const [mode, setMode] = useState('table');
   const showTable = () => setMode('table');
+  // Kept here, so that a look at the table does not empty the forms.
+  const [values, setValues] = useState({});
+  const [sequence, setSequence] = useState({ varName: '', start: 1, end: 10, prefix: '', suffix: '', padding: 3 });
 
   return <div className="space-y-4">
     <p className="text-sm leading-relaxed">Write <code>{'{{ name }}'}</code> in a text or code, and each row below fills it in. Every row prints a label.</p>
@@ -119,8 +123,8 @@ export default function BatchDataPanel() {
             className={`min-h-11 flex-1 px-2 text-sm ${mode === value ? 'bg-blue-50 font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200' : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'}`}>{label}</button>)}
         </div>
         {mode === 'table' && <DataTable columns={columns} />}
-        {mode === 'matrix' && <Combinations columns={columns} onDone={showTable} />}
-        {mode === 'sequence' && <Sequence columns={columns} onDone={showTable} />}
+        {mode === 'matrix' && <Combinations columns={columns} values={values} setValues={setValues} onDone={showTable} />}
+        {mode === 'sequence' && <Sequence columns={columns} sequence={sequence} setSequence={setSequence} onDone={showTable} />}
       </>}
     {isImporting && <LazyFeature label="batch import" onClose={() => setIsImporting(false)}><BatchPrintModal onClose={() => setIsImporting(false)} /></LazyFeature>}
   </div>;

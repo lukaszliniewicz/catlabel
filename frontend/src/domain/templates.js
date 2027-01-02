@@ -4,12 +4,24 @@ import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 
 const DEFAULT_ICON_SRC = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwb2x5Z29uIHBvaW50cz0iMTIgMiAxNS4wOSA4LjI2IDIyIDkuMjcgMTcgMTQuMTQgMTguMTggMjEuMDIgMTIgMTcuNzcgNS44MiAyMS4wMiA3IDE0LjE0IDIgOS4yNyA4LjkxIDguMjYgMTIgMiI+PC9wb2x5Z29uPjwvc3ZnPg==';
 
+// The jar label had a line above its name up to 0.3.2. Designs that were saved with it keep it.
+const JAR_HEADER_FIELDS = [
+  { name: 'show_header', label: 'Include top header', type: 'boolean' },
+  { name: 'header_text', label: 'Top header text', type: 'text' }
+];
+export const templateFields = ({ id, fields }, params = {}) => (id === 'spice_jar' && Object.hasOwn(params, 'show_header') ? [...JAR_HEADER_FIELDS, ...fields] : fields);
+
 const buildJarApothecaryMarkup = (p) => {
+  const showHeader = p.show_header === true;
   const showSubtitle = p.show_subtitle === true;
 
   return `
   <div class="label-canvas-container" style="padding: 4%;">
     <div style="border: 3px solid black; height: 100%; width: 100%; outline: 1px solid black; outline-offset: -5px; display: flex; flex-direction: column; padding: 6%; text-align: center; gap: 2%;">
+      ${showHeader ? `
+      <div class="bound-box" style="flex: 0.5;">
+        <div class="auto-text" style="letter-spacing: 2px; font-weight: 700; white-space: nowrap;">${p.header_text || ''}</div>
+      </div>` : ''}
       <div class="bound-box" style="flex: 2;">
         <div class="auto-text" style="font-weight: 900; text-transform: uppercase; font-family: serif; white-space: nowrap;">${p.title || ''}</div>
       </div>
@@ -28,12 +40,17 @@ const buildJarApothecaryMarkup = (p) => {
 };
 
 const buildJarFarmhouseMarkup = (p) => {
+  const showHeader = p.show_header === true;
   const showSubtitle = p.show_subtitle === true;
 
   return `
   <div class="label-canvas-container" style="display: flex; flex-direction: column; border: 4px solid black; padding: 0;">
     <div style="height: 15%; background: repeating-linear-gradient(45deg, transparent, transparent 3px, black 3px, black 6px); border-bottom: 2px solid black;"></div>
     <div style="flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4%; text-align: center; gap: 2%; min-width: 0; min-height: 0;">
+      ${showHeader ? `
+      <div class="bound-box" style="flex: 0.5; width: 100%;">
+        <div class="auto-text" style="letter-spacing: 2px; font-weight: 700; white-space: nowrap;">${p.header_text || ''}</div>
+      </div>` : ''}
       <div class="bound-box" style="flex: 2; width: 100%;">
         <div class="auto-text" style="font-weight: 900; text-transform: uppercase; font-style: italic; font-family: serif; white-space: nowrap;">${p.title || ''}</div>
       </div>
@@ -347,8 +364,9 @@ const resolveTemplateParams = (item) => {
   const templateMetadata = getTemplateMetadata(templateId);
   const sourceParams = item.params && typeof item.params === 'object' ? item.params : {};
   const mergedParams = {};
+  const fields = templateFields(templateMetadata, sourceParams);
 
-  (templateMetadata.fields || []).forEach((field) => {
+  fields.forEach((field) => {
     mergedParams[field.name] = sourceParams[field.name] ?? item[field.name] ?? field.default ?? '';
   });
 
@@ -358,7 +376,7 @@ const resolveTemplateParams = (item) => {
     }
   });
 
-  const isSwitch = new Set((templateMetadata.fields || []).filter(({ type }) => type === 'boolean').map(({ name }) => name));
+  const isSwitch = new Set(fields.filter(({ type }) => type === 'boolean').map(({ name }) => name));
   return Object.fromEntries(Object.entries(mergedParams).map(([key, value]) => {
     // Older versions saved a switch as text once it was edited.
     if (isSwitch.has(key)) return [key, value === true || value === 'true'];

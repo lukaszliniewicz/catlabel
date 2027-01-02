@@ -159,7 +159,15 @@ test('the focused row alone has its button in the tab order, and keys rename, de
   expect([...container.querySelectorAll('[role=treeitem] button')].map(button => button.tabIndex)).toEqual([-1, 0]);
   await key('F2');
   expect(row('Tea').querySelector('input').value).toBe('Tea');
-  await act(() => row('Tea').querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  const rename = vi.fn();
+  useStore.setState({ updateProject: rename });
+  const inField = value => act(() => row('Tea').querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true })));
+  await inField('Escape');
+  expect(document.activeElement).toBe(row('Tea'));
+  expect(rename).not.toHaveBeenCalled();
+  await key('F2'); await inField('Enter');
+  expect(document.activeElement).toBe(row('Tea'));
+  expect(rename.mock.calls).toEqual([[1, 'Tea']]);
   await act(() => row('Tea').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
   expect(document.querySelector('[role=dialog]').getAttribute('aria-label')).toBe('Actions for Tea');
   await choose('Close actions');

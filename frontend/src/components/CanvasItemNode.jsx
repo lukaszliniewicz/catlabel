@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { Ellipse, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva';
 import { localBox, resizeItem } from '../domain/geometry';
 import { fontFamily } from '../domain/fonts';
+import { textOf } from '../domain/itemText';
 import { applyVars, applyVarsToHtml } from '../domain/variables';
 import { fitText } from '../rendering/textFit';
 import { useStore } from '../store';
@@ -75,7 +76,7 @@ function CanvasItemNode({
   onDragMove,
   onDragEnd
 }) {
-  const substitutedText = applyVars(item.text, record);
+  const substitutedText = textOf(item, record);
   const substitutedHtml = applyVarsToHtml(item.html, record);
   const substitutedData = applyVars(item.data, record);
 

@@ -40,6 +40,17 @@ test('Escape in a dialog over the menu is for the dialog', async () => {
   expect(container.querySelector('button').getAttribute('aria-expanded')).toBe('true');
 });
 
+test('closing a dialog of the menu goes back to Settings', async () => {
+  await act(() => root.render(<SettingsMenu onOpenHarness={() => {}} />));
+  await click('Settings');
+  await act(() => [...container.querySelectorAll('button')].find(item => item.textContent === 'Defaults').focus());
+  await click('Defaults');
+  const cancel = [...document.querySelectorAll('[role=dialog] button')].find(item => item.textContent === 'Cancel');
+  await act(() => cancel.click());
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(document.activeElement.textContent).toBe('Settings');
+});
+
 test('Escape closes only the menu, and an entry closes it too', async () => {
   const outer = vi.fn();
   const openHarness = vi.fn();

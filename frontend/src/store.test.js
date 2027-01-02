@@ -383,6 +383,13 @@ test('a new design after a saved one has nothing to save, and Undo brings the ol
   expect(useStore.getState().items).toMatchObject([{ id: 'old' }]);
 });
 
+test('a new design and its undo leave the number of copies alone', () => {
+  useStore.getState().hydrateCanvasState({ document_version: 1, dpi: 203, width: 250, height: 125, items: [{ id: 'old', type: 'text', text: 'Old' }] }, { resetHistory: true });
+  useStore.setState({ printCopies: 5 });
+  useStore.getState().startNewDesign(); useStore.getState().undo();
+  expect(useStore.getState()).toMatchObject({ printCopies: 5, items: [{ id: 'old' }] });
+});
+
  test('confirmation cannot discard edits made while the guard was open', async () => {
   const fetch = vi.spyOn(apiClient, 'apiJson');
   useStore.getState().setItems([{ id: 'before', type: 'text' }]);

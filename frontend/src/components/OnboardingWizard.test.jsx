@@ -109,6 +109,16 @@ test('the print panel waits for an explicit scan and discovery preserves the sel
   expect([...container.querySelectorAll('li button[aria-current]')].map(item => item.textContent)).toEqual([expect.stringContaining('PD01')]);
 });
 
+test('a failure during setup is told in the welcome window, which covers the editor', async () => {
+  server();
+  await mount(OnboardingWizard);
+  await act(() => useStore.setState({ apiError: 'The settings of this printer could not be read.' }));
+  const dialog = document.querySelector('[role=dialog]');
+  expect(dialog.querySelector('[role=alert]').textContent).toContain('could not be read');
+  await act(() => dialog.querySelector('[aria-label="Dismiss error"]').click());
+  expect(dialog.querySelector('[role=alert]')).toBeNull();
+});
+
 test('the keyboard focus follows when the list of printers opens and closes', async () => {
   const printers = ['First', 'Second'].map((name, index) => ({ ...pd01, ...device, name, address: String(index) }));
   useStore.setState({ selectedPrinter: '0', selectedPrinterInfo: printers[0], printerScan: { ...useStore.getState().printerScan, devices: printers } });

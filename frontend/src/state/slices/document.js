@@ -271,7 +271,6 @@ export const createDocumentSlice = (set, get) => ({
     currentProjectId: null,
     currentProjectRevision: null,
     batchRecords: [{}],
-    printCopies: 1,
     canvasBorder: 'none',
     pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: null }]
   // Edits that were not saved are still there for Undo, so opening a project asks about them.
@@ -300,6 +299,7 @@ export const createDocumentSlice = (set, get) => ({
     const bars = code.height - Math.max(0, height - room);
     const text = {
       id: newId(), type: 'text', text: barcodeText(code), pageIndex: code.pageIndex,
+      ...(code.barcode_type === 'ean13' ? { barcode_type: 'ean13' } : {}),
       x: code.x, y: code.y + bars, width: code.width, height,
       size: height, weight: 400, font: settings.default_font, align: 'center', verticalAlign: 'middle', padding: 0, fit_to_width: true, no_wrap: true
     };

@@ -8,7 +8,7 @@ import { secondaryButton } from './styles';
 export default function ProjectsPanel() {
   const startNew = () => {
     useStore.getState().startNewDesign();
-    useStore.getState().finishLeftPanel();
+    useStore.getState().finishLeftPanel('projects');
   };
   return <div className="space-y-3">
     <button type="button" onClick={startNew} title="Undo brings the open design back" className={`${secondaryButton} flex w-full items-center justify-center gap-2`}>

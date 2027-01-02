@@ -40,6 +40,18 @@ test('only a new element opens its settings over the lower half of a phone', () 
   expect(shown()).toEqual(['data']);
   showElementSettings({ isNew: true });
   expect(shown()).toEqual(['inspector']);
+  useStore.getState().setPrintPanelOpen(true);
+  showElementSettings({ isNew: true });
+  expect(shown()).toEqual(['inspector']);
+});
+
+test('only the panel that did its work closes', () => {
+  const { setLayout, setLeftPanel, finishLeftPanel } = useStore.getState();
+  setLayout('medium'); setLeftPanel('templates');
+  finishLeftPanel('projects');
+  expect(shown()).toEqual(['templates']);
+  finishLeftPanel('templates');
+  expect(shown()).toEqual([]);
 });
 
 test('pressing an element uncovers its settings next to the data or the assistant', () => {

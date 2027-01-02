@@ -34,6 +34,7 @@ function App() {
   const onLocalRenderComplete = useStore((state) => state.onLocalRenderComplete);
   const apiError = useStore((state) => state.apiError);
   const clearApiError = useStore((state) => state.clearApiError);
+  const isWelcoming = settingsLoaded && !onboardingComplete;
   const pendingProjectLoad = useStore(state => state.pendingProjectLoad);
   const isHeadless = new URLSearchParams(window.location.search).get('mode') === 'headless';
 
@@ -118,14 +119,14 @@ function App() {
       </div>
       <CanvasCapture />
       {pendingProjectLoad && <ProjectSwitchDialog />}
-      {apiError && (
+      {apiError && !isWelcoming && (
         <div role="alert" className="fixed bottom-4 left-1/2 z-100 flex max-w-xl -translate-x-1/2 items-start gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 shadow-xl dark:border-red-800 dark:bg-red-950 dark:text-red-100">
           <span className="flex-1 whitespace-pre-line">{apiError}</span>
           <button type="button" onClick={clearApiError} className="font-bold" aria-label="Dismiss error">×</button>
         </div>
       )}
       {isPreparingForPrint && <LazyFeature fallback={null} label="print preparation" onError={error => onLocalRenderComplete([], error, pendingPrintJob?.id)}><LocalBatchRenderer onComplete={onLocalRenderComplete} /></LazyFeature>}
-      {settingsLoaded && !onboardingComplete && <OnboardingWizard />}
+      {isWelcoming && <OnboardingWizard />}
       {isHarnessOpen && <LazyFeature label="harness connection" onClose={() => setIsHarnessOpen(false)}><HarnessConnection onClose={() => setIsHarnessOpen(false)} siteTools={siteTools} /></LazyFeature>}
       {showAiConfig && <LazyFeature label="AI settings" onClose={() => setShowAiConfig(false)}><AIConfigModal onClose={() => setShowAiConfig(false)} /></LazyFeature>}
     </main>
