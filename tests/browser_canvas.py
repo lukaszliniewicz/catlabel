@@ -34,7 +34,12 @@ class CanvasTests(EditorTestCase):
     def tearDown(self) -> None:
         self.assertEqual(self.page_errors, [])
 
-    def _open(self, *items: dict[str, Any], page: Page | None = None) -> None:
+    def _open(
+        self,
+        *items: dict[str, Any],
+        page: Page | None = None,
+        record: dict[str, str] | None = None,
+    ) -> None:
         page = page or self.page
         document = {
             "document_version": 1,
@@ -43,6 +48,7 @@ class CanvasTests(EditorTestCase):
             "height": 384,
             "items": list(items),
             "pageLayouts": [],
+            "batchRecords": [record or {}],
         }
         page.goto(self.url)
         page.evaluate(
@@ -186,6 +192,16 @@ class CanvasTests(EditorTestCase):
         self.assertAlmostEqual(inner["x"], 20, delta=1)
         self.assertAlmostEqual(items["line"]["width"], 200, delta=3)
         self.assertAlmostEqual(items["line"]["height"], 2)
+
+    def test_a_resized_text_keeps_all_lines_of_its_value(self) -> None:
+        text = _box("text", 20, 20, type="text", text="{{name}}", width=100, size=20)
+        del text["height"]
+        self._open(text, record={"name": "A\nB"})
+        self._click(30, 30)
+        self._drag((120, 43), (170, 43))
+        text = self._items()["text"]
+        self.assertAlmostEqual(text["width"], 150, delta=3)
+        self.assertAlmostEqual(text["height"], 46)
 
     def test_space_moves_the_page_and_not_the_elements_on_it(self) -> None:
         self._open(_box("a", 30, 30))

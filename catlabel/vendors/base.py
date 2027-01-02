@@ -45,9 +45,8 @@ class BasePrinterClient(ABC):
     ) -> list[DeviceInfo]:
         """Return the connections to try, in the order that this model prefers."""
         attempts = [
+            # Classic connections follow the pause messages that it describes as well.
             replace(item, ble_profile=ble_profile)
-            if item.transport is DeviceTransport.BLE
-            else item
             for item in self.device.connections(order)
         ]
         if not attempts:

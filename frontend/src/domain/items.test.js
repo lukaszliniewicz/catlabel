@@ -38,5 +38,14 @@ test('an element without a size keeps its printed size at another resolution', (
   const scaled = scaleItem({ type: 'text', size: 30, height: 40 }, 2);
   expect(scaled).toMatchObject({ size: 60, height: 80, width: 200 });
   expect(scaleItem({ type: 'barcode', width: '50%' }, 2)).toMatchObject({ width: '50%', height: 100 });
+  expect(scaleItem({ type: 'shape', shapeType: 'rect', width: 40 }, 2)).toMatchObject({ width: 80, height: 100 });
+  expect(scaleItem({ type: 'shape', shapeType: 'line', width: 40 }, 2)).toMatchObject({ width: 80, height: 2 });
+  expect(scaleItem({ type: 'qrcode', width: 40 }, 2)).toEqual({ type: 'qrcode', width: 80 });
+  expect(scaleItem({ type: 'text' }, 2)).toMatchObject({ size: 24 });
   expect(scaleItem({ type: 'text', size: 30 }, 1)).toEqual({ type: 'text', size: 30 });
+});
+
+test('an element without a position can be moved like any other', () => {
+  useStore.getState().hydrateCanvasState({ items: [{ id: 'lost', type: 'text', y: 4, children: null }] }, { resetHistory: true });
+  expect(useStore.getState().items[0]).toMatchObject({ x: 0, y: 4 });
 });

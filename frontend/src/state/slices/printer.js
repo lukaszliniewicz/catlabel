@@ -16,6 +16,8 @@ const LAST_PRINTER = 'catlabel_last_printer_v1';
 let printerProfileRequestId = 0;
 let runningSave = null;
 let runningModelLoad = null;
+// The server described the devices of a running scan before it knew of these choices.
+let chosenDuringScan = new Map();
 
 /** Keep only the latest choice: an offline profile by its address, a real printer with its facts. */
 const rememberChoice = (address, info) => {
@@ -88,12 +90,19 @@ export const createPrinterSlice = (set, get) => ({
   printerScan: { status: 'idle', devices: [], unrecognized: [], failures: [] },
   scanPrinters: async () => {
     if (get().printerScan.status === 'scanning') return;
+    chosenDuringScan = new Map();
     set(state => ({ printerScan: { ...state.printerScan, status: 'scanning', failures: [] } }));
     try {
       const { devices, unrecognized, failures } = await apiJson('/api/printers/scan', {}, {
         validate: isPrinterScanResponse, validationMessage: 'Printer scan data is malformed.'
       });
-      set({ printerScan: { status: 'done', devices, unrecognized, failures } });
+      const isOld = ({ address }) => !chosenDuringScan.has(address);
+      set({ printerScan: {
+        status: 'done',
+        devices: [...devices.filter(isOld), ...chosenDuringScan.values()],
+        unrecognized: unrecognized.filter(isOld),
+        failures
+      } });
     } catch (error) {
       set(state => ({ printerScan: { ...state.printerScan, status: 'failed', failures: [errorMessage(error, 'The Bluetooth scan failed.')] } }));
     }
@@ -102,11 +111,14 @@ export const createPrinterSlice = (set, get) => ({
   choosePrinterModel: async (device, model) => {
     const isSelected = () => get().selectedPrinter === device.address;
     // Edits belong to the old model, and the server drops its settings with the change.
-    if (isSelected()) await get().savePrinterProfile();
+    if (isSelected() && await get().savePrinterProfile() === false && modelKey(get().selectedPrinterInfo) === modelKey(model)) {
+      throw new Error(get().printerProfileSave.error);
+    }
     await apiJson(`/api/printers/${device.address}/profile`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chosen_model: modelKey(model) })
     }, { validate: isPrinterProfile });
     const printer = asModel(device, model);
+    chosenDuringScan.set(printer.address, printer);
     set(state => ({
       ...(isSelected() ? { savedPrinterProfile: null } : {}),
       printerScan: {
@@ -132,8 +144,12 @@ export const createPrinterSlice = (set, get) => ({
     }
     try {
       const address = localStorage.getItem(OFFLINE_CHOICE);
-      const model = last && models?.find(item => modelKey(item) === modelKey(last));
-      const printer = last
+      const find = key => models?.find(item => modelKey(item) === key);
+      // Somebody may have chosen another model for it since, here or through an agent.
+      const profile = last && await apiJson(`/api/printers/${last.address}/profile`, {}, { validate: isPrinterProfile }).catch(() => null);
+      const chosen = find(profile?.chosen_model);
+      const model = last && find(modelKey(last));
+      const printer = chosen ? asModel(last, chosen) : last
         ? (model || !models) && { ...last, ...model, name: last.name }
         : get().manualPrinters.find(item => item.address === address && item.transport === 'offline');
       if (printer && !get().selectedPrinter) await get().setSelectedPrinter(printer.address, printer);

@@ -143,6 +143,10 @@ class GenericCatalogTests(unittest.TestCase):
                     candidates,
                 )
 
+    def test_an_advertisement_rules_out_the_other_model_in_every_app(self) -> None:
+        found = self.registry.candidates("MX10", manufacturer_data={1: b"1234\x59"})
+        self.assertEqual([model.model_no for model in found], ["v5x"])
+
     def test_a_model_names_the_apps_it_is_sold_with(self) -> None:
         models = self.registry.candidates("X6")
         self.assertEqual(

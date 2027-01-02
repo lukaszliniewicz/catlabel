@@ -113,7 +113,9 @@ class DeviceInfo:
                 other = next((d for d in classic if are_one(device, d)), None)
                 if other is not None:
                     classic.remove(other)
-                    name = device.name or other.name
+                    # One side can lack the name. Linux then shows the address instead.
+                    has_name = device.name.strip() and not is_mac_address(device.name)
+                    name = device.name if has_name else other.name
                     # Only the Classic side has to be paired.
                     device = replace(
                         device, name=name, paired=other.paired, classic=other
@@ -122,6 +124,13 @@ class DeviceInfo:
         return sorted(
             [*joined, *classic], key=lambda item: (item.name or "", item.address)
         )
+
+    @property
+    def addresses(self) -> list[str]:
+        """Return the address that a scan gives, then the one of the Classic side."""
+        if self.classic is None or self.address == self.classic.address:
+            return [self.address]
+        return [self.address, self.classic.address]
 
     def has_address(self, address: str) -> bool:
         return same_device_address(self.address, address) or (

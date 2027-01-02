@@ -7,12 +7,13 @@ const finite = (value: unknown, fallback: number): number => {
   return Number.isFinite(number) ? number : fallback;
 };
 
-/** Turn sizes in percent of the label, which agents and imports may give, into printer dots. */
+/** Turn sizes in percent of the label, which agents and imports may give, into printer dots. Give each element a position. */
 export const withDots = (item: CanvasItem, width: number, height: number): CanvasItem => {
   const next: CanvasItem = { ...item };
   for (const [key, span] of [['x', width], ['width', width], ['y', height], ['height', height]] as const) {
     const value = item[key];
-    if (typeof value === 'string') next[key] = value.trim().endsWith('%') ? finite(value.trim().slice(0, -1), 0) * span / 100 : finite(value, 0);
+    if (value == null && (key === 'x' || key === 'y')) next[key] = 0;
+    else if (typeof value === 'string') next[key] = value.trim().endsWith('%') ? finite(value.trim().slice(0, -1), 0) * span / 100 : finite(value, 0);
   }
   if (Array.isArray(item.children)) next.children = item.children.map(child => withDots(child, width, height));
   return next;
@@ -83,7 +84,9 @@ export const scaleItem = (item: CanvasItem, scale: number): CanvasItem => {
   if (scale !== 1) {
     // An element without a size is drawn in this many dots at any resolution.
     next.width ||= 100;
-    if (item.type === 'barcode' || item.type === 'image') next.height ||= 50;
+    // The height of a text follows from its text, and a QR code is square.
+    if (item.type === 'text') next.size ||= 12;
+    else if (item.type !== 'qrcode') next.height ||= isLine(item) ? 1 : 50;
   }
   for (const key of SCALED) {
     const value = next[key];

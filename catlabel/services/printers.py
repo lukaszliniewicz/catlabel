@@ -138,8 +138,10 @@ def scan_result_payload(device: Any, hardware: dict[str, Any]) -> dict[str, Any]
     return result
 
 
-async def _scan(*, scanner: Any, cache: list[Any] | None) -> list[str]:
-    """Remember the named devices around. Return what stopped part of the scan."""
+async def _scan(
+    *, scanner: Any, cache: list[Any] | None
+) -> tuple[list[Any], list[str]]:
+    """Return the named devices around, and what stopped part of the scan."""
     try:
         devices, failures = await scanner.scan_with_failures(
             include_classic=True,
@@ -157,14 +159,15 @@ async def _scan(*, scanner: Any, cache: list[Any] | None) -> list[str]:
             },
             cause=exc,
         ) from exc
-    target_cache = scanned_devices_cache if cache is None else cache
-    target_cache[:] = [
+    found = [
         device
         for device in DeviceInfo.join(devices)
         # Linux shows the address of a device that has no name.
         if device.name.strip() and not is_mac_address(device.name)
     ]
-    return [str(failure.error) for failure in failures]
+    target_cache = scanned_devices_cache if cache is None else cache
+    target_cache[:] = found
+    return found, [str(failure.error) for failure in failures]
 
 
 async def scan_printers(
@@ -179,20 +182,16 @@ async def scan_printers(
     "unrecognized" has the devices of an unknown model. Those whose name several
     models share come first, with the models as detection_candidates.
     """
-    failures = await _scan(scanner=scanner, cache=cache)
-    found = scanned_devices_cache if cache is None else cache
+    # Another scan can replace the cache while this one is being described.
+    found, failures = await _scan(scanner=scanner, cache=cache)
 
     def describe() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         with Session(db_engine) as session:
-            chosen = [
-                (profile.mac_address, profile.chosen_model)
-                for profile in session.exec(select(PrinterProfile))
-                if profile.chosen_model
-            ]
+            profiles = [find_printer_profile(session, *d.addresses) for d in found]
+            chosen = [profile and profile.chosen_model for profile in profiles]
         printers: list[dict[str, Any]] = []
         unrecognized: list[dict[str, Any]] = []
-        for device in list(found):
-            model = next((key for at, key in chosen if device.has_address(at)), None)
+        for device, model in zip(found, chosen, strict=True):
             hardware = identify_printer(device, model, vendor_registry=vendor_registry)
             if hardware.get("model_id") == "generic":
                 known = ("detection_status", "detection_candidates")
@@ -207,20 +206,29 @@ async def scan_printers(
     return {"devices": printers, "unrecognized": unrecognized, "failures": failures}
 
 
+def _match(devices: list[Any], address: str) -> Any:
+    return next((item for item in devices if item.has_address(address)), None)
+
+
+def printer_addresses(address: str, *, cache: list[Any] | None = None) -> list[str]:
+    """Return the addresses of a printer, the one that a scan gives first.
+
+    macOS shows the two Bluetooth sides of a printer under different addresses. Only
+    the last scan can tell that they belong together.
+    """
+    device = _match(scanned_devices_cache if cache is None else cache, address)
+    return [address] if device is None else device.addresses
+
+
 async def find_printer(
     address: str, *, scanner: Any = SppBackend, cache: list[Any] | None = None
 ) -> Any:
     """Return a device from the last scan, or scan again if it is not there."""
-    devices = scanned_devices_cache if cache is None else cache
-
-    def match() -> Any:
-        return next((item for item in devices if item.has_address(address)), None)
-
-    known = match()
+    known = _match(scanned_devices_cache if cache is None else cache, address)
     if known is not None:
         return known
-    failures = await _scan(scanner=scanner, cache=cache)
-    found = match()
+    devices, failures = await _scan(scanner=scanner, cache=cache)
+    found = _match(devices, address)
     if found is None:
         detail: dict[str, Any] = {
             "message": f"Printer {address} was not found during a fresh Bluetooth scan.",
@@ -234,25 +242,30 @@ async def find_printer(
     return found
 
 
-def find_printer_profile(session: Session, address: str) -> PrinterProfile | None:
-    """Return the saved settings of a printer, however its address is spelled."""
-    profiles = [
-        profile
-        for profile in session.exec(select(PrinterProfile).order_by("id"))
-        if same_device_address(profile.mac_address, address)
-    ]
-    # Older versions could save one printer under several spellings. Prefer the one
-    # that a scan gives, so that every caller reads and changes the same settings.
-    return next(
-        (profile for profile in profiles if profile.mac_address.isupper()),
-        profiles[0] if profiles else None,
-    )
+def find_printer_profile(session: Session, *addresses: str) -> PrinterProfile | None:
+    """Return the saved settings of a printer, however its address is spelled.
+
+    Of several addresses, the first one with settings counts.
+    """
+    saved = session.exec(select(PrinterProfile).order_by("id")).all()
+    for address in addresses:
+        profiles = [
+            profile
+            for profile in saved
+            if same_device_address(profile.mac_address, address)
+        ]
+        if profiles:
+            # Older versions could save one printer under several spellings. Prefer
+            # the one that a scan gives, so that every caller reads and changes the
+            # same settings.
+            return next((p for p in profiles if p.mac_address.isupper()), profiles[0])
+    return None
 
 
 def get_printer_profile(mac_address: str, *, db_engine: Engine) -> PrinterProfile:
     """Return the saved settings, or unsaved defaults for a new printer."""
     with Session(db_engine) as session:
-        profile = find_printer_profile(session, mac_address)
+        profile = find_printer_profile(session, *printer_addresses(mac_address))
         return profile or PrinterProfile(mac_address=mac_address)
 
 
@@ -265,7 +278,7 @@ def update_printer_profile(
     from ..protocol.types import PaperMode
 
     with Session(db_engine) as session:
-        profile = find_printer_profile(session, mac_address)
+        profile = find_printer_profile(session, *printer_addresses(mac_address))
         if profile is None:
             profile = PrinterProfile(mac_address=mac_address)
 

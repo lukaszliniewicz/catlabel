@@ -208,10 +208,14 @@ def _scale_element(element: JsonObject, scale: float) -> None:
     if scale == 1:
         return
     # An element without a size is drawn in this many dots at any resolution.
+    kind = element.get("type")
     if not element.get("width"):
         element["width"] = 100
-    if not element.get("height") and element.get("type") in {"barcode", "image"}:
-        element["height"] = 50
+    if kind == "text":
+        # Its height follows from its text.
+        element["size"] = element.get("size") or 12
+    elif kind != "qrcode" and not element.get("height"):
+        element["height"] = 1 if element.get("shapeType") == "line" else 50
     for key in _ELEMENT_LENGTHS:
         value = element.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):

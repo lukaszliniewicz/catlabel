@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../store';
+import { printerLabel } from '../domain/printer';
 import PrinterModelDialog from './PrinterModelDialog';
 
 const actionClass = 'min-h-11 text-left font-medium underline underline-offset-2';
@@ -24,7 +25,7 @@ export default function PrinterScanResult({ onChosen }) {
         : 'No printers found. Switch the printer on, close its phone app, then scan again.'}</p>}
     </div>
     {isDone && shared.map(device => <div key={device.address}>
-      <button type="button" className={actionClass} onClick={() => setAsked(device)}>{device.name}: choose its model</button>
+      <button type="button" className={actionClass} onClick={() => setAsked(device)}>{printerLabel(device, [...devices, ...unrecognized])}: choose its model</button>
     </div>)}
     {isDone && unrecognized.length > shared.length && <button type="button" className={actionClass} onClick={() => setAsked(null)}>
       Is your printer not listed?

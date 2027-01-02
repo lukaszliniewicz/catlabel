@@ -1278,7 +1278,9 @@ class PrinterModelRegistry:
             if unsupported and self._is_closer(unsupported[0].score, score):
                 continue
             apps = model.origin_ids or ("",)
-            if any(score >= closest.setdefault(app, score) for app in apps):
+            for app in apps:
+                closest.setdefault(app, score)
+            if any(score >= closest[app] for app in apps):
                 found.setdefault(model.model_no, model)
         return list(found.values())
 

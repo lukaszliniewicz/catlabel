@@ -31,12 +31,12 @@ afterEach(async () => {
 const device = { address: 'AA:BB:CC:DD:EE:01', display_address: 'AA:BB:CC:DD:EE:01', paired: false, transport: 'ble' };
 const saved = { id: 1, name: null, mac_address: 'any', transport: 'BLE', default_darkness: 3, speed: null, energy: null, feed_lines: null, paper_mode: null };
 /** Answer as the server does. Return what was sent. */
-const server = ({ scan = {}, models = [], put = async () => saved } = {}) => {
+const server = ({ scan = {}, models = [], put = async () => saved, profile = saved } = {}) => {
   const sent = [];
   const api = vi.spyOn(apiClient, 'apiJson').mockImplementation(async (url, init) => {
     if (url.endsWith('supported_models')) return { models };
     if (url.endsWith('/scan')) return { devices: [], unrecognized: [], failures: [], ...scan };
-    if (init?.method !== 'PUT') return saved;
+    if (init?.method !== 'PUT') return profile;
     sent.push([url, JSON.parse(init.body)]);
     return put();
   });
@@ -166,6 +166,45 @@ test('choosing another model sends the old settings first and then forgets them'
   await act(() => useStore.getState().choosePrinterModel(printer, other));
   expect(sent.map(([, body]) => body)).toEqual([{ feed_lines: 70 }, { chosen_model: 'generic:other' }]);
   expect(useStore.getState().selectedPrinterInfo.detection_candidates).toEqual(['generic:pd01_v5g', 'generic:other']);
+});
+
+test('choosing the same model again does not hide that its settings could not be saved', async () => {
+  const printer = { ...pd01, ...device, detection_status: 'recognized' };
+  server({ models: [pd01], put: async () => { throw new ApiRequestError('Disk is full', {}); } });
+  const edited = { speed: 0, energy: 0, feed_lines: 70, paper_mode: null };
+  useStore.setState({ selectedPrinter: device.address, selectedPrinterInfo: printer, printerProfile: edited, savedPrinterProfile: { ...edited, feed_lines: 50 } });
+  await expect(useStore.getState().choosePrinterModel(printer, pd01)).rejects.toThrow('Disk is full');
+  expect(useStore.getState().printerProfile.feed_lines).toBe(70);
+});
+
+test('a model chosen during a scan is not undone by its result', async () => {
+  const other = { ...pd01, name: 'Other', model_id: 'other' };
+  server();
+  const answer = apiClient.apiJson.getMockImplementation();
+  let finishScan;
+  apiClient.apiJson.mockImplementation((url, init) => url.endsWith('/scan') ? new Promise(resolve => { finishScan = resolve; }) : answer(url, init));
+  const scan = useStore.getState().scanPrinters();
+  await useStore.getState().choosePrinterModel({ ...pd01, ...device }, other);
+  finishScan({ devices: [{ ...pd01, ...device }, { ...pd01, ...device, address: '2' }], unrecognized: [], failures: [] });
+  await scan;
+  expect(useStore.getState().printerScan.devices.map(item => [item.address, item.model_id])).toEqual([['2', 'pd01_v5g'], [device.address, 'other']]);
+});
+
+test('the last printer comes back as the model that the server has for it', async () => {
+  const other = { ...pd01, name: 'Other', model_id: 'other', dpi: 300 };
+  localStorage.setItem('catlabel_last_printer_v1', JSON.stringify({ ...pd01, ...device }));
+  server({ models: [pd01, other], profile: { ...saved, chosen_model: 'generic:other' } });
+  await useStore.getState().restorePrinterChoice();
+  expect(useStore.getState()).toMatchObject({ currentDpi: 300, selectedPrinterInfo: { name: 'PD01', model_id: 'other', address: device.address } });
+});
+
+test('two devices of one name can be told apart before a model is chosen', async () => {
+  const unnamed = { ...device, name: 'P1', detection_status: 'ambiguous', detection_candidates: ['generic:pd01_v5g'] };
+  server({ scan: { unrecognized: [unnamed, { ...unnamed, address: '2', display_address: 'AA:BB:CC:DD:EE:02' }] } });
+  await mount(Sidebar);
+  await click('Scan for printers');
+  expect(button('LE EE:01: choose its model')).toBeTruthy();
+  expect(button('LE EE:02: choose its model')).toBeTruthy();
 });
 
 test('choosing a physical printer replaces a remembered offline profile', async () => {

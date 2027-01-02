@@ -111,7 +111,8 @@ function CanvasItemNode({
 
           node.scale({ x: 1, y: 1 });
           useStore.getState().updateItem(item.id, {
-            ...resizeItem(item, scaleX, scaleY), x: node.x(), y: node.y(), rotation: node.rotation()
+            // Resize what is drawn: a value from the batch can need more lines than its placeholder.
+            ...resizeItem({ ...item, width: visualW, height: approxHeight }, scaleX, scaleY), x: node.x(), y: node.y(), rotation: node.rotation()
           });
         }
       }

@@ -133,8 +133,10 @@ class PhomemoReleasedClientTests(unittest.IsolatedAsyncioTestCase):
             (ble.transport, ble.address, ble.name, ble.paired),
             (DeviceTransport.BLE, "ble-address", "Phomemo M02", None),
         )
-        self.assertIsNone(classic.ble_profile)
-        self.assertEqual(ble.ble_profile, get_ble_transport_profile("phomemo_esc"))
+        for attempt in (classic, ble):
+            self.assertEqual(
+                attempt.ble_profile, get_ble_transport_profile("phomemo_esc")
+            )
 
     async def test_released_connect_tries_classic_at_the_address_of_the_le_side(
         self,

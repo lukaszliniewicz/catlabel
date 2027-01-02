@@ -35,6 +35,12 @@ class JoinedPrinterTests(unittest.TestCase):
         for name, devices, joined in (
             ("one address", [DeviceInfo("GT01", ADDRESS.lower()), le("GT01")], 1),
             ("no LE name", [DeviceInfo("GT01", ADDRESS), le("")], 1),
+            # Linux shows the address of a side that has no name.
+            (
+                "no LE name on Linux",
+                [DeviceInfo("GT01", ADDRESS), le("AA-BB-CC-DD-EE-FF")],
+                1,
+            ),
             ("macOS", [DeviceInfo("GT01", ADDRESS), le("GT01 ", MAC_ID)], 1),
             ("macOS, no name", [DeviceInfo("", ADDRESS), le("", MAC_ID)], 2),
             (
@@ -226,6 +232,55 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         for address in (MAC_ID, ADDRESS):
             found = await printers.find_printer(address, cache=cache)
             self.assertEqual(found.address, MAC_ID)
+
+    async def test_both_addresses_lead_to_the_same_settings(self) -> None:
+        self.choose(ADDRESS, "generic:x6")
+        both = DeviceInfo.join([DeviceInfo("P1", ADDRESS), le("P1", MAC_ID)])
+        with patch.object(printers, "scanned_devices_cache", both):
+            printers.update_printer_profile(
+                MAC_ID, PrinterProfileUpdate(energy=3), db_engine=self.engine
+            )
+            for address in (MAC_ID, ADDRESS):
+                profile = printers.get_printer_profile(address, db_engine=self.engine)
+                self.assertEqual(
+                    (profile.mac_address, profile.chosen_model, profile.energy),
+                    (ADDRESS, "generic:x6", 3),
+                )
+
+    async def test_both_addresses_are_busy_while_one_prints(self) -> None:
+        both = DeviceInfo.join([DeviceInfo("GT01", ADDRESS), le("GT01", MAC_ID)])
+
+        async def try_the_other_address() -> list[Image.Image]:
+            with self.assertRaises(ServiceError) as raised:
+                await execute_owned_print_jobs(
+                    MAC_ID, AsyncMock(), db_engine=self.engine, devices_cache=both
+                )
+            self.assertEqual(raised.exception.status_code, 409)
+            raise RuntimeError("far enough")
+
+        with self.assertRaisesRegex(RuntimeError, "far enough"):
+            await execute_owned_print_jobs(
+                ADDRESS,
+                try_the_other_address,
+                db_engine=self.engine,
+                devices_cache=both,
+            )
+
+    async def test_a_scan_describes_the_devices_that_it_found(self) -> None:
+        cache: list[Any] = []
+        scanner = SimpleNamespace(
+            scan_with_failures=AsyncMock(return_value=([le("GT01")], []))
+        )
+
+        async def after_another_scan(describe: Any) -> Any:
+            cache[:] = [le("MX10", "other")]
+            return describe()
+
+        with patch.object(printers.asyncio, "to_thread", after_another_scan):
+            result = await printers.scan_printers(
+                db_engine=self.engine, scanner=scanner, cache=cache
+            )
+        self.assertEqual([d["name"] for d in result["devices"]], ["GT01"])
 
     async def test_the_side_that_says_more_decides(self) -> None:
         for name, devices, model in (

@@ -82,7 +82,10 @@ class DocumentEditTests(unittest.TestCase):
             "width": 100,
             "height": 40,
             "rotation": 90,
-            "children": [{"id": "text", "type": "text", "size": 20, "x": 5, "y": 5}],
+            "children": [
+                {"id": "text", "type": "text", "size": 20, "x": 5, "y": 5},
+                {"id": "frame", "type": "shape", "width": 40},
+            ],
         }
         original = apply_operations(
             create_document(50, 25, 200), [{"op": "add_element", "element": element}]
@@ -97,8 +100,10 @@ class DocumentEditTests(unittest.TestCase):
         )
         text = group["children"][0]
         self.assertEqual((text["size"], text["x"]), (30, 7.5))
-        # Without a width of its own, it was drawn in 100 dots.
+        # Without a width of its own, it was drawn in 100 dots, and the frame in 50.
         self.assertEqual(text["width"], 150)
+        frame = group["children"][1]
+        self.assertEqual((frame["width"], frame["height"]), (60, 75))
         self.assertEqual(apply_operations(original, [size])["items"], original["items"])
 
 
