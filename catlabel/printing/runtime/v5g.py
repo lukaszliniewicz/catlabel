@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from ...protocol.families.v5g import (
+    PD01_COVER_OPEN_BIT,
     V5G_CONNECT_QUERY_PACKET,
     V5G_FAULT_REASONS,
     V5G_TEMPERATURE_QUERY_PACKET,
@@ -21,6 +22,7 @@ from ...protocol.packet import (
     prefixed_packet_payload,
     split_prefixed_packets,
 )
+from ...protocol.status import PrinterStatusCode
 from ..errors import PrinterNotReadyError, naming_faults
 from .base import RuntimeController
 
@@ -55,8 +57,8 @@ class _V5GSessionState:
     last_print_record_copies: int = 0
     last_print_record_density: int | None = None
     pending_reset_task: asyncio.Task | None = None
-    fault: int | None = None
-    job_fault: int | None = None
+    fault: PrinterStatusCode | None = None
+    job_fault: PrinterStatusCode | None = None
 
 
 def supports_v5g_d2_status(density_profile_key: str | None) -> bool:
@@ -393,15 +395,20 @@ class V5GRuntimeController(RuntimeController):
     async def after_initialize(self, session, *, timeout: float) -> None:
         if not session.can_send_control_packet_wait_notification():
             return
-        await session.send_control_packet_wait_notification(
-            V5G_TEMPERATURE_QUERY_PACKET,
-            label="V5G temperature",
-            match=lambda payload: (
-                prefixed_packet_opcode(payload, ProtocolFamily.V5G) == 0xD3
-            ),
-            timeout=min(timeout, 0.4),
-            required=False,
-        )
+        queries = [("V5G temperature", V5G_TEMPERATURE_QUERY_PACKET, 0xD3)]
+        if self._state.helper_kind == "pd01":
+            # Its lid is read only before a job, so the answer has to be here by then.
+            queries.append(("PD01 lid", V5G_CONNECT_QUERY_PACKET, 0xA3))
+        for label, packet, reply in queries:
+            await session.send_control_packet_wait_notification(
+                packet,
+                label=label,
+                match=lambda payload, reply=reply: (
+                    prefixed_packet_opcode(payload, ProtocolFamily.V5G) == reply
+                ),
+                timeout=min(timeout, 0.4),
+                required=False,
+            )
 
     async def stop(self, session) -> None:
         if self._state.pending_reset_task is None:
@@ -432,11 +439,23 @@ class V5GRuntimeController(RuntimeController):
             self._raise_fault()
 
     def _raise_fault(self) -> None:
-        status = self._state.job_fault
-        if status is not None:
-            raise PrinterNotReadyError(
-                f"V5G printer status 0x{status:02x}", V5G_FAULT_REASONS[status]
-            )
+        reason = self._state.job_fault
+        if reason is not None:
+            raise PrinterNotReadyError(f"V5G printer reported {reason}", reason)
+
+    def _fault_reason(self, raw: bytes) -> PrinterStatusCode | None:
+        reason = V5G_FAULT_REASONS.get(raw[0])
+        # The bit follows the paper sensor, which a mark on moving paper could
+        # also set, so it never stops a label that is already printing.
+        if (
+            reason is None
+            and self._state.helper_kind == "pd01"
+            and not self._state.printing
+            and len(raw) > 1
+            and raw[1] & PD01_COVER_OPEN_BIT
+        ):
+            return PrinterStatusCode.COVER_OPEN
+        return reason
 
     def handle_notification(self, session, payload: bytes) -> None:
         for packet in self._decoder.feed(payload):
@@ -630,16 +649,17 @@ class V5GRuntimeController(RuntimeController):
         if not raw:
             return
         status = raw[0]
-        if status in V5G_FAULT_REASONS:
-            if self._state.fault != status:
+        reason = self._fault_reason(raw)
+        if reason is not None:
+            if self._state.fault != reason:
                 session.report_warning(
                     short="V5G printer reported a fault",
-                    detail=f"{V5G_FAULT_REASONS[status]} (status 0x{status:02x})",
+                    detail=f"{reason} (status {raw.hex(' ')})",
                 )
-            self._state.fault = status
+            self._state.fault = reason
             # The first fault of a job stands, even if the printer recovers.
             if self._state.printing and self._state.job_fault is None:
-                self._state.job_fault = status
+                self._state.job_fault = reason
         elif status == 0x00:
             self._state.fault = None
         if status == 0x00:

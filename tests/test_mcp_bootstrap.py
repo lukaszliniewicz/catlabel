@@ -96,7 +96,7 @@ class MCPLauncherTests(unittest.TestCase):
             "fi\n",
             encoding="utf-8",
         )
-        binary.chmod(0o755)
+        binary.chmod(0o644)  # So that the script has to make it executable.
         digest = hashlib.sha256(binary.read_bytes()).hexdigest()
         size = binary.stat().st_size
         script = (ROOT / "run.sh").read_text(encoding="utf-8")

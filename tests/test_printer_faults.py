@@ -16,6 +16,7 @@ from catlabel.printing.runtime.base import PreparedRuntimeContext, RuntimeContro
 from catlabel.printing.runtime.factory import runtime_controller_for_device
 from catlabel.printing.runtime.funny_lx import FunnyLxRuntimeController
 from catlabel.printing.runtime.v5c import _PHASE_LABELS
+from catlabel.printing.runtime.v5g import V5GRuntimeController
 from catlabel.printing.runtime.v5x import V5XRuntimeController
 from catlabel.printing.send import send_prepared_job
 from catlabel.protocol import (
@@ -25,6 +26,10 @@ from catlabel.protocol import (
     ProtocolStepOperation,
 )
 from catlabel.protocol.families.v5c import V5C_NOTIFY_PAUSE
+from catlabel.protocol.families.v5g import (
+    V5G_CONNECT_QUERY_PACKET,
+    V5G_TEMPERATURE_QUERY_PACKET,
+)
 from catlabel.protocol.families.v5x import (
     V5X_FINALIZE_PACKET,
     V5X_NOTIFY_PAUSE_PACKETS,
@@ -396,19 +401,42 @@ class V5GFaultTests(FaultTestCase):
         await self.send(controller, printer, self.job)
         self.assertEqual(printer.received, 2000)
 
+    async def test_the_pd01_reports_its_lid_in_the_second_byte(self) -> None:
+        # Answers of a PD01: the lid open, closed, and open without paper.
+        opened, closed, empty = (
+            make_packet(0xA3, bytes.fromhex(status), V5G)
+            for status in ("0002cd", "000080", "0103f1")
+        )
+        controller, printer = await self.connect(
+            "v5g", V5GRuntimeController(helper_kind="pd01")
+        )
+        printer.say(opened)
+        error = await self.fails(controller, printer, self.job)
+        self.assertEqual(error.reasons, (PrinterStatusCode.COVER_OPEN,))
+        self.assertFalse(error.delivery_uncertain)
+        self.assertEqual(printer.writes, [])
+
+        printer.say(empty)
+        error = await self.fails(controller, printer, self.job)
+        self.assertEqual(error.reasons, (PrinterStatusCode.PAPER_OUT,))
+
+        # While the paper moves, a mark on it may look like an open lid.
+        printer.say(closed)
+        printer.act = lambda: printer.say(opened)
+        await self.send(controller, printer, self.job)
+        self.assertEqual(printer.received, 2000)
+
+    async def test_the_second_byte_of_other_printers_is_not_read(self) -> None:
+        controller, printer = await self.connect("v5g")
+        printer.say(make_packet(0xA3, bytes.fromhex("0002cd"), V5G))
+
+        await self.send(controller, printer, self.job)
+
+        self.assertEqual(printer.received, 2000)
+
 
 class WholeBackendFaultTests(unittest.IsolatedAsyncioTestCase):
-    async def test_the_reason_survives_the_adapter_and_its_thread(self) -> None:
-        printer = FakePrinter()
-        fault = V5GFaultTests.status(0x01)
-
-        def run_out_of_paper(_data: bytes) -> None:
-            if printer.received > 500:
-                printer.say(fault)
-
-        printer.on_write = run_out_of_paper
-        device = SimpleNamespace(protocol_family=V5G)
-        controller = runtime_controller_for_device(device)
+    async def send(self, printer: FakePrinter, controller: RuntimeController) -> None:
         with printer.nearby():
             backend = SppBackend()
             await backend.connect(
@@ -420,20 +448,59 @@ class WholeBackendFaultTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             try:
-                with self.assertRaises(PrinterNotReadyError) as caught:
-                    await send_prepared_job(
-                        device,
-                        _GenericBackendConnection(backend, chunk_size=128, delay_ms=0),
-                        ProtocolJob(payload=bytes(4000)),
-                        runtime_context=PreparedRuntimeContext(
-                            runtime_controller=controller
-                        ),
-                    )
+                await send_prepared_job(
+                    SimpleNamespace(protocol_family=V5G),
+                    _GenericBackendConnection(backend, chunk_size=128, delay_ms=0),
+                    ProtocolJob(payload=bytes(4000)),
+                    runtime_context=PreparedRuntimeContext(
+                        runtime_controller=controller
+                    ),
+                )
             finally:
                 await backend.disconnect()
 
+    async def test_the_reason_survives_the_adapter_and_its_thread(self) -> None:
+        printer = FakePrinter()
+        fault = V5GFaultTests.status(0x01)
+
+        def run_out_of_paper(_data: bytes) -> None:
+            if printer.received > 500:
+                printer.say(fault)
+
+        printer.on_write = run_out_of_paper
+        controller = runtime_controller_for_device(SimpleNamespace(protocol_family=V5G))
+        assert controller is not None
+
+        with self.assertRaises(PrinterNotReadyError) as caught:
+            await self.send(printer, controller)
+
         self.assertEqual(caught.exception.reasons, (PrinterStatusCode.PAPER_OUT,))
         self.assertLess(printer.received, 1000)
+
+    async def test_a_late_answer_about_the_pd01_lid_still_stops_the_job(self) -> None:
+        printer = FakePrinter()
+
+        def answer(data: bytes) -> None:
+            if data == V5G_TEMPERATURE_QUERY_PACKET:
+                printer.say(make_packet(0xD3, b"\x17", V5G))
+            elif data == V5G_CONNECT_QUERY_PACKET:
+                opened = make_packet(0xA3, bytes.fromhex("0002cd"), V5G)
+                asyncio.get_running_loop().call_later(0.1, printer.say, opened)
+
+        printer.on_write = answer
+
+        with self.assertRaises(PrinterNotReadyError) as caught:
+            await self.send(printer, V5GRuntimeController(helper_kind="pd01"))
+
+        self.assertEqual(caught.exception.reasons, (PrinterStatusCode.COVER_OPEN,))
+        self.assertLess(printer.received, 100)
+
+    async def test_a_pd01_that_gives_no_answers_still_prints(self) -> None:
+        printer = FakePrinter()
+
+        await self.send(printer, V5GRuntimeController(helper_kind="pd01"))
+
+        self.assertGreaterEqual(printer.received, 4000)
 
 
 class V5CFaultTests(FaultTestCase):

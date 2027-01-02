@@ -32,6 +32,9 @@ V5G_FAULT_REASONS = {
     0x04: PrinterStatusCode.OVERHEATED,
     0x08: PrinterStatusCode.LOW_BATTERY,
 }
+# The PD01 sets this bit of the second A3 byte when its lid is open, and leaves
+# the first byte at 0.
+PD01_COVER_OPEN_BIT = 0x02
 
 
 def encode_density_payload(density: int) -> bytes:
