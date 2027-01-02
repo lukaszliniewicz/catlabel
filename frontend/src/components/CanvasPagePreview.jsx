@@ -14,9 +14,11 @@ const HANDLE_PX = globalThis.matchMedia?.('(pointer: coarse)').matches ? 18 : 9;
 
 export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pageItems, layout, record, isActive, showControls, isSelectedForPrint, rootRef, view, interactions, actions }) {
   const { canvasWidth, canvasHeight, zoomScale, canvasBorder, cvThick, splitMode, isRotated, printPx, marginPx, selectedIds } = view;
-  const { isPanning, trRef, snapLines, selectionBox, handleDragStart, handleDragMove, handleDragEnd, handleItemPointerDown, handleItemClick, handleEmptyPointerDown, handleEmptyClick } = interactions;
+  const { isPanning, trRef, snapLines, selectionBox, handleDragStart, handleDragMove, handleDragEnd, handleItemPointerDown, handleItemClick, handleEmptyPointerDown, handleEmptyClick, handleContextMenu } = interactions;
   const { setCurrentPage, togglePageForPrint, requestPrint, deletePage } = actions;
   const previewRef = useRef(null);
+  // Below the label in a small window, a sheet offers the same and more.
+  const hasSheet = useStore(state => state.layout === 'small' && (state.isInspectorOpen || state.leftPanel !== null));
   const printBusy = useStore(state => state.isPreparingForPrint || state.isPrinting);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const isInteractive = isActive && showControls;
@@ -102,7 +104,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
         )}
       </div>
 
-      <div data-label-page
+      <div data-label-page={pageIndex}
         className={`relative transition-opacity duration-300 ${isActive ? '' : 'cursor-pointer opacity-60 hover:opacity-100'}`}
         style={{
           width: stageWidth,
@@ -160,6 +162,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
             scale={{ x: zoomScale, y: zoomScale }}
             onPointerDown={onEmptySpot(handleEmptyPointerDown)}
             onPointerClick={onEmptySpot(handleEmptyClick)}
+            onContextMenu={event => handleContextMenu(event, pageIndex)}
           >
             <Layer>
               <Rect
@@ -278,7 +281,7 @@ export default function CanvasPagePreview({ pageIndex, pageNumber, pageCount, pa
           </div>
         </div>
         </> : <div className="flex h-full items-center justify-center p-4 text-xs text-neutral-500">Preview loads when visible.</div>}
-        {isInteractive && selected.length > 0 && !isPanning && (
+        {isInteractive && selected.length > 0 && !isPanning && !hasSheet && (
           <FloatingToolbar
             items={selected}
             zoomScale={zoomScale}

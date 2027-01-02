@@ -173,11 +173,12 @@ not currently implemented.
 - **HTML/CSS designs:** compose sanitized layouts alongside canvas elements.
   Auto-fitting text and dynamic code elements make dense labels easier to build.
 - **Sharp output:** barcodes and QR codes are drawn in whole printer dots, and the
-  editor says when their bars become too thin to scan. A black and white preview shows
+  editor says when their bars become too thin to scan. The number below a barcode is
+  one button. A black and white preview shows
   photos as the printer draws them, with and without dithering.
 - **Printer profiles:** save the darkness, feed, speed and paper mode for each
   printer. Only the controls that a printer really uses are shown.
-- **Long or oversized layouts:** rotate a continuous-roll design for a banner,
+- **Long or oversized layouts:** let the text run along the roll for a banner,
   or print a wider design in strips. The editor says when a label is wider than the
   chosen printer, and shades margins that stay blank.
 - **Optional AI assistance:** use MCP from your existing harness, or install the

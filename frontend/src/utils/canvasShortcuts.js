@@ -1,3 +1,7 @@
+export const IS_MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
+/** The key that goes with a letter, as this computer's keyboard shows it. */
+export const CTRL = IS_MAC ? '⌘' : 'Ctrl+';
+
 /** Name the letter that is pressed together with Ctrl or Cmd, also on a Cyrillic or Greek keyboard. */
 export function shortcutLetter({ key, code, ctrlKey, metaKey, altKey }) {
   if (!(ctrlKey || metaKey) || altKey) return '';

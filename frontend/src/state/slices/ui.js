@@ -5,8 +5,17 @@ const readOnboardingComplete = () => {
   try { return typeof window !== 'undefined' && localStorage.getItem('catlabel_onboarding_completed_v1') === '1'; }
   catch { return false; }
 };
-const initiallyNarrow = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-  ? window.matchMedia('(max-width: 1279px)').matches : false;
+/** Three widths of window: a panel on each side of the label, one of them over it, or both below it. */
+const LAYOUTS = [['small', '(max-width: 899.98px)'], ['medium', '(max-width: 1279.98px)']];
+const readLayout = () => LAYOUTS.find(([, query]) => globalThis.matchMedia?.(query).matches)?.[0] ?? 'wide';
+export const watchLayout = onChange => {
+  const queries = LAYOUTS.map(([, query]) => window.matchMedia(query));
+  const report = () => onChange(readLayout());
+  report();
+  queries.forEach(query => query.addEventListener('change', report));
+  return () => queries.forEach(query => query.removeEventListener('change', report));
+};
+const initialLayout = readLayout();
 
 export const createUiSlice = (set, get) => ({
   onboardingComplete: readOnboardingComplete(),
@@ -25,39 +34,41 @@ export const createUiSlice = (set, get) => ({
   apiError: '',
   clearApiError: () => set({ apiError: '' }),
   setZoomScale: (scale) => set({ zoomScale: scale === null ? null : limitZoom(scale) }),
-  propertiesTab: 'canvas',
-  setPropertiesTab: (tab) => set({ propertiesTab: tab }),
-  /** Show the settings of what was just selected. In a narrow window nothing may cover it. */
-  showElementSettings: () => set(state => ({
-    isPrintPanelOpen: false, propertiesTab: 'element', ...(state.isNarrowLayout ? { leftPanel: null } : {})
-  })),
+  layout: initialLayout,
+  setLayout: layout => set(state => state.layout === layout ? state : {
+    layout, leftPanel: layout === 'wide' ? state.dockedPanel : null, isInspectorOpen: false
+  }),
+  /**
+   * Make room for the inspector after something was pressed or added. In a small window a press
+   * must not move the label under the finger, and only a new element opens its settings.
+   */
+  showElementSettings: ({ isNew = false } = {}) => set(state => {
+    if (state.layout === 'small') return isNew ? { leftPanel: null, isInspectorOpen: true } : state;
+    return { isPrintPanelOpen: false, ...(state.layout === 'medium' ? { leftPanel: null } : {}) };
+  }),
   /** The open panel next to the rail: add, templates, data, projects, assistant or null. */
-  leftPanel: initiallyNarrow ? null : readPreferences().dockedPanel,
+  leftPanel: initialLayout === 'wide' ? readPreferences().dockedPanel : null,
   setLeftPanel: panel => {
-    if (get().isNarrowLayout) {
-      set({ leftPanel: panel, ...(panel ? { isPrintPanelOpen: false, isPropertiesOpen: false } : {}) });
+    if (get().layout !== 'wide') {
+      set({ leftPanel: panel, ...(panel ? { isPrintPanelOpen: false, isInspectorOpen: false } : {}) });
     } else {
       // In a wide window the panel has a place of its own and stays as it was left.
       set({ leftPanel: panel, dockedPanel: panel });
       storePreferences(get());
     }
   },
-  /** In a narrow window the panel lies on the label, so it makes room once it has done its work. */
-  finishLeftPanel: () => set(state => state.isNarrowLayout ? { leftPanel: null } : state),
+  /** Elsewhere the panel makes room for the label once it has done its work. */
+  finishLeftPanel: () => set(state => state.layout === 'wide' ? state : { leftPanel: null }),
   openFolders: [],
   setFolderOpen: (id, isOpen) => set(state => ({
     openFolders: isOpen ? [...new Set([...state.openFolders, id])] : state.openFolders.filter(folder => folder !== id)
   })),
-  isNarrowLayout: initiallyNarrow,
-  setLayoutViewport: (narrow) => set(state => state.isNarrowLayout === narrow ? state : {
-    isNarrowLayout: narrow, leftPanel: narrow ? null : state.dockedPanel, isPropertiesOpen: !narrow
-  }),
   isPrintPanelOpen: false,
   setPrintPanelOpen: open => set(state => ({ isPrintPanelOpen: open,
-    ...(open && state.isNarrowLayout ? { leftPanel: null, isPropertiesOpen: false } : {}) })),
-  isPropertiesOpen: !initiallyNarrow,
-  toggleProperties: () => set((state) => ({ isPropertiesOpen: !state.isPropertiesOpen,
-    ...(state.isNarrowLayout && !state.isPropertiesOpen ? { leftPanel: null, isPrintPanelOpen: false } : {}) })),
+    ...(open && state.layout !== 'wide' ? { leftPanel: null, isInspectorOpen: false } : {}) })),
+  /** Only a small window has to open it. Elsewhere the inspector is always there. */
+  isInspectorOpen: false,
+  toggleInspector: () => set(state => ({ isInspectorOpen: !state.isInspectorOpen, leftPanel: null, isPrintPanelOpen: false })),
   aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
   aiInput: '',
   aiConvId: null,

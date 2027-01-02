@@ -119,7 +119,7 @@ export default function useMediaImport() {
       const isRenumbered = getPageIndices(design).length < getPageIndices(captured).length;
       // Nothing is added before every page could be read, so that one Undo removes them all.
       const isReduced = design.addPictures(pictures, isRenumbered ? design.currentPage : captured.currentPage);
-      useStore.getState().showElementSettings();
+      useStore.getState().showElementSettings({ isNew: true });
       const added = many ? `${pictures.length} pages added, each on a label of its own` : `${file.name} added`;
       setStatus({ busy: false, message: `${added}${isReduced ? ', and reduced to fit' : ''}.`, error: '' });
     } catch (error) {

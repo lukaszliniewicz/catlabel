@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Settings } from 'lucide-react';
 import { useStore } from '../store';
+import { CTRL } from '../utils/canvasShortcuts';
 import { usePopover } from '../utils/usePopover';
+import DefaultsDialog from './DefaultsDialog';
 import Dialog from './Dialog';
 
 const THEMES = [['auto', 'Like the system'], ['light', 'Light'], ['dark', 'Dark']];
-const CTRL = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl+';
 const SHORTCUTS = [
   [`${CTRL}S`, 'Save'],
   [`${CTRL}P`, 'Open the print panel'],
@@ -17,6 +18,7 @@ const SHORTCUTS = [
   ['Shift and click', 'Select several elements'],
   ['Arrow keys', 'Move by one dot, with Shift by ten'],
   ['Delete', 'Delete the selection'],
+  ['Right click', 'More actions'],
   ['Escape', 'Deselect'],
   [`${CTRL}scroll`, 'Zoom'],
   ['Space and drag', 'Move around']
@@ -35,7 +37,7 @@ function ShortcutsDialog({ onClose }) {
 /** What belongs to the app and not to the open design. */
 export default function SettingsMenu({ onOpenHarness }) {
   const { ref, isOpen, setIsOpen } = usePopover();
-  const [isShowingShortcuts, setIsShowingShortcuts] = useState(false);
+  const [dialog, setDialog] = useState(null);
   const { theme, setTheme, setShowAiConfig } = useStore(useShallow(state => ({
     theme: state.theme, setTheme: state.setTheme, setShowAiConfig: state.setShowAiConfig
   })));
@@ -52,10 +54,12 @@ export default function SettingsMenu({ onOpenHarness }) {
           <input type="radio" name="theme" checked={theme === value} onChange={() => setTheme(value)} className="size-4 accent-blue-700" />{label}
         </label>)}
       </fieldset>
-      <button type="button" onClick={open(() => setShowAiConfig(true))} className={`${entry} mt-2`}>AI models and keys</button>
+      <button type="button" onClick={open(() => setDialog('defaults'))} className={`${entry} mt-2`}>Defaults</button>
+      <button type="button" onClick={open(() => setShowAiConfig(true))} className={entry}>AI settings</button>
       <button type="button" onClick={open(onOpenHarness)} className={entry}>Connect AI harness</button>
-      <button type="button" onClick={open(() => setIsShowingShortcuts(true))} className={entry}>Keyboard shortcuts</button>
+      <button type="button" onClick={open(() => setDialog('shortcuts'))} className={entry}>Keyboard shortcuts</button>
     </div>}
-    {isShowingShortcuts && <ShortcutsDialog onClose={() => setIsShowingShortcuts(false)} />}
+    {dialog === 'shortcuts' && <ShortcutsDialog onClose={() => setDialog(null)} />}
+    {dialog === 'defaults' && <DefaultsDialog onClose={() => setDialog(null)} />}
   </div>;
 }

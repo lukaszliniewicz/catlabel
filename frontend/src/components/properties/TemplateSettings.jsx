@@ -1,137 +1,77 @@
-import React, { useId } from 'react';
+import React, { lazy, useId, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { TEMPLATE_METADATA } from '../../domain/templates';
-import { inputClass, labelClass } from '../styles';
+import { useStore } from '../../store';
+import { getPageLayout } from '../../utils/canvasPages';
+import { formatHtml } from '../../utils/formatHtml';
+import { Field } from '../Dialog';
+import LazyFeature from '../LazyFeature';
+import SettingsSection from '../SettingsSection';
+import { hintClass, inputClass, labelClass, secondaryButton } from '../styles';
 
-export default function TemplateSettings({ layout, onEject, onChangeParams, onPickIcon, onFormat, onChangeHtml }) {
-  const tabId = useId();
-  const { activeTemplate, htmlContent } = layout;
-  return (
-    <div className="space-y-4 h-full flex flex-col">
-      {activeTemplate ? (
-        <>
-          <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
-            <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white">Template settings</h2>
-            <button onClick={onEject} className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-400 px-2 py-1 rounded-sm font-medium hover:bg-amber-100 transition-colors">
-              Turn into custom HTML
-            </button>
-          </div>
+const IconPicker = lazy(() => import('../IconPicker'));
 
-          <div className="space-y-3 overflow-y-auto pr-2 pb-2">
-            {(() => {
-              const meta = TEMPLATE_METADATA.find((t) => t.id === activeTemplate.id) || TEMPLATE_METADATA[0];
-              return meta.fields.map((field) => {
-                const value = activeTemplate.params[field.name] ?? field.default ?? '';
-                const handleParamChange = (val) => onChangeParams({ [field.name]: val });
+function TemplateField({ field: { label, type, options }, value, onChange, onPickIcon }) {
+  if (type === 'boolean') {
+    return <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+      <input type="checkbox" checked={value === true || value === 'true'} onChange={event => onChange(event.target.checked)} className="size-4 accent-blue-700" />{label}
+    </label>;
+  }
+  if (type === 'icon') {
+    return <div role="group" aria-label={label}>
+      <p className={labelClass}>{label}</p>
+      <div className="flex items-center gap-3">
+        {value && <img src={value} alt="Chosen icon" className="size-11 border border-neutral-300 bg-white object-contain p-1 dark:border-neutral-700" />}
+        <button type="button" onClick={onPickIcon} className={secondaryButton}>Choose icon</button>
+      </div>
+    </div>;
+  }
+  const input = { value, onChange: event => onChange(event.target.value), className: inputClass };
+  return <Field label={label}>
+    {type === 'textarea' ? <textarea rows={3} {...input} />
+      : type === 'select' ? <select {...input}>{(options || []).map(option => <option key={option.value || option} value={option.value || option}>{option.label || option}</option>)}</select>
+        : <input type="text" {...input} />}
+  </Field>;
+}
 
-                if (field.type === 'boolean') {
-                  return (
-                    <label key={field.name} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                      <input type="checkbox" checked={value === true || value === 'true'}
-                        onChange={(e) => handleParamChange(e.target.checked)} className="size-4 accent-blue-700" />
-                      {field.label}
-                    </label>
-                  );
-                }
+/** The texts and choices of the template on the label in view. */
+export function TemplateFields() {
+  const template = useStore(state => getPageLayout(state, state.currentPage)?.activeTemplate);
+  const { page, session, updateTemplateParams } = useStore(useShallow(state => ({
+    page: state.currentPage, session: state.documentSessionId, updateTemplateParams: state.updateTemplateParams
+  })));
+  const [iconField, setIconField] = useState(null);
+  const metadata = template && TEMPLATE_METADATA.find(({ id }) => id === template.id);
+  if (!metadata) return null;
+  // The picker belongs to the label that was in view when it was opened.
+  const owner = `${session}-${page}-${template.id}`;
+  return <SettingsSection title={metadata.name}>
+    {metadata.fields.map(field => <TemplateField key={field.name} field={field} value={template.params[field.name] ?? field.default ?? ''}
+      onChange={value => updateTemplateParams({ [field.name]: value })} onPickIcon={() => setIconField({ name: field.name, owner })} />)}
+    {iconField?.owner === owner && <LazyFeature label="icon picker" onClose={() => setIconField(null)}>
+      <IconPicker onClose={() => setIconField(null)} onSelect={icon => { updateTemplateParams({ [iconField.name]: icon }); setIconField(null); }} />
+    </LazyFeature>}
+  </SettingsSection>;
+}
 
-                if (field.type === 'icon') {
-                  return (
-                    <div key={field.name}>
-                      <label className={labelClass} htmlFor={`${tabId}-template-${field.name}`}>{field.label}</label>
-                      <div className="flex items-center gap-3 mb-3">
-                        {value ? (
-                          <img
-                            src={value}
-                            alt={field.label}
-                            className="w-10 h-10 object-contain bg-white border border-neutral-300 dark:border-neutral-700 p-1 rounded-sm"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-sm flex items-center justify-center text-xs text-neutral-600 dark:text-neutral-300">
-                            None
-                          </div>
-                        )}
-                        <button id={`${tabId}-template-${field.name}`} aria-label={`Choose ${field.label}`}
-                          onClick={() => onPickIcon(field.name)}
-                          className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-800 text-sm font-medium hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors dark:text-white rounded-sm"
-                        >
-                          Choose icon
-                        </button>
-                      </div>
-                    </div>
-                  );
-                }
-
-                if (field.type === 'textarea') {
-                  return (
-                    <div key={field.name}>
-                      <label className={labelClass} htmlFor={`${tabId}-template-${field.name}`}>{field.label}</label>
-                      <textarea
-                        id={`${tabId}-template-${field.name}`} value={value}
-                        onChange={(e) => handleParamChange(e.target.value)}
-                        className={inputClass}
-                        rows={3}
-                      />
-                    </div>
-                  );
-                }
-
-                if (field.type === 'select') {
-                  return (
-                    <div key={field.name}>
-                      <label className={labelClass} htmlFor={`${tabId}-template-${field.name}`}>{field.label}</label>
-                      <select
-                        id={`${tabId}-template-${field.name}`} value={value}
-                        onChange={(e) => handleParamChange(e.target.value)}
-                        className={inputClass}
-                      >
-                        {(field.options || []).map((option) => (
-                          <option key={option.value || option} value={option.value || option}>
-                            {option.label || option}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div key={field.name}>
-                    <label className={labelClass} htmlFor={`${tabId}-template-${field.name}`}>{field.label}</label>
-                    <input
-                      id={`${tabId}-template-${field.name}`} type="text"
-                      value={value}
-                      onChange={(e) => handleParamChange(e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-                );
-              });
-            })()}
-          </div>
-
-          <div className="mt-auto pt-4 border-t border-neutral-100 dark:border-neutral-800">
-            <label className={labelClass} htmlFor={`${tabId}-generated-html`}>Generated HTML (read-only)</label>
-            <textarea id={`${tabId}-generated-html`} value={htmlContent} readOnly className={`${inputClass} opacity-70 bg-neutral-100 dark:bg-neutral-900 cursor-not-allowed`} rows={6} />
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
-            <h2 className="text-lg font-serif tracking-tight text-neutral-900 dark:text-white">Background layout (HTML)</h2>
-            <button onClick={() => onFormat()} className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-sm font-medium hover:bg-blue-100 transition-colors">
-              Auto-format
-            </button>
-          </div>
-          <p className="text-xs text-neutral-600 dark:text-neutral-300">
-            Wrap text in <code>&lt;div class=&quot;auto-text&quot;&gt;</code> to automatically scale it to fit the container.
-          </p>
-          <textarea aria-label="Background layout HTML"
-            value={htmlContent}
-            onChange={(e) => onChangeHtml(e.target.value)}
-            className="w-full flex-1 bg-neutral-50 dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 p-3 text-sm font-mono dark:text-white focus:outline-hidden focus:border-blue-500"
-            placeholder="<div class='auto-text'>Hello world</div>"
-          />
-        </>
-      )}
+/** The HTML that lies under the objects of a label. */
+export function BackgroundHtml() {
+  const id = useId();
+  const { html, isTemplate } = useStore(useShallow(state => {
+    const layout = getPageLayout(state, state.currentPage);
+    return { html: layout?.htmlContent || '', isTemplate: Boolean(layout?.activeTemplate) };
+  }));
+  const { setHtmlContent, ejectTemplate } = useStore.getState();
+  const format = () => formatHtml(html, state => getPageLayout(state, state.currentPage)?.htmlContent, setHtmlContent);
+  return <div>
+    <div className="flex items-center justify-between gap-3">
+      <label htmlFor={id} className={labelClass}>Background HTML</label>
+      {isTemplate ? <button type="button" onClick={ejectTemplate} className="min-h-11 text-sm font-medium underline underline-offset-2">Edit as HTML</button>
+        : html && <button type="button" onClick={format} className="min-h-11 text-sm font-medium underline underline-offset-2">Tidy up</button>}
     </div>
-  );
+    <textarea id={id} value={html} readOnly={isTemplate} rows={8} spellCheck={false} onChange={event => setHtmlContent(event.target.value)}
+      placeholder="<div class='auto-text'>Hello world</div>" className={`${inputClass} font-mono read-only:bg-neutral-100 dark:read-only:bg-neutral-900`} />
+    <p className={hintClass}>{isTemplate ? 'The template writes this. As HTML you can change everything, but its fields are gone.'
+      : <>Text in an element with the class <code>auto-text</code> fills the box around it.</>}</p>
+  </div>;
 }

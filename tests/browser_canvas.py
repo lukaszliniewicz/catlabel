@@ -257,7 +257,7 @@ class CanvasTests(EditorTestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         self._open(_box("a", 30, 30), page=page)
-        delete = page.get_by_role("button", name="Delete", exact=True)
+        delete = page.get_by_role("button", name="Delete", exact=True).first
         page.touchscreen.tap(self.left + 50, self.top + 50)
         expect(delete).to_be_visible()
         page.touchscreen.tap(self.left + 250, self.top + 250)

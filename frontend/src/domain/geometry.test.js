@@ -66,10 +66,13 @@ test('a new element lands inside the label, smaller if it has to be', () => {
 
 test('a new element does not hide one that was added before it', () => {
   const code = { type: 'qrcode', width: 120, height: 120 };
-  const first = placeItem(code, 384, 384);
-  const second = placeItem(code, 384, 384, [first]);
-  expect(second).toMatchObject({ x: 132, y: 148 });
-  expect(placeItem(code, 384, 384, [first, second])).toMatchObject({ y: 164 });
+  const first = placeItem(code, 384, 600);
+  const second = placeItem(code, 384, 600, [first]);
+  expect(second, 'below it').toMatchObject({ x: 132, y: 368 });
+  expect(placeItem(code, 384, 600, [first, second]), 'above both').toMatchObject({ y: 112 });
+  expect(placeItem(code, 384, 200, [placeItem(code, 384, 200)]), 'aside without room').toMatchObject({ y: 56 });
+  const frame = rect({ x: 0, y: 0, width: 384, height: 600 });
+  expect(placeItem(code, 384, 600, [frame]), 'inside a frame').toMatchObject({ y: 240 });
 });
 
 test('only what the label really cuts off is reported', () => {

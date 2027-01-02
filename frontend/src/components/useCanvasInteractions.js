@@ -2,11 +2,13 @@ import { useRef, useState, useEffect, useCallback } from 'react';
 import { useStore } from '../store';
 import { WORKSPACE_PAD, boundsOf, itemBounds, overlaps } from '../domain/geometry';
 import { normalizePageIndex } from '../utils/canvasPages';
+import { IS_MAC } from '../utils/canvasShortcuts';
 
 const SNAP_PX = 6;
 const FAR = 9999;
 
-const isAdding = ({ shiftKey, ctrlKey, metaKey }) => shiftKey || ctrlKey || metaKey;
+// On a Mac, Control with a click is a right click.
+const isAdding = ({ shiftKey, ctrlKey, metaKey }) => shiftKey || metaKey || (ctrlKey && !IS_MAC);
 
 /** Follow the pointer until it is released, also beyond the element that it was pressed on. */
 export const followPointer = (onMove, onEnd) => {
@@ -31,6 +33,7 @@ const snap = (start, size, reach, label, others) => {
 export default function useCanvasInteractions({ items, selectedIds, currentPage, canvasWidth, canvasHeight, zoomScale, isPanning, updateItem, moveSelectedItems, setCurrentPage, selectItem, selectItems }) {
   const [snapLines, setSnapLines] = useState([]);
   const [selectionBox, setSelectionBox] = useState(null);
+  const [menu, setMenu] = useState(null);
   const trRef = useRef(null);
   // Konva drags every selected element, and reports each of them. The pressed one leads.
   const leader = useRef(null);
@@ -95,13 +98,14 @@ export default function useCanvasInteractions({ items, selectedIds, currentPage,
 
   const handleItemClick = useCallback((event, item) => {
     event.cancelBubble = true;
-    if (!isPanning && !isAdding(event.evt)) selectItem(item.id);
+    // The right button opens the menu of everything that is selected.
+    if (!isPanning && !isAdding(event.evt) && !(event.evt.button > 0)) selectItem(item.id);
   }, [isPanning, selectItem]);
 
   /** Draw a box from an empty spot and select what it touches. Touch scrolls the page instead. */
   const handleEmptyPointerDown = useCallback((event, pageIndex) => {
     const { evt } = event;
-    if (isPanning || evt.button === 1 || evt.pointerType === 'touch') return;
+    if (isPanning || evt.button > 0 || evt.pointerType === 'touch') return;
     const stage = event.target.getStage();
     const position = pointer => {
       stage.setPointersPositions(pointer);
@@ -131,7 +135,20 @@ export default function useCanvasInteractions({ items, selectedIds, currentPage,
     if (!isPanning && event.evt.pointerType === 'touch') selectItem(null);
   }, [isPanning, selectItem]);
 
+  const handleContextMenu = useCallback((event, pageIndex) => {
+    event.evt.preventDefault();
+    const { selectItem: select, selectedIds: selected } = useStore.getState();
+    const node = event.target.findAncestor(({ attrs }) => attrs.id?.startsWith('node-'), true);
+    const id = node?.id().slice('node-'.length);
+    setCurrentPage(pageIndex);
+    if (!id) select(null);
+    else if (!selected.includes(id)) select(id);
+    setMenu({ x: event.evt.clientX, y: event.evt.clientY });
+  }, [setCurrentPage]);
+  const closeMenu = useCallback(() => setMenu(null), []);
+
   return {
+    menu, closeMenu, handleContextMenu,
     trRef, snapLines, selectionBox, handleDragStart, handleDragMove, handleDragEnd,
     handleItemPointerDown, handleItemClick, handleEmptyPointerDown, handleEmptyClick
   };

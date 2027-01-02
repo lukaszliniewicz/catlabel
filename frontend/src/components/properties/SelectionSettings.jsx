@@ -4,7 +4,7 @@ import {
   AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween
 } from 'lucide-react';
 import { useStore } from '../../store';
-import { headingClass, labelClass, secondaryButton } from '../styles';
+import { labelClass, secondaryButton } from '../styles';
 
 const ALIGN = [
   ['left', 'Left', AlignStartVertical], ['centre', 'Centre', AlignCenterVertical], ['right', 'Right', AlignEndVertical],
@@ -19,11 +19,10 @@ export default function SelectionSettings({ count }) {
   const { arrangeSelected, duplicateSelected, groupSelected, deleteSelectedItems } = useStore.getState();
   const buttons = actions => actions.map(([how, label, Icon]) =>
     <button key={how} type="button" disabled={actions === SPACE && count < 3} onClick={() => arrangeSelected(how)}
-      className={`${secondaryButton} flex items-center gap-2 px-3 text-left`}>
+      className={`${secondaryButton} flex flex-col items-center gap-1 !px-1`}>
       <Icon size={16} aria-hidden="true" className="shrink-0" />{label}
     </button>);
   return <section aria-label="Selected objects" className="space-y-5">
-    <h2 className={headingClass}>{count} objects selected</h2>
     <div role="group" aria-label="Line up">
       <p className={labelClass}>Line up</p>
       <div className="grid grid-cols-3 gap-2">{buttons(ALIGN)}</div>

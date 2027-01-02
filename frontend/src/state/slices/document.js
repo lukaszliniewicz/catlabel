@@ -1,5 +1,6 @@
 import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates } from '../../domain/normalization';
 import { cloneItem } from '../../domain/items';
+import { barcodeText } from '../../domain/elementEditing';
 import { MAX_PRINT_COPIES } from '../../utils/batchData';
 import limits from '../../../../catlabel/data/resource_limits.json';
 import { arrangeItems, boundsOf, centreItem, fitItems, itemBounds, outOfGroup, placeItem, scaleItem } from '../../domain/geometry';
@@ -290,11 +291,25 @@ export const createDocumentSlice = (set, get) => ({
       currentPage: normalizePageIndex(nextItem.pageIndex)
     };
   }),
+  /** Print what a barcode says below its bars. Without room on the label, the bars become shorter. */
+  addBarcodeText: (id) => set((state) => {
+    const { items, canvasHeight, settings } = state;
+    const code = items.find((item) => item.id === id);
+    const height = Math.round(Math.min(code.height / 2, Math.max(20, code.height / 4)));
+    const room = Math.max(0, canvasHeight - code.y - code.height);
+    const bars = code.height - Math.max(0, height - room);
+    const text = {
+      id: newId(), type: 'text', text: barcodeText(code), pageIndex: code.pageIndex,
+      x: code.x, y: code.y + bars, width: code.width, height,
+      size: height, weight: 400, font: settings.default_font, align: 'center', verticalAlign: 'middle', padding: 0, fit_to_width: true, no_wrap: true
+    };
+    return { items: [...items.map((item) => (item === code ? { ...code, height: bars } : item)), text], selectedId: text.id, selectedIds: [text.id] };
+  }),
   /** Add a new element in the middle of the label and open its settings. */
   insertItem: (element) => {
     const { items, currentPage, canvasWidth, canvasHeight, addItem, showElementSettings } = get();
     addItem({ ...placeItem(element, canvasWidth, canvasHeight, getPageItems(items, currentPage)), id: newId() });
-    showElementSettings();
+    showElementSettings({ isNew: true });
   },
   /** Add pictures, such as the pages of a PDF, each on a label of its own. The first one goes on the given label.
    * Say whether the label was too small for their real size. */

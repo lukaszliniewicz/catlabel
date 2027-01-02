@@ -3,7 +3,7 @@ import LeftRail from './components/LeftRail';
 import OnboardingWizard from './components/OnboardingWizard';
 import CanvasArea from './components/CanvasArea';
 import CanvasCapture from './components/CanvasCapture';
-import PropertiesPanel from './components/PropertiesPanel';
+import Inspector from './components/Inspector';
 import DocumentRecovery from './components/DocumentRecovery';
 import OutsideChangeNotice from './components/OutsideChangeNotice';
 import PrintPanel from './components/PrintPanel';
@@ -12,6 +12,7 @@ import TopBar from './components/TopBar';
 import LazyFeature from './components/LazyFeature';
 import HeadlessRenderer from './HeadlessRenderer';
 import { useStore } from './store';
+import { watchLayout } from './state/slices/ui';
 import { registerSiteTools, siteToolContext } from './utils/siteTools';
 
 const HarnessConnection = lazy(() => import('./components/HarnessConnection'));
@@ -22,6 +23,7 @@ function App() {
   const [isHarnessOpen, setIsHarnessOpen] = useState(false);
   const [siteTools, setSiteTools] = useState({ state: 'unavailable', count: 0 });
   const theme = useStore((state) => state.theme);
+  const isSmall = useStore(state => state.layout === 'small');
   const fetchFonts = useStore((state) => state.fetchFonts);
   const settingsLoaded = useStore((state) => state.settingsLoaded);
   const onboardingComplete = useStore(state => state.onboardingComplete);
@@ -62,11 +64,7 @@ function App() {
 
   useEffect(() => {
     if (isHeadless) return;
-    const media = window.matchMedia('(max-width: 1279px)');
-    const update = () => useStore.getState().setLayoutViewport(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    return watchLayout(layout => useStore.getState().setLayout(layout));
   }, [isHeadless]);
 
   useEffect(() => {
@@ -109,12 +107,13 @@ function App() {
       <TopBar onOpenHarness={() => setIsHarnessOpen(true)} />
       <DocumentRecovery />
       <OutsideChangeNotice />
-      <div className="relative flex min-h-0 flex-1 max-[900px]:flex-col-reverse">
+      <div className={`relative flex min-h-0 flex-1 ${isSmall ? 'flex-col-reverse' : ''}`}>
         <LeftRail />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* In a small window the inspector stands between the label and the rail. */}
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${isSmall ? 'order-1' : ''}`}>
           <CanvasArea />
         </div>
-        <PropertiesPanel />
+        <Inspector />
         <PrintPanel />
       </div>
       <CanvasCapture />

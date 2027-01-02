@@ -148,6 +148,20 @@ const sizeOf = (item: CanvasItem): { width: number; height: number } => {
   return { width, height };
 };
 
+/** Find the free spot nearest to where an element stands now, straight above or below it. */
+const freeShift = (item: CanvasItem, height: number, others: CanvasItem[]): number | undefined => {
+  const gap = 8;
+  const box = itemBounds(item);
+  const at = (shift: number): Box => ({ ...box, y: box.y + shift });
+  // A frame or a background lies around the new element, not in its way.
+  const isAround = (other: CanvasItem, { x, y, width, height: tall }: Box): boolean => (other.type === 'shape' || other.type === 'image')
+    && x <= box.x && y <= box.y && x + width >= box.x + box.width && y + tall >= box.y + box.height;
+  const taken = others.filter(other => !isAround(other, itemBounds(other))).map(itemBounds);
+  return [0, ...taken.flatMap(({ y, height: tall }) => [y + tall + gap - box.y, y - gap - box.height - box.y])]
+    .filter(shift => at(shift).y >= 0 && at(shift).y + box.height <= height && !taken.some(other => overlaps(at(shift), other)))
+    .sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+};
+
 /** Put a new element in the middle of the label, no larger than the label and clear of what lies there. */
 export const placeItem = (item: CanvasItem, width: number, height: number, others: CanvasItem[] = []): CanvasItem => {
   const box = localBox(item);
@@ -161,6 +175,8 @@ export const placeItem = (item: CanvasItem, width: number, height: number, other
     if (item.size) sized.size = finite(item.size, 12) * down;
   }
   const placed = { ...sized, ...centreItem(sized, width, height) };
+  const shift = freeShift(placed, height, others);
+  if (shift !== undefined) return { ...placed, y: placed.y + shift };
   const step = 16, bottom = height - localBox(placed).height;
   while (placed.y + step <= bottom && others.some(other => other.x === placed.x && other.y === placed.y)) placed.y += step;
   return placed;

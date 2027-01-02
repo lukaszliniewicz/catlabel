@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import EditorDrawer from './EditorDrawer';
+import Dialog from './Dialog';
 import { apiJson } from '../utils/apiClient';
 import { opencodeLaunchCommand } from '../utils/harnessConnection';
 
@@ -32,8 +32,8 @@ export default function HarnessConnection({ onClose, siteTools }) {
       setError('Copy the command below and paste it into your terminal.');
     }
   };
-  return <EditorDrawer label="Connect AI harness" width={440} onClose={onClose}>
-    <div className="h-full overflow-y-auto space-y-6 p-5 text-sm leading-relaxed">
+  return <Dialog title="Connect AI harness" onClose={onClose}>
+    <div className="space-y-6 text-sm leading-relaxed">
       {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
       {!connection && !error && <p role="status">Checking connection…</p>}
       {connection?.error && <section role="alert" className="space-y-2">
@@ -77,5 +77,5 @@ export default function HarnessConnection({ onClose, siteTools }) {
         </section>
       </>}
     </div>
-  </EditorDrawer>;
+  </Dialog>;
 }

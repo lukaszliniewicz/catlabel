@@ -1,9 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
+import CanvasMenu from './CanvasMenu';
 import CanvasPagePreview from './CanvasPagePreview';
 import useCanvasKeyboard from './useCanvasKeyboard';
 import useCanvasInteractions, { followPointer } from './useCanvasInteractions';
+import { WORKSPACE_PAD, boundsOf } from '../domain/geometry';
 import { currentZoom } from '../domain/zoom';
 import { isTurned, labelFit, printWidthPx } from '../domain/labelFit';
 import { getPageIndices, getPageItems, getPageLayout } from '../utils/canvasPages';
@@ -113,6 +115,17 @@ export default function CanvasArea() {
     const box = spot.page.getBoundingClientRect();
     containerRef.current.scrollBy(box.left + spot.x * zoomScale - spot.clientX, box.top + spot.y * zoomScale - spot.clientY);
   }, [zoomScale]);
+  // The sheet with the settings covers the lower half of a small window.
+  const isInspectorOpen = useStore(state => state.isInspectorOpen);
+  useEffect(() => {
+    const state = useStore.getState();
+    const selected = state.items.filter(({ id }) => state.selectedIds.includes(id));
+    const page = containerRef.current.querySelector(`[data-label-page="${state.currentPage}"]`);
+    if (!isInspectorOpen || !selected.length || !page) return;
+    const box = boundsOf(selected), view = containerRef.current.getBoundingClientRect();
+    const middle = page.getBoundingClientRect().top + (box.y + box.height / 2 + WORKSPACE_PAD) * zoomScale;
+    containerRef.current.scrollBy(0, middle - view.top - view.height / 2);
+  }, [isInspectorOpen, currentPage, zoomScale]);
   const cvThick = canvasBorderThickness || 4;
 
   const dotsPerMm = (currentDpi || settings.default_dpi || 203) / 25.4;
@@ -127,7 +140,7 @@ export default function CanvasArea() {
   
   const pages = getPageIndices({ items, pageLayouts, currentPage });
   
-  const interactions = useCanvasInteractions({
+  const { menu, closeMenu, ...interactions } = useCanvasInteractions({
     items, selectedIds, currentPage, canvasWidth, canvasHeight, zoomScale, isPanning, updateItem, moveSelectedItems, setCurrentPage, selectItem, selectItems
   });
 
@@ -186,6 +199,7 @@ export default function CanvasArea() {
       </button>
 
       <p className="text-sm text-neutral-600 dark:text-neutral-400 pointer-coarse:hidden">Hold Space and drag to move around. Hold Ctrl and scroll to zoom.</p>
+      {menu && <CanvasMenu key={`${menu.x}-${menu.y}`} {...menu} onClose={closeMenu} />}
     </div>
   );
 }

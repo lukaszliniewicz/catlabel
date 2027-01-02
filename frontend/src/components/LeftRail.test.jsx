@@ -24,7 +24,7 @@ beforeEach(() => {
     set src(value) { this.source = value; if (value) images.push(this); }
     get src() { return this.source; }
   });
-  useStore.setState({ ...original, items: [], selectedId: null, selectedIds: [], canvasWidth: 100, canvasHeight: 60, currentDpi: 300, currentPage: 2, isNarrowLayout: false, leftPanel: 'add' }, true);
+  useStore.setState({ ...original, items: [], selectedId: null, selectedIds: [], canvasWidth: 100, canvasHeight: 60, currentDpi: 300, currentPage: 2, layout: 'wide', leftPanel: 'add' }, true);
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => {
@@ -192,7 +192,7 @@ test('one panel is open at a time, and in a narrow window it makes room for what
   await act(() => container.querySelector('#rail-projects').click());
   expect(isOpen()).toEqual([]);
 
-  await act(() => useStore.getState().setLayoutViewport(true));
+  await act(() => useStore.getState().setLayout('medium'));
   await act(() => container.querySelector('#rail-add').click());
   await act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Rectangle').click());
   expect(useStore.getState().items).toMatchObject([{ type: 'shape', shapeType: 'rect' }]);

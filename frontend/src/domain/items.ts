@@ -17,3 +17,10 @@ export const withUniqueIds = (items: CanvasItem[], taken = new Set<string>()): C
   taken.add(id);
   return { ...item, id, ...(Array.isArray(item.children) ? { children: withUniqueIds(item.children, taken) } : {}) };
 });
+
+const KINDS: Record<string, string> = { icon_text: 'Icon and text', qrcode: 'QR code', cut_line_indicator: 'Cut line', html: 'HTML' };
+const SHAPES: Record<string, string> = { rect: 'Rectangle', circle: 'Ellipse', line: 'Line' };
+
+/** Name what an element is, as the Add panel does. */
+export const itemKind = ({ type, shapeType }: { type: string; shapeType?: unknown }): string =>
+  (type === 'shape' && SHAPES[String(shapeType)]) || KINDS[type] || `${type.charAt(0).toUpperCase()}${type.slice(1)}`;

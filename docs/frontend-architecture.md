@@ -22,11 +22,17 @@ Elements are measured, resized, scaled and centred only in `domain/geometry.ts`.
 design may give sizes in percent of the label. They become printer dots when it is
 opened, so the editor calculates with numbers alone.
 `components/AddPanel.jsx` adds elements with `insertItem`, which makes them fit the label
-and puts them in the middle.
+and puts them in the free spot nearest to the middle.
 
 `components/LeftRail.jsx` shows one panel at a time beside the canvas: Add, Templates,
 Data, Projects or Assistant. Imports belong to the rail, so they go on when the panel
-changes. Below 1280 px a panel lies over the canvas and closes once it has done its work.
+changes. `components/Inspector.jsx` on the other side shows the settings of the selection,
+or of the label if nothing is selected.
+
+`layout` in `state/slices/ui.js` names three widths of window. In a `wide` one (from
+1280 px) both panels stand beside the canvas. In a `medium` one (from 900 px) the left
+panel lies over the canvas and closes once it has done its work. In a `small` one the rail
+is at the bottom, and one panel at a time takes the lower half, so the label stays in view.
 
 `domain/variables.js` fills in `{{ }}` tags, and only when a label is drawn, so dates are
 those of the day. Use `applyVarsToHtml` for HTML. `domain/fonts.js` names fonts for CSS
@@ -77,7 +83,7 @@ Store consumers use selectors instead of subscribing to the complete store. Canv
 
 The assistant has one request at a time, in `useAiRequestOwner.js`. It lives outside the panel, so closing the panel or selecting an element does not end it. An edit, another project or a new chat does: the reply is dropped and the server stops asking the model. The server ends a turn after five minutes. After that, or after an error, the editor still applies what was done.
 
-Dialogs trap focus, restore prior focus, support Escape where dismissal is valid, and expose dialog semantics. Project-tree rows and action menus are keyboard operable. The side panels can collapse, and the properties panel becomes an overlay on narrower screens.
+Dialogs trap focus, restore prior focus, support Escape where dismissal is valid, and expose dialog semantics. Project-tree rows and action menus are keyboard operable.
 
 ## Quality checks
 

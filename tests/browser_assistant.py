@@ -111,11 +111,11 @@ class AssistantTests(EditorTestCase):
         self.assertTrue(sent[1]["image_url"]["url"].startswith("data:image/png"))
 
         # Other settings, and a closed panel, used to end the request in silence.
-        page.get_by_role("tab", name="Label").click()
+        page.get_by_role("button", name="Label settings").click()
         self._open_panel("Projects")
         expect(page.get_by_role("button", name="Assistant, working")).to_be_visible()
         page.set_viewport_size({"width": 1100, "height": 900})
-        expect(page.get_by_role("tab", name="Label")).to_be_hidden()
+        expect(page.get_by_role("heading", name="Projects")).to_be_hidden()
         element = design["items"][0]["id"]
         self.model.answer(op="update_element", id=element, patch={"text": "Plum"})
         self.model.requests.get(timeout=30)
@@ -125,7 +125,6 @@ class AssistantTests(EditorTestCase):
         page.set_viewport_size({"width": 1440, "height": 900})
         self._open_panel("Assistant")
         expect(page.get_by_text("It says plum now.")).to_be_in_viewport()
-        page.get_by_role("tab", name="Elements").click()
         page.get_by_role("button", name="Text: Plum").click()
         expect(page.get_by_role("textbox", name="Content")).to_have_value("Plum")
         page.get_by_role("button", name="Undo").click()

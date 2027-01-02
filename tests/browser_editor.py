@@ -7,7 +7,7 @@ import unittest
 
 import pypdfium2 as pdfium
 from PIL import Image
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Position, expect
 
 from tests.browser_support import EditorTestCase
 
@@ -171,8 +171,7 @@ class EditorTests(EditorTestCase):
         page.get_by_role("button", name="QR code", exact=True).click()
         page.get_by_role("button", name="Text: Text").press("Shift+Space")
         page.get_by_label("Group", exact=True).click()
-        page.get_by_role("tab", name="Label").click()
-        page.get_by_role("button", name="Duplicate page").click()
+        page.get_by_role("button", name="Duplicate label 1").click()
         self._open_panel("Data")
         page.get_by_role("button", name="Import CSV").click()
         dialog = page.get_by_role("dialog", name="Import batch data")
@@ -261,8 +260,10 @@ class EditorTests(EditorTestCase):
 
     def test_a_broken_code_is_named_beside_the_rest_of_the_label(self) -> None:
         page = self.page
-        page.get_by_role("tab", name="Element").click()
-        layout = page.get_by_label("Background layout HTML")
+        page.get_by_role("region", name="Settings of the selection").get_by_text(
+            "Advanced"
+        ).click()
+        layout = page.get_by_label("Background HTML")
         layout.fill(
             "<p>HELLO</p><style>button { display: none !important }</style>"
             "<div class='catlabel-code' data-type='barcode' data-format='ean13'"
@@ -278,7 +279,7 @@ class EditorTests(EditorTestCase):
     def test_a_code_says_when_it_will_not_print_well(self) -> None:
         page = self.page
         page.get_by_role("button", name="Barcode", exact=True).click()
-        content = page.get_by_label("Barcode data")
+        content = page.get_by_role("textbox", name="Content")
         note = page.get_by_role("status").filter(
             has_text=re.compile("may not scan|digits")
         )
@@ -325,12 +326,63 @@ class EditorTests(EditorTestCase):
         dialog.get_by_role("button", name="Create label").click()
         subtitle = page.get_by_text("SMALL", exact=True)
         expect(subtitle).to_be_visible()
-        page.get_by_role("tab", name="Element").click()
         switch = page.get_by_label("Include subtitle")
         switch.uncheck()
         expect(subtitle).to_be_hidden()
         switch.check()
         expect(subtitle).to_be_visible()
+
+    def test_a_right_click_offers_what_can_be_done_with_an_element(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Rectangle", exact=True).click()
+        items = page.get_by_role("toolbar", name="Objects on this label").locator(
+            "button"
+        )
+        canvas = page.locator("canvas").first
+        box = canvas.bounding_box()
+        assert box is not None
+        middle: Position = {"x": box["width"] / 2, "y": box["height"] / 2}
+        page.keyboard.press("Escape")
+        canvas.click(button="right", position=middle)
+        page.get_by_role("menuitem", name="Copy").click()
+        canvas.click(button="right", position={"x": 50, "y": 50})
+        expect(page.get_by_role("menuitem", name="Delete")).to_be_hidden()
+        page.get_by_role("menuitem", name="Paste").click()
+        expect(items).to_have_count(2)
+        page.wait_for_timeout(500)  # A pause closes a step of undo.
+        canvas.click(button="right", position=middle)
+        page.keyboard.press("ArrowUp")
+        page.keyboard.press("Enter")
+        expect(items).to_have_count(1)
+        expect(page.get_by_role("menu")).to_be_hidden()
+        page.get_by_role("button", name="Undo").click()
+        expect(items).to_have_count(2)
+
+    def test_a_phone_shows_the_label_above_what_is_being_edited(self) -> None:
+        page = self.page
+        page.set_viewport_size({"width": 390, "height": 660})
+        expect(page.get_by_role("button", name="Edit", exact=True)).to_be_visible()
+        self._open_panel("Add")
+        page.get_by_role("button", name="Text", exact=True).click()
+        page.get_by_role("textbox", name="Content").fill("TEA")
+        settings = page.get_by_role("region", name="Settings of the selection")
+        canvas = page.locator("canvas").first
+        print_button = page.get_by_role("button", name="Print label", exact=True)
+        for control in (settings, canvas, print_button):
+            box = control.bounding_box()
+            assert box is not None
+            self.assertGreaterEqual(box["x"], 0)
+            self.assertLessEqual(box["x"] + box["width"], 390)
+        label, sheet = canvas.bounding_box(), settings.bounding_box()
+        assert label is not None and sheet is not None
+        middle = label["y"] + label["height"] / 2
+        self.assertLess(150, middle)
+        self.assertLess(middle + 20, sheet["y"])
+        # A press on the label must not move it away under the finger.
+        settings.get_by_role("button", name="Close").click()
+        canvas.click(position={"x": 180, "y": 180})
+        expect(page.get_by_role("button", name="Bold")).to_be_visible()
+        expect(settings).to_be_hidden()
 
     def test_templates_keep_all_their_texts_on_every_shape_of_label(self) -> None:
         page = self.page
@@ -338,7 +390,7 @@ class EditorTests(EditorTestCase):
         templates = page.get_by_role("region", name="Templates").get_by_role("button")
         texts = templates.locator(".auto-text").filter(has_text=re.compile(r"\w"))
         for length in ("48", "40", "55", "20", "150"):
-            self._type(page.get_by_label("Paper length"), length)
+            self._type(page.get_by_label("Height (mm)"), length)
             page.keyboard.press("Tab")
             page.wait_for_timeout(700)
             sizes = texts.evaluate_all(

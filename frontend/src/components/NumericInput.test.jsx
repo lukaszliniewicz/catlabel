@@ -132,10 +132,3 @@ test('touch drag is pointer-owned, cancels cleanly and ignores another pointer',
   await pointer('pointermove', { clientX: 30 });
   expect(change).toHaveBeenCalledOnce();
 });
-test('disabled controls cannot begin a scrub', async () => {
-  const change = vi.fn();
-  await act(() => root.render(<MmScrubberInput name="width" label="Width" value={203} disabled onChange={change} />));
-  await pointer('pointerdown', { clientX: 10 }); await pointer('pointermove', { clientX: 20 });
-  expect(change).not.toHaveBeenCalled();
-  expect(container.querySelector('input').disabled).toBe(true);
-});

@@ -20,7 +20,7 @@ const key = async (button, value, shiftKey = false) => act(() => button.dispatch
 
 test('only current-page objects appear; groups are selectable as one object', async () => {
   await act(() => root.render(<CanvasObjectList />));
-  expect(buttons().map(button => button.textContent)).toEqual(['Text: Legacy label', 'Group: 1 grouped objects']);
+  expect(buttons().map(button => button.textContent)).toEqual(['Text: Legacy label', 'Group: 1 inside']);
   expect(buttons().filter(button => button.tabIndex === 0)).toHaveLength(1);
   await act(() => buttons()[1].click());
   expect(useStore.getState().selectedIds).toEqual(['group']);
@@ -40,11 +40,10 @@ test('arrow/Home/End navigation and Enter/Shift+Space selection do not mutate th
   await key(buttons()[0], 'End'); expect(document.activeElement).toBe(buttons()[1]);
   expect(useStore.getState().documentRevision).toBe(revision);
 });
-test('empty pages and explicit deselection expose meaningful controls', async () => {
+test('an empty label says where to start', async () => {
   await act(() => root.render(<CanvasObjectList />));
-  await act(() => buttons()[0].click());
-  await act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Clear object selection').click());
-  expect(useStore.getState().selectedIds).toEqual([]);
   await act(() => useStore.setState({ currentPage: 3 }));
-  expect(container.textContent).toContain('No objects on this label');
+  expect(container.textContent).toContain('Nothing on this label yet');
+  await act(() => useStore.setState({ pageLayouts: [{ pageIndex: 3, htmlContent: '<b>Tea</b>', activeTemplate: null }] }));
+  expect(container.textContent).toBe('');
 });
