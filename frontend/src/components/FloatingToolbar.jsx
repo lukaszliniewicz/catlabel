@@ -5,7 +5,7 @@ import {
   AlignLeft, AlignCenter, AlignRight,
   AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   Bold, Italic, Maximize, BoxSelect, WrapText, ArrowRightToLine,
-  Copy, Trash2
+  Copy, Group, Trash2, Ungroup
 } from 'lucide-react';
 
 const ToolbarButton = ({ icon: Icon, onClick, active, title, className = '' }) => (
@@ -56,9 +56,7 @@ function TextTools({ item, update }) {
 
 /** Offer the most common changes below the selected elements, clear of the handle that turns them. */
 export default function FloatingToolbar({ items, zoomScale, canvasWidth, canvasHeight }) {
-  const updateItem = useStore((state) => state.updateItem);
-  const deleteSelectedItems = useStore((state) => state.deleteSelectedItems);
-  const duplicateSelected = useStore((state) => state.duplicateSelected);
+  const { updateItem, deleteSelectedItems, duplicateSelected, groupSelected, ungroupSelected } = useStore.getState();
 
   const [item] = items;
   if (items.length === 1 && item.type === 'cut_line_indicator') return null;
@@ -87,6 +85,8 @@ export default function FloatingToolbar({ items, zoomScale, canvasWidth, canvasH
     >
       {isText && <TextTools item={item} update={(changes) => updateItem(item.id, changes)} />}
       {single && <ToolbarButton icon={Maximize} onClick={fill} title="Fill the whole label" />}
+      {items.length > 1 && <ToolbarButton icon={Group} onClick={groupSelected} title="Group" />}
+      {single?.type === 'group' && <ToolbarButton icon={Ungroup} onClick={ungroupSelected} title="Ungroup" />}
       <ToolbarButton icon={Copy} onClick={duplicateSelected} title="Duplicate (Ctrl+D)" />
       <ToolbarButton
         icon={Trash2}

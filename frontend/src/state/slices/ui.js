@@ -1,48 +1,77 @@
 import { limitZoom } from '../../domain/zoom';
+import { readPreferences, storePreferences } from '../../utils/preferences';
 
 const readOnboardingComplete = () => {
   try { return typeof window !== 'undefined' && localStorage.getItem('catlabel_onboarding_completed_v1') === '1'; }
   catch { return false; }
 };
-const initiallyNarrow = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-  ? window.matchMedia('(max-width: 1279px)').matches : false;
+/** Three widths of window: a panel on each side of the label, one of them over it, or both below it. */
+const LAYOUTS = [['small', '(max-width: 899.98px)'], ['medium', '(max-width: 1279.98px)']];
+const readLayout = () => LAYOUTS.find(([, query]) => globalThis.matchMedia?.(query).matches)?.[0] ?? 'wide';
+export const watchLayout = onChange => {
+  const queries = LAYOUTS.map(([, query]) => window.matchMedia(query));
+  const report = () => onChange(readLayout());
+  report();
+  queries.forEach(query => query.addEventListener('change', report));
+  return () => queries.forEach(query => query.removeEventListener('change', report));
+};
+const initialLayout = readLayout();
 
-export const createUiSlice = (set) => ({
+export const createUiSlice = (set, get) => ({
   onboardingComplete: readOnboardingComplete(),
-  showOnboarding: false,
-  setShowOnboarding: (value) => set({ showOnboarding: value }),
   completeOnboarding: () => {
     let apiError = '';
     try { localStorage.setItem('catlabel_onboarding_completed_v1', '1'); }
     catch { apiError = 'Setup is complete for this session. Browser storage is unavailable, so the welcome screen may return after restart.'; }
-    set({ onboardingComplete: true, showOnboarding: false, ...(apiError ? { apiError } : {}) });
+    set({ onboardingComplete: true, ...(apiError ? { apiError } : {}) });
   },
   /** The chosen zoom, or null to show the whole label. */
   zoomScale: null,
   viewSize: { width: 0, height: 0 },
   setViewSize: (width, height) => set(state => state.viewSize.width === width && state.viewSize.height === height ? state : { viewSize: { width, height } }),
+  /** Counts the requests to bring the selection into view on the canvas. */
+  revealCount: 0,
+  revealSelection: () => set(state => ({ revealCount: state.revealCount + 1 })),
   showAiConfig: false,
   setShowAiConfig: (val) => set({ showAiConfig: val }),
   apiError: '',
   clearApiError: () => set({ apiError: '' }),
   setZoomScale: (scale) => set({ zoomScale: scale === null ? null : limitZoom(scale) }),
-  propertiesTab: 'canvas',
-  setPropertiesTab: (tab) => set({ propertiesTab: tab }),
-  /** Follow the selection, but leave the data and the assistant open while they are in use. */
-  showElementSettings: () => set(state => ({ isPrintPanelOpen: false, ...(state.propertiesTab === 'canvas' ? { propertiesTab: 'element' } : {}) })),
-  isNarrowLayout: initiallyNarrow,
-  setLayoutViewport: (narrow) => set(state => state.isNarrowLayout === narrow ? state : {
-    isNarrowLayout: narrow, isSidebarCollapsed: narrow, isPropertiesOpen: !narrow
+  layout: initialLayout,
+  setLayout: layout => set(state => state.layout === layout ? state : {
+    layout, leftPanel: layout === 'wide' ? state.dockedPanel : null, isInspectorOpen: false
   }),
-  isSidebarCollapsed: initiallyNarrow,
-  toggleSidebar: () => set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed,
-    ...(state.isNarrowLayout && state.isSidebarCollapsed ? { isPropertiesOpen: false } : {}) })),
+  /**
+   * Make room for the inspector after something was pressed or added. In a small window a press
+   * must not move the label under the finger, and only a new element opens its settings.
+   */
+  showElementSettings: ({ isNew = false } = {}) => set(state => {
+    if (state.layout === 'small') return isNew ? { leftPanel: null, isPrintPanelOpen: false, isInspectorOpen: true } : state;
+    return { isPrintPanelOpen: false, ...(state.layout === 'medium' ? { leftPanel: null } : {}) };
+  }),
+  /** The open panel next to the rail: add, templates, data, projects, assistant or null. */
+  leftPanel: initialLayout === 'wide' ? readPreferences().dockedPanel : null,
+  setLeftPanel: panel => {
+    if (get().layout !== 'wide') {
+      set({ leftPanel: panel, ...(panel ? { isPrintPanelOpen: false, isInspectorOpen: false } : {}) });
+    } else {
+      // In a wide window the panel has a place of its own and stays as it was left.
+      set({ leftPanel: panel, dockedPanel: panel });
+      storePreferences(get());
+    }
+  },
+  /** Elsewhere the panel makes room for the label once it has done its work, unless another one is open by then. */
+  finishLeftPanel: panel => set(state => state.layout === 'wide' || state.leftPanel !== panel ? state : { leftPanel: null }),
+  openFolders: [],
+  setFolderOpen: (id, isOpen) => set(state => ({
+    openFolders: isOpen ? [...new Set([...state.openFolders, id])] : state.openFolders.filter(folder => folder !== id)
+  })),
   isPrintPanelOpen: false,
   setPrintPanelOpen: open => set(state => ({ isPrintPanelOpen: open,
-    ...(open && state.isNarrowLayout ? { isSidebarCollapsed: true, isPropertiesOpen: false } : {}) })),
-  isPropertiesOpen: !initiallyNarrow,
-  toggleProperties: () => set((state) => ({ isPropertiesOpen: !state.isPropertiesOpen,
-    ...(state.isNarrowLayout && !state.isPropertiesOpen ? { isSidebarCollapsed: true } : {}) })),
+    ...(open && state.layout !== 'wide' ? { leftPanel: null, isInspectorOpen: false } : {}) })),
+  /** Only a small window has to open it. Elsewhere the inspector is always there. */
+  isInspectorOpen: false,
+  toggleInspector: () => set(state => ({ isInspectorOpen: !state.isInspectorOpen, leftPanel: null, isPrintPanelOpen: false })),
   aiMessages: [{ role: 'assistant', content: 'Hi! I am the CatLabel assistant. Tell me what kind of label you want to design, and I will generate it for you!' }],
   aiInput: '',
   aiConvId: null,

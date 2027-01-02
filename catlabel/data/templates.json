@@ -22,18 +22,6 @@
         "default": "jar_apothecary"
       },
       {
-        "name": "show_header",
-        "label": "Include top header",
-        "type": "boolean",
-        "default": true
-      },
-      {
-        "name": "header_text",
-        "label": "Top header text",
-        "type": "text",
-        "default": "PREMIUM"
-      },
-      {
         "name": "title",
         "label": "Main label",
         "type": "text",

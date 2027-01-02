@@ -182,7 +182,7 @@ export const createBatchSlice = (set, get) => ({
   clearBatchGenerationError: () => set({ batchGenerationError: '' }),
   generateBatchMatrix: (matrixDef) => {
     try {
-      get().setBatchRecords(buildBatchMatrix(matrixDef));
+      get().setBatchRecords(buildBatchMatrix(matrixDef, get().batchRecords));
       return true;
     } catch (error) {
       set({ batchGenerationError: error.message });
@@ -191,7 +191,7 @@ export const createBatchSlice = (set, get) => ({
   },
   generateBatchSequence: (seqDef) => {
     try {
-      get().setBatchRecords(buildBatchSequence(seqDef));
+      get().setBatchRecords(buildBatchSequence(seqDef, get().batchRecords));
       return true;
     } catch (error) {
       set({ batchGenerationError: error.message });

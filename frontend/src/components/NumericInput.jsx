@@ -47,7 +47,7 @@ export function NumberField({ value, onCommit, onStep, onLeave, min = -Infinity,
     }} />;
 }
 
-function NumericInput({ name, value, onChange, label, disabled = false, min = 0, step = 0.5, arrowStep = step, dragMultiplier = 0.5, toModel = value => value, displayValue = value }) {
+function NumericInput({ name, value, onChange, label, min = 0, step = 0.5, arrowStep = step, dragMultiplier = 0.5, toModel = value => value, displayValue = value }) {
   const id = useId();
   const drag = useRef(null);
   const steps = useRef(null);
@@ -68,10 +68,10 @@ function NumericInput({ name, value, onChange, label, disabled = false, min = 0,
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
   return <div className="min-w-0 flex-1">
-    <label htmlFor={id} className={`mb-1.5 flex min-h-6 items-center text-xs font-medium ${disabled ? 'text-neutral-500' : 'cursor-ew-resize text-neutral-600 dark:text-neutral-300 hover:text-blue-600'}`}
-      style={{ touchAction: disabled ? 'auto' : 'none' }} title={disabled ? 'Locked' : 'Drag left/right to adjust; type or use arrow keys in the field'}
+    <label htmlFor={id} className="mb-1.5 flex min-h-6 cursor-ew-resize touch-none items-center text-xs font-medium text-neutral-600 hover:text-blue-600 dark:text-neutral-300"
+      title="Drag left or right to change it"
       onPointerDown={event => {
-        if (disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
         drag.current = { pointerId: event.pointerId, x: event.clientX, value: Number.isFinite(numericValue) ? numericValue : 0, handler: onChange };
         event.currentTarget.setPointerCapture?.(event.pointerId);
       }}
@@ -82,12 +82,12 @@ function NumericInput({ name, value, onChange, label, disabled = false, min = 0,
         const next = Math.max(min, Math.round((start.value + (event.clientX - start.x) * dragMultiplier) * factor) / factor);
         report(toModel(next), start.handler);
       }} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={() => { drag.current = null; }}>
-      {label}<span aria-hidden="true" className="ml-1">{disabled ? '🔒' : '⇹'}</span>
+      {label}<span aria-hidden="true" className="ml-1">⇹</span>
     </label>
-    <NumberField id={id} name={name} disabled={disabled} min={min} step={step}
+    <NumberField id={id} name={name} min={min} step={step}
       value={Number.isFinite(numericValue) ? numericValue : ''}
       onCommit={next => report(toModel(next))} onStep={stepBy} onLeave={() => { steps.current = null; }}
-      className="min-h-11 w-full border border-neutral-400 bg-transparent p-2 text-sm text-neutral-900 focus:border-blue-600 focus:outline-2 focus:outline-blue-600 disabled:opacity-60 dark:border-neutral-600 dark:text-white" />
+      className="min-h-11 w-full border border-neutral-400 bg-transparent p-2 text-sm text-neutral-900 focus:border-blue-600 focus:outline-2 focus:outline-blue-600 dark:border-neutral-600 dark:text-white" />
   </div>;
 }
 

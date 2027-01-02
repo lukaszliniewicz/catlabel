@@ -1,5 +1,6 @@
 import { buildCanvasDocumentPatch, buildTemplateHtml, rebuildTemplates } from '../../domain/normalization';
 import { cloneItem } from '../../domain/items';
+import { barcodeText } from '../../domain/elementEditing';
 import { MAX_PRINT_COPIES } from '../../utils/batchData';
 import limits from '../../../../catlabel/data/resource_limits.json';
 import { arrangeItems, boundsOf, centreItem, fitItems, itemBounds, outOfGroup, placeItem, scaleItem } from '../../domain/geometry';
@@ -9,6 +10,21 @@ import { restoreStep } from '../history';
 
 /** As many copies as are printed at most, because thousands would freeze the editor. */
 const copyCount = copies => Math.min(MAX_PRINT_COPIES, Math.max(1, Number(copies) || 1));
+
+const presetPatch = (state, preset) => ({
+  canvasWidth: state.getMmToPx(preset.width_mm ?? preset.w ?? 48),
+  canvasHeight: state.getMmToPx(preset.height_mm ?? preset.h ?? 48),
+  isRotated: preset.is_rotated ?? preset.rotated ?? false,
+  splitMode: preset.split_mode ?? preset.splitMode ?? false,
+  canvasBorder: preset.border || 'none',
+  chosenPresetId: preset.id ?? null
+});
+
+/** Tell whether a label holds more than a template, which can be replaced without a loss. */
+export const hasOwnContent = ({ items, pageLayouts }, pageIndex) => {
+  const layout = pageLayouts.find(candidate => candidate.pageIndex === pageIndex);
+  return getPageItems(items, pageIndex).length > 0 || Boolean(layout?.htmlContent && !layout.activeTemplate);
+};
 
 export const createDocumentSlice = (set, get) => ({
   history: [],
@@ -58,13 +74,6 @@ export const createDocumentSlice = (set, get) => ({
     else layouts.push({ pageIndex: state.currentPage, htmlContent: val, activeTemplate: null });
     return { pageLayouts: layouts };
   }),
-  setTemplateConfig: (id, params = {}) => set((state) => ({
-    pageLayouts: [...state.pageLayouts.filter(l => l.pageIndex !== state.currentPage), {
-      pageIndex: state.currentPage,
-      activeTemplate: { id, params },
-      htmlContent: buildTemplateHtml(id, params, state.canvasWidth, state.canvasHeight)
-    }]
-  })),
   updateTemplateParams: (newParams) => set((state) => {
     const layout = state.pageLayouts.find(l => l.pageIndex === state.currentPage);
     if (!layout || !layout.activeTemplate) return state;
@@ -214,21 +223,27 @@ export const createDocumentSlice = (set, get) => ({
       document: options.resetHistory ? 'replace' : undefined, dirty: options.dirty }
   ),
   applyPreset: (preset) => set((state) => {
-    const widthMm = preset.width_mm ?? preset.w ?? 48;
-    const heightMm = preset.height_mm ?? preset.h ?? 48;
-    const isRotated = preset.is_rotated ?? preset.rotated ?? false;
-    const splitMode = preset.split_mode ?? preset.splitMode ?? false;
-    const nextCanvasWidth = state.getMmToPx(widthMm);
-    const nextCanvasHeight = state.getMmToPx(heightMm);
-
+    const size = presetPatch(state, preset);
+    return { ...size, pageLayouts: rebuildTemplates(state.pageLayouts, size.canvasWidth, size.canvasHeight) };
+  }),
+  /**
+   * Put a template on the label in view, or on a new label if this one has elements of its own.
+   * `row` holds values for the batch data, which keeps its own where it has them.
+   */
+  createFromTemplate: (id, params, { preset = null, row = null } = {}) => set((state) => {
+    const size = preset ? presetPatch(state, preset) : {};
+    const { canvasWidth, canvasHeight } = { ...state, ...size };
+    const pageIndex = hasOwnContent(state, state.currentPage) ? getPageIndices(state).at(-1) + 1 : state.currentPage;
+    const others = state.pageLayouts.filter(layout => layout.pageIndex !== pageIndex);
     return {
-      canvasWidth: nextCanvasWidth,
-      canvasHeight: nextCanvasHeight,
-      isRotated,
-      splitMode,
-      canvasBorder: preset.border || 'none',
-      chosenPresetId: preset.id ?? null,
-      pageLayouts: rebuildTemplates(state.pageLayouts, nextCanvasWidth, nextCanvasHeight)
+      ...size,
+      ...(row ? { batchRecords: state.batchRecords.map(record => ({ ...row, ...record })) } : {}),
+      currentPage: pageIndex,
+      selectedId: null,
+      selectedIds: [],
+      pageLayouts: [...rebuildTemplates(others, canvasWidth, canvasHeight), {
+        pageIndex, activeTemplate: { id, params }, htmlContent: buildTemplateHtml(id, params, canvasWidth, canvasHeight)
+      }]
     };
   }),
   setIsRotated: (val) => {
@@ -246,7 +261,8 @@ export const createDocumentSlice = (set, get) => ({
     selectedIds: [],
     selectedPagesForPrint: []
   }),
-  clearCanvas: () => set({
+  /** Start with an empty label of the same size. Undo brings the last design back. */
+  startNewDesign: () => set({
     items: [],
     selectedId: null,
     selectedIds: [],
@@ -254,9 +270,17 @@ export const createDocumentSlice = (set, get) => ({
     selectedPagesForPrint: [],
     currentProjectId: null,
     currentProjectRevision: null,
+    batchRecords: [{}],
+    canvasBorder: 'none',
     pageLayouts: [{ pageIndex: 0, htmlContent: '', activeTemplate: null }]
-    // We specifically omitted history wipes here so the user can Undo a canvas clear!
-  }, false, { document: 'detach' }),
+  // Edits that were not saved are still there for Undo, so opening a project asks about them.
+  }, false, { document: get().isDocumentDirty ? 'detach' : 'replace' }),
+  clearPage: (pageIndex) => set((state) => ({
+    items: state.items.filter((item) => normalizePageIndex(item.pageIndex) !== pageIndex),
+    pageLayouts: state.pageLayouts.map((layout) => layout.pageIndex === pageIndex ? { pageIndex, htmlContent: '', activeTemplate: null } : layout),
+    selectedId: null,
+    selectedIds: []
+  })),
   addItem: (item) => set((state) => {
     const nextItem = item.pageIndex === undefined ? { ...item, pageIndex: state.currentPage } : item;
     return {
@@ -266,11 +290,26 @@ export const createDocumentSlice = (set, get) => ({
       currentPage: normalizePageIndex(nextItem.pageIndex)
     };
   }),
+  /** Print what a barcode says below its bars. Without room on the label, the bars become shorter. */
+  addBarcodeText: (id) => set((state) => {
+    const { items, canvasHeight, settings } = state;
+    const code = items.find((item) => item.id === id);
+    const height = Math.round(Math.min(code.height / 2, Math.max(20, code.height / 4)));
+    const room = Math.max(0, canvasHeight - code.y - code.height);
+    const bars = code.height - Math.max(0, height - room);
+    const text = {
+      id: newId(), type: 'text', text: barcodeText(code), pageIndex: code.pageIndex,
+      ...(code.barcode_type === 'ean13' ? { barcode_type: 'ean13' } : {}),
+      x: code.x, y: code.y + bars, width: code.width, height,
+      size: height, weight: 400, font: settings.default_font, align: 'center', verticalAlign: 'middle', padding: 0, fit_to_width: true, no_wrap: true
+    };
+    return { items: [...items.map((item) => (item === code ? { ...code, height: bars } : item)), text], selectedId: text.id, selectedIds: [text.id] };
+  }),
   /** Add a new element in the middle of the label and open its settings. */
   insertItem: (element) => {
     const { items, currentPage, canvasWidth, canvasHeight, addItem, showElementSettings } = get();
     addItem({ ...placeItem(element, canvasWidth, canvasHeight, getPageItems(items, currentPage)), id: newId() });
-    showElementSettings();
+    showElementSettings({ isNew: true });
   },
   /** Add pictures, such as the pages of a PDF, each on a label of its own. The first one goes on the given label.
    * Say whether the label was too small for their real size. */

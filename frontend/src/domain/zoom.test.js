@@ -6,7 +6,8 @@ const fit = (canvasWidth, canvasHeight, width = 800, height = 600) => currentZoo
 test('a label opens as large as the window allows', () => {
   expect(fit(384, 384)).toBeCloseTo(600 / 464, 2);
   expect(fit(2400, 96), 'a banner is shown in full').toBeCloseTo(800 / 2480, 2);
-  expect(fit(384, 4000), 'a receipt stays legible and scrolls').toBe(1);
+  expect(fit(384, 700)).toBeCloseTo(600 / 780, 2);
+  expect(fit(384, 4000), 'a receipt stays legible and scrolls').toBe(0.5);
   expect(fit(96, 96), 'a tiny label is not blown up').toBe(2);
   expect(fit(384, 384, 0, 0), 'before the window is measured').toBe(1);
 });

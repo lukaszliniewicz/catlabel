@@ -25,6 +25,16 @@ test('icon results stay bounded and searching resets pagination without aliases'
     expect(results().length).toBeLessThanOrEqual(80);
     expect(results().some(button => button.title === 'Cat')).toBe(true);
     expect(results().every(button => button.title.toLowerCase().includes('cat'))).toBe(true);
+    expect(results()[0].title).toBe('Cat');
+    const find = async text => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, text);
+      await act(() => search.dispatchEvent(new Event('input', { bubbles: true })));
+      return results().map(button => button.title);
+    };
+    expect(await find('arrow-up')).toContain('ArrowUp');
+    expect(await find('up arrow')).toContain('ArrowUp');
+    expect(await find('no such thing')).toEqual([]);
+    expect(dialog.textContent).toContain('Try a simpler English word');
   } finally {
     await act(() => root.unmount());
     container.remove();

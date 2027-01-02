@@ -1,9 +1,9 @@
 import React, { lazy, useEffect, useState } from 'react';
-import Sidebar from './components/Sidebar';
-import Toolbar from './components/Toolbar';
+import LeftRail from './components/LeftRail';
+import OnboardingWizard from './components/OnboardingWizard';
 import CanvasArea from './components/CanvasArea';
 import CanvasCapture from './components/CanvasCapture';
-import PropertiesPanel from './components/PropertiesPanel';
+import Inspector from './components/Inspector';
 import DocumentRecovery from './components/DocumentRecovery';
 import OutsideChangeNotice from './components/OutsideChangeNotice';
 import PrintPanel from './components/PrintPanel';
@@ -12,9 +12,9 @@ import TopBar from './components/TopBar';
 import LazyFeature from './components/LazyFeature';
 import HeadlessRenderer from './HeadlessRenderer';
 import { useStore } from './store';
+import { watchLayout } from './state/slices/ui';
 import { registerSiteTools, siteToolContext } from './utils/siteTools';
 
-const OnboardingWizard = lazy(() => import('./components/OnboardingWizard'));
 const HarnessConnection = lazy(() => import('./components/HarnessConnection'));
 const AIConfigModal = lazy(() => import('./components/AIConfigModal'));
 const LocalBatchRenderer = lazy(() => import('./components/LocalBatchRenderer'));
@@ -23,10 +23,10 @@ function App() {
   const [isHarnessOpen, setIsHarnessOpen] = useState(false);
   const [siteTools, setSiteTools] = useState({ state: 'unavailable', count: 0 });
   const theme = useStore((state) => state.theme);
+  const isSmall = useStore(state => state.layout === 'small');
   const fetchFonts = useStore((state) => state.fetchFonts);
   const settingsLoaded = useStore((state) => state.settingsLoaded);
   const onboardingComplete = useStore(state => state.onboardingComplete);
-  const showOnboarding = useStore(state => state.showOnboarding);
   const showAiConfig = useStore((state) => state.showAiConfig);
   const setShowAiConfig = useStore((state) => state.setShowAiConfig);
   const isPreparingForPrint = useStore((state) => state.isPreparingForPrint);
@@ -34,8 +34,8 @@ function App() {
   const onLocalRenderComplete = useStore((state) => state.onLocalRenderComplete);
   const apiError = useStore((state) => state.apiError);
   const clearApiError = useStore((state) => state.clearApiError);
+  const isWelcoming = settingsLoaded && !onboardingComplete;
   const pendingProjectLoad = useStore(state => state.pendingProjectLoad);
-  const completeOnboarding = useStore(state => state.completeOnboarding);
   const isHeadless = new URLSearchParams(window.location.search).get('mode') === 'headless';
 
   useEffect(() => {
@@ -65,11 +65,7 @@ function App() {
 
   useEffect(() => {
     if (isHeadless) return;
-    const media = window.matchMedia('(max-width: 1279px)');
-    const update = () => useStore.getState().setLayoutViewport(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    return watchLayout(layout => useStore.getState().setLayout(layout));
   }, [isHeadless]);
 
   useEffect(() => {
@@ -112,25 +108,25 @@ function App() {
       <TopBar onOpenHarness={() => setIsHarnessOpen(true)} />
       <DocumentRecovery />
       <OutsideChangeNotice />
-      <div className="relative flex min-h-0 flex-1">
-        <Sidebar />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Toolbar />
+      <div className={`relative flex min-h-0 flex-1 ${isSmall ? 'flex-col-reverse' : ''}`}>
+        <LeftRail />
+        {/* In a small window the inspector stands between the label and the rail. */}
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${isSmall ? 'order-1' : ''}`}>
           <CanvasArea />
         </div>
-        <PropertiesPanel />
+        <Inspector />
         <PrintPanel />
       </div>
       <CanvasCapture />
       {pendingProjectLoad && <ProjectSwitchDialog />}
-      {apiError && (
+      {apiError && !isWelcoming && (
         <div role="alert" className="fixed bottom-4 left-1/2 z-100 flex max-w-xl -translate-x-1/2 items-start gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 shadow-xl dark:border-red-800 dark:bg-red-950 dark:text-red-100">
           <span className="flex-1 whitespace-pre-line">{apiError}</span>
           <button type="button" onClick={clearApiError} className="font-bold" aria-label="Dismiss error">×</button>
         </div>
       )}
       {isPreparingForPrint && <LazyFeature fallback={null} label="print preparation" onError={error => onLocalRenderComplete([], error, pendingPrintJob?.id)}><LocalBatchRenderer onComplete={onLocalRenderComplete} /></LazyFeature>}
-      {settingsLoaded && (!onboardingComplete || showOnboarding) && <LazyFeature label="welcome setup" onClose={completeOnboarding}><OnboardingWizard /></LazyFeature>}
+      {isWelcoming && <OnboardingWizard />}
       {isHarnessOpen && <LazyFeature label="harness connection" onClose={() => setIsHarnessOpen(false)}><HarnessConnection onClose={() => setIsHarnessOpen(false)} siteTools={siteTools} /></LazyFeature>}
       {showAiConfig && <LazyFeature label="AI settings" onClose={() => setShowAiConfig(false)}><AIConfigModal onClose={() => setShowAiConfig(false)} /></LazyFeature>}
     </main>

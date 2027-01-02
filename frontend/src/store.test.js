@@ -367,11 +367,27 @@ test('clearing during a save detaches the old request and leaves a saveable new 
   vi.spyOn(apiClient, 'apiJson').mockImplementation(async url => url.startsWith('/api/projects/summaries') ? { projects: [], next_after_id: null } : []);
   useStore.getState().setItems([{ id: 'old', type: 'text' }]);
   const saving = useStore.getState().saveProject('Old');
-  useStore.getState().clearCanvas();
+  useStore.getState().startNewDesign();
   expect(useStore.getState().saveStatus).toBe('dirty');
   resolveSave({ json: async () => ({ id: 70, revision: 1 }) });
   await saving;
   expect(useStore.getState()).toMatchObject({ currentProjectId: null, saveStatus: 'dirty', isDocumentDirty: true });
+});
+
+test('a new design after a saved one has nothing to save, and Undo brings the old one back', async () => {
+  useStore.getState().hydrateCanvasState({ document_version: 1, dpi: 203, width: 250, height: 125, items: [{ id: 'old', type: 'text', text: 'Old' }] },
+    { currentProjectId: 5, currentProjectRevision: 1, resetHistory: true });
+  useStore.getState().startNewDesign();
+  expect(useStore.getState()).toMatchObject({ items: [], currentProjectId: null, isDocumentDirty: false, canvasWidth: 250 });
+  useStore.getState().undo();
+  expect(useStore.getState().items).toMatchObject([{ id: 'old' }]);
+});
+
+test('a new design and its undo leave the number of copies alone', () => {
+  useStore.getState().hydrateCanvasState({ document_version: 1, dpi: 203, width: 250, height: 125, items: [{ id: 'old', type: 'text', text: 'Old' }] }, { resetHistory: true });
+  useStore.setState({ printCopies: 5 });
+  useStore.getState().startNewDesign(); useStore.getState().undo();
+  expect(useStore.getState()).toMatchObject({ printCopies: 5, items: [{ id: 'old' }] });
 });
 
  test('confirmation cannot discard edits made while the guard was open', async () => {

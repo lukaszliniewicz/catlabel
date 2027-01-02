@@ -1,11 +1,20 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { icons } from 'lucide-react';
 import Dialog, { Field } from './Dialog';
-import { inputClass, secondaryButton } from './styles';
+import SearchInput from './SearchInput';
+import { secondaryButton } from './styles';
 
-const ICON_NAMES = Object.keys(icons).sort();
+const ICONS = Object.keys(icons).sort().map(name => ({ name, words: name.replace(/([a-z])(?=[A-Z0-9])/g, '$1 ').toLowerCase().split(' ') }));
 const PAGE_SIZE = 80;
 const ICON_SIZE = 240; // Only for programs that ask how large a drawing is.
+
+/** Find the icons whose name has every word in it. Those with a word that begins like that come first. */
+const findIcons = search => {
+  const wanted = search.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const found = ICONS.filter(({ name }) => wanted.every(word => name.toLowerCase().includes(word)));
+  const isClose = ({ name, words }) => wanted.every(word => words.some(part => part.startsWith(word))) || name.toLowerCase().startsWith(wanted.join(''));
+  return [...found.filter(isClose), ...found.filter(icon => !isClose(icon))].map(({ name }) => name);
+};
 
 export default function IconPicker({ onClose, onSelect }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -13,7 +22,7 @@ export default function IconPicker({ onClose, onSelect }) {
   const [page, setPage] = useState(0);
   const svgRef = useRef(null);
 
-  const iconNames = ICON_NAMES.filter(name => name.toLowerCase().includes(searchTerm.toLowerCase()));
+  const iconNames = useMemo(() => findIcons(searchTerm), [searchTerm]);
   const pageCount = Math.max(1, Math.ceil(iconNames.length / PAGE_SIZE));
   const visibleNames = iconNames.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
@@ -74,13 +83,14 @@ export default function IconPicker({ onClose, onSelect }) {
   }, [selectedIcon, onSelect]);
 
   return <Dialog title="Choose an icon" width="max-w-2xl" onClose={onClose} footer={<>
-    <p role="status" className="flex-1 self-center text-sm">{iconNames.length} icons, page {page + 1} of {pageCount}</p>
+    <p role="status" className="flex-1 self-center text-sm">{iconNames.length === 0 ? 'No icon found' : `${iconNames.length} icons, page ${page + 1} of ${pageCount}`}</p>
     <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className={secondaryButton}>Previous</button>
     <button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)} className={secondaryButton}>Next</button>
   </>}>
     <Field label="Search by name">
-      <input type="search" value={searchTerm} onChange={event => { setSearchTerm(event.target.value); setPage(0); }} className={inputClass} />
+      <SearchInput value={searchTerm} onChange={value => { setSearchTerm(value); setPage(0); }} />
     </Field>
+    {iconNames.length === 0 && <p className="text-sm">No icon has this name. Try a simpler English word, such as “box” or “leaf”.</p>}
     <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-4">
       {visibleNames.map((name) => {
         const IconComponent = icons[name];

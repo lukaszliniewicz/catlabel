@@ -38,3 +38,11 @@ export function buildElementChange(item: CanvasItem, field: FieldChange): Record
   }
   return { [field.name]: value };
 }
+
+/** What a barcode says. EAN-13 bars end with a check digit that may not have been typed. */
+export function barcodeText({ data, barcode_type }: { data?: unknown; barcode_type?: string }): string {
+  const text = typeof data === 'string' ? data : '';
+  if (barcode_type !== 'ean13' || !/^\d{12}$/.test(text)) return text;
+  const sum = Array.from(text, Number).reduce((total, digit, index) => total + digit * (index % 2 ? 3 : 1), 0);
+  return `${text}${(10 - (sum % 10)) % 10}`;
+}

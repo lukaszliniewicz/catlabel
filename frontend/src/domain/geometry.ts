@@ -148,6 +148,24 @@ const sizeOf = (item: CanvasItem): { width: number; height: number } => {
   return { width, height };
 };
 
+/** Find the free spot nearest to where an element stands now, straight above or below it. */
+const freeShift = (item: CanvasItem, width: number, height: number, others: CanvasItem[]): number | undefined => {
+  const gap = 8;
+  const box = itemBounds(item);
+  const at = (shift: number): Box => ({ ...box, y: box.y + shift });
+  // A frame or a background lies around the new element, not in its way.
+  const isAround = (other: CanvasItem, bounds: Box): boolean => {
+    const isBackground = (other.type === 'shape' || other.type === 'image') && bounds.width >= width * 0.9 && bounds.height >= height * 0.9;
+    const isFrame = other.type === 'shape' && other.fill === 'transparent' && bounds.width * bounds.height > box.width * box.height;
+    return (isBackground || isFrame) && bounds.x <= box.x && bounds.y <= box.y
+      && bounds.x + bounds.width >= box.x + box.width && bounds.y + bounds.height >= box.y + box.height;
+  };
+  const taken = others.filter(other => !isAround(other, itemBounds(other))).map(itemBounds);
+  return [0, ...taken.flatMap(({ y, height: tall }) => [y + tall + gap - box.y, y - gap - box.height - box.y])]
+    .filter(shift => at(shift).y >= 0 && at(shift).y + box.height <= height && !taken.some(other => overlaps(at(shift), other)))
+    .sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+};
+
 /** Put a new element in the middle of the label, no larger than the label and clear of what lies there. */
 export const placeItem = (item: CanvasItem, width: number, height: number, others: CanvasItem[] = []): CanvasItem => {
   const box = localBox(item);
@@ -161,6 +179,8 @@ export const placeItem = (item: CanvasItem, width: number, height: number, other
     if (item.size) sized.size = finite(item.size, 12) * down;
   }
   const placed = { ...sized, ...centreItem(sized, width, height) };
+  const shift = freeShift(placed, width, height, others);
+  if (shift !== undefined) return { ...placed, y: placed.y + shift };
   const step = 16, bottom = height - localBox(placed).height;
   while (placed.y + step <= bottom && others.some(other => other.x === placed.x && other.y === placed.y)) placed.y += step;
   return placed;

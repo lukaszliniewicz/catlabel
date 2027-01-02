@@ -7,7 +7,7 @@ import unittest
 
 import pypdfium2 as pdfium
 from PIL import Image
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Position, expect
 
 from tests.browser_support import EditorTestCase
 
@@ -33,7 +33,7 @@ class EditorTests(EditorTestCase):
             return sum(image.convert("L").histogram()[:128])
 
     def test_add_text(self) -> None:
-        self.page.get_by_role("button", name="Add text").click()
+        self.page.get_by_role("button", name="Text", exact=True).click()
         expect(self.page.get_by_role("textbox", name="Content")).to_be_visible()
 
     def test_codes_stay_visible_without_dithering(self) -> None:
@@ -73,10 +73,11 @@ class EditorTests(EditorTestCase):
 
     def test_an_exported_project_can_be_imported_after_it_was_deleted(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="Text", exact=True).click()
         page.get_by_role("button", name="Save", exact=True).click()
         page.get_by_label("Name").fill("Backup")
         page.get_by_role("dialog").get_by_role("button", name="Save").click()
+        self._open_panel("Projects")
         row = page.get_by_role("treeitem", name="Backup")
         expect(row).to_be_visible()
 
@@ -98,7 +99,7 @@ class EditorTests(EditorTestCase):
 
     def test_an_icon_is_drawn_and_kept_small(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Icon only").click()
+        page.get_by_role("button", name="Icon", exact=True).click()
         page.get_by_label("Search by name").fill("PackageOpen")
         page.get_by_role("button", name="PackageOpen", exact=True).click()
         expect(page.get_by_label("Width (mm)")).to_be_visible()
@@ -111,7 +112,7 @@ class EditorTests(EditorTestCase):
         self.assertLess(len(saved.value.post_data or ""), 5000)
 
     def test_a_typed_position_survives_a_click_on_the_label(self) -> None:
-        self.page.get_by_role("button", name="Add text").click()
+        self.page.get_by_role("button", name="Text", exact=True).click()
         undo = self.page.get_by_role("button", name="Undo")
         # A pause ends an undo step; without it both edits would be one.
         expect(undo).to_be_enabled()
@@ -128,11 +129,11 @@ class EditorTests(EditorTestCase):
         expect(position).to_have_value("0")
 
     def test_a_polish_excel_file_fills_the_labels(self) -> None:
-        self.page.get_by_role("button", name="Add text").click()
+        self.page.get_by_role("button", name="Text", exact=True).click()
         self.page.get_by_role("textbox", name="Content").fill(
             "{{ nazwa }}, {{ cena netto }}"
         )
-        self.page.get_by_role("tab", name="Batch data").click()
+        self._open_panel("Data")
         self.page.get_by_role("button", name="Import CSV").click()
         dialog = self.page.get_by_role("dialog", name="Import batch data")
         rows = "Nazwa;Cena netto;Kod;\r\nMasło;1,50;7;\r\nŻur;2,00;8;\r\n"
@@ -151,7 +152,7 @@ class EditorTests(EditorTestCase):
             expect(self.page.get_by_label(f"Row 1, {field}")).to_have_value(value)
 
     def test_the_small_arrows_of_a_number_field_apply_at_once(self) -> None:
-        self.page.get_by_role("button", name="Add text").click()
+        self.page.get_by_role("button", name="Text", exact=True).click()
         size = self.page.get_by_label("Font size")
         before = float(size.input_value())
         box = size.bounding_box()
@@ -166,13 +167,12 @@ class EditorTests(EditorTestCase):
 
     def test_what_the_editor_makes_can_be_saved_and_opened_again(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="Text", exact=True).click()
         page.get_by_role("button", name="QR code", exact=True).click()
         page.get_by_role("button", name="Text: Text").press("Shift+Space")
         page.get_by_label("Group", exact=True).click()
-        page.get_by_role("tab", name="Label").click()
-        page.get_by_role("button", name="Duplicate page").click()
-        page.get_by_role("tab", name="Batch data").click()
+        page.get_by_role("button", name="Duplicate label 1").click()
+        self._open_panel("Data")
         page.get_by_role("button", name="Import CSV").click()
         dialog = page.get_by_role("dialog", name="Import batch data")
         rows = "name\n" + "".join(f"Jam {number}\n" for number in range(1000))
@@ -182,7 +182,7 @@ class EditorTests(EditorTestCase):
         expect(dialog.get_by_role("status")).to_contain_text("1,000 rows")
         dialog.get_by_role("button", name="Apply").click()
 
-        header = page.locator("header")
+        header = page.locator("header").first
         expect(header).to_contain_text("Unsaved changes")
         page.keyboard.press("ControlOrMeta+s")
         naming = page.get_by_role("dialog", name="Save design")
@@ -194,6 +194,7 @@ class EditorTests(EditorTestCase):
 
         page.reload()
         expect(header.get_by_role("heading", level=2)).to_have_text("Untitled design")
+        self._open_panel("Projects")
         page.get_by_role("treeitem", name="Jam").get_by_text("Jam").click()
         expect(header.get_by_role("heading", level=2)).to_have_text("Jam")
         expect(header.get_by_role("status").first).to_have_text("Saved")
@@ -212,13 +213,13 @@ class EditorTests(EditorTestCase):
     def test_work_left_unsaved_is_offered_and_new_work_is_kept_too(self) -> None:
         page = self.page
         page.on("dialog", lambda dialog: dialog.accept())
-        for name in ("Add text", "QR code"):
+        for name in ("Text", "QR code"):
             page.get_by_role("button", name=name, exact=True).click()
             page.reload()
             expect(page.get_by_text("was kept in this browser")).to_be_visible()
         expect(page.get_by_text("1 more will be offered after this")).to_be_visible()
         page.get_by_role("button", name="Recover", exact=True).click()
-        expect(page.locator("header")).to_contain_text("Unsaved changes")
+        expect(page.locator("header").first).to_contain_text("Unsaved changes")
         expect(page.get_by_role("button", name="Text: Text")).to_be_hidden()
         expect(page.get_by_text("was kept in this browser")).to_be_visible()
         page.get_by_role("button", name="Discard", exact=True).click()
@@ -226,7 +227,7 @@ class EditorTests(EditorTestCase):
 
     def test_text_follows_its_box_until_somebody_types_a_size(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="Text", exact=True).click()
         size, fit = page.get_by_label("Font size"), page.get_by_label("Fit to box")
         before = float(size.input_value())
         fit.check()
@@ -245,22 +246,24 @@ class EditorTests(EditorTestCase):
     def test_an_added_date_is_that_of_the_day_it_is_printed(self) -> None:
         page = self.page
         content = page.get_by_role("textbox", name="Content")
-        page.get_by_role("button", name="Add date").click()
+        page.get_by_role("button", name="Date", exact=True).click()
         dialog = page.get_by_role("dialog", name="Add a date")
         dialog.get_by_role("button", name="Days ahead").click()
         dialog.get_by_label("Days from today").fill("7")
         dialog.get_by_label("Format").select_option("DD/MM/YYYY")
         dialog.get_by_role("button", name="Add to label").click()
         expect(content).to_have_value("{{ $date+7 | DD/MM/YYYY }}")
-        page.get_by_role("button", name="Add date").click()
+        page.get_by_role("button", name="Date", exact=True).click()
         dialog.get_by_label("Use the date of the day it is printed").uncheck()
         dialog.get_by_role("button", name="Add to label").click()
         expect(content).to_have_value(re.compile(r"^\d{4}-\d\d-\d\d$"))
 
     def test_a_broken_code_is_named_beside_the_rest_of_the_label(self) -> None:
         page = self.page
-        page.get_by_role("tab", name="Element").click()
-        layout = page.get_by_label("Background layout HTML")
+        page.get_by_role("region", name="Settings of the selection").get_by_text(
+            "Advanced"
+        ).click()
+        layout = page.get_by_label("Background HTML")
         layout.fill(
             "<p>HELLO</p><style>button { display: none !important }</style>"
             "<div class='catlabel-code' data-type='barcode' data-format='ean13'"
@@ -276,7 +279,7 @@ class EditorTests(EditorTestCase):
     def test_a_code_says_when_it_will_not_print_well(self) -> None:
         page = self.page
         page.get_by_role("button", name="Barcode", exact=True).click()
-        content = page.get_by_label("Barcode data")
+        content = page.get_by_role("textbox", name="Content")
         note = page.get_by_role("status").filter(
             has_text=re.compile("may not scan|digits")
         )
@@ -291,7 +294,7 @@ class EditorTests(EditorTestCase):
 
     def test_the_preview_shows_the_dots_with_and_without_dithering(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Add text").click()
+        page.get_by_role("button", name="Text", exact=True).click()
         page.get_by_role("button", name="Choose a printer").click()
         page.get_by_role("button", name="Preview in black and white").click()
         dialog = page.get_by_role("dialog", name="Preview in black and white")
@@ -316,19 +319,86 @@ class EditorTests(EditorTestCase):
 
     def test_a_switch_of_a_template_can_be_turned_back_on(self) -> None:
         page = self.page
-        page.get_by_role("button", name="Wizards").click()
+        self._open_panel("Templates")
         page.get_by_role("button", name="Pantry / spice jar").click()
         dialog = page.get_by_role("dialog")
-        dialog.get_by_label("Top header text").fill("HEADER")
-        dialog.get_by_role("button", name=re.compile("Create|Generate|Add")).click()
-        header = page.get_by_text("HEADER", exact=True)
-        expect(header).to_be_visible()
-        page.get_by_role("tab", name="Element").click()
-        switch = page.get_by_label("Include top header")
+        dialog.get_by_label("Subtitle / details").fill("SMALL")
+        dialog.get_by_role("button", name="Create label").click()
+        subtitle = page.get_by_text("SMALL", exact=True)
+        expect(subtitle).to_be_visible()
+        switch = page.get_by_label("Include subtitle")
         switch.uncheck()
-        expect(header).to_be_hidden()
+        expect(subtitle).to_be_hidden()
         switch.check()
-        expect(header).to_be_visible()
+        expect(subtitle).to_be_visible()
+
+    def test_a_right_click_offers_what_can_be_done_with_an_element(self) -> None:
+        page = self.page
+        page.get_by_role("button", name="Rectangle", exact=True).click()
+        items = page.get_by_role("toolbar", name="Objects on this label").locator(
+            "button"
+        )
+        canvas = page.locator("canvas").first
+        box = canvas.bounding_box()
+        assert box is not None
+        middle: Position = {"x": box["width"] / 2, "y": box["height"] / 2}
+        page.keyboard.press("Escape")
+        canvas.click(button="right", position=middle)
+        page.get_by_role("menuitem", name="Copy").click()
+        canvas.click(button="right", position={"x": 50, "y": 50})
+        expect(page.get_by_role("menuitem", name="Delete")).to_be_hidden()
+        page.get_by_role("menuitem", name="Paste").click()
+        expect(items).to_have_count(2)
+        page.wait_for_timeout(500)  # A pause closes a step of undo.
+        canvas.click(button="right", position=middle)
+        page.keyboard.press("ArrowUp")
+        page.keyboard.press("Enter")
+        expect(items).to_have_count(1)
+        expect(page.get_by_role("menu")).to_be_hidden()
+        page.get_by_role("button", name="Undo").click()
+        expect(items).to_have_count(2)
+
+    def test_a_phone_shows_the_label_above_what_is_being_edited(self) -> None:
+        page = self.page
+        page.set_viewport_size({"width": 390, "height": 660})
+        expect(page.get_by_role("button", name="Edit", exact=True)).to_be_visible()
+        self._open_panel("Add")
+        page.get_by_role("button", name="Text", exact=True).click()
+        page.get_by_role("textbox", name="Content").fill("TEA")
+        settings = page.get_by_role("region", name="Settings of the selection")
+        canvas = page.locator("canvas").first
+        print_button = page.get_by_role("button", name="Print label", exact=True)
+        for control in (settings, canvas, print_button):
+            box = control.bounding_box()
+            assert box is not None
+            self.assertGreaterEqual(box["x"], 0)
+            self.assertLessEqual(box["x"] + box["width"], 390)
+        label, sheet = canvas.bounding_box(), settings.bounding_box()
+        assert label is not None and sheet is not None
+        middle = label["y"] + label["height"] / 2
+        self.assertLess(150, middle)
+        self.assertLess(middle + 20, sheet["y"])
+        # A press on the label must not move it away under the finger.
+        settings.get_by_role("button", name="Close").click()
+        canvas.click(position={"x": 180, "y": 180})
+        expect(page.get_by_role("button", name="Bold")).to_be_visible()
+        expect(settings).to_be_hidden()
+
+    def test_templates_keep_all_their_texts_on_every_shape_of_label(self) -> None:
+        page = self.page
+        self._open_panel("Templates")
+        templates = page.get_by_role("region", name="Templates").get_by_role("button")
+        texts = templates.locator(".auto-text").filter(has_text=re.compile(r"\w"))
+        for length in ("48", "40", "55", "20", "150"):
+            self._type(page.get_by_label("Height (mm)"), length)
+            page.keyboard.press("Tab")
+            page.wait_for_timeout(700)
+            sizes = texts.evaluate_all(
+                "all => all.map(text => [text.textContent.trim(),"
+                " parseFloat(getComputedStyle(text).fontSize)])"
+            )
+            self.assertGreater(len(sizes), 20)
+            self.assertEqual([text for text, size in sizes if size < 8], [], length)
 
 
 if __name__ == "__main__":

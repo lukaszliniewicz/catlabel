@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useState } from 'react';
 import { useStore } from '../store';
 import { modelKey, modelOrigin } from '../domain/printer';
-import { headingClass, hintClass, inputClass, labelClass, secondaryButton } from './styles';
+import SearchInput from './SearchInput';
+import { headingClass, hintClass, labelClass, secondaryButton } from './styles';
 
 const BRANDS = [['', 'All'], ['niimbot', 'Niimbot'], ['phomemo', 'Phomemo'], ['generic', 'Other brands']];
 const WIDTHS = [[16, 'Up to 15 mm wide'], [30, '24 mm wide'], [60, 'About 50 mm wide'], [90, 'About 75 mm wide'], [Infinity, '100 mm wide and more']];
@@ -61,7 +62,7 @@ export default function PrinterModelList({ suggested = [], currentKey, disabled 
       {likely.length > 0 && <h3 className={headingClass}>All models</h3>}
       <div>
         <label className={labelClass} htmlFor={id}>Search by model, app or width</label>
-        <input id={id} type="search" value={search} onChange={event => setSearch(event.target.value)} className={inputClass} />
+        <SearchInput id={id} value={search} onChange={setSearch} />
       </div>
       <div role="group" aria-label="Brand" className="flex flex-wrap gap-2">
         {BRANDS.map(([value, name]) => <button key={value} type="button" aria-pressed={brand === value} onClick={() => setBrand(value)}

@@ -57,8 +57,10 @@ export default function DocumentHeader() {
   }, []);
 
   return <div className="flex min-w-0 flex-1 items-center gap-3 text-sm">
-    <h2 className="min-w-0 truncate font-semibold" title={name}>{projectId == null ? 'Untitled design' : name || 'Saved design'}</h2>
-    <p role="status" className="min-w-0 truncate text-neutral-600 empty:hidden dark:text-neutral-400">{message}</p>
+    <div className="flex min-w-0 items-center gap-3 max-[900px]:flex-1 max-[900px]:flex-col max-[900px]:items-start max-[900px]:gap-0">
+      <h2 className="max-w-full truncate font-semibold" title={name}>{projectId == null ? 'Untitled design' : name || 'Saved design'}</h2>
+      <p role="status" className="max-w-full truncate text-neutral-600 empty:hidden dark:text-neutral-400">{message}</p>
+    </div>
     <button type="button" disabled={!canSave} onClick={save} title="Save (Ctrl+S)"
       className="min-h-11 shrink-0 border border-neutral-500 px-4 font-medium hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800">Save</button>
     {isNaming && <NameDialog onClose={() => setIsNaming(false)} />}

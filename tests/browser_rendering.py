@@ -212,14 +212,14 @@ class RenderingTests(EditorTestCase):
             page.goto(self.url)
             if not sizes:
                 page.get_by_role("button", name="Start designing").click()
+            self._open_panel("Projects")
             page.get_by_role("treeitem", name="Fonts").get_by_text("Fonts").click()
-            page.get_by_role("tab", name="Element").click()
             page.get_by_role("button", name="Text: HELLO").click()
             page.wait_for_timeout(300 + 1500 * delay)
             sizes.append(page.get_by_label("Font size").input_value())
-            expect(page.locator("header").get_by_role("status").first).to_have_text(
-                "Saved"
-            )
+            expect(
+                page.locator("header").first.get_by_role("status").first
+            ).to_have_text("Saved")
             expect(page.get_by_role("button", name="Undo")).to_be_disabled()
         self.assertNotEqual(sizes[0], sizes[1])
         self.assertEqual(sizes[1], sizes[2])

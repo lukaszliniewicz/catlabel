@@ -4,6 +4,13 @@ import { sanitizeLabelHtml } from '../utils/htmlSecurity';
 
 const DEFAULT_ICON_SRC = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwb2x5Z29uIHBvaW50cz0iMTIgMiAxNS4wOSA4LjI2IDIyIDkuMjcgMTcgMTQuMTQgMTguMTggMjEuMDIgMTIgMTcuNzcgNS44MiAyMS4wMiA3IDE0LjE0IDIgOS4yNyA4LjkxIDguMjYgMTIgMiI+PC9wb2x5Z29uPjwvc3ZnPg==';
 
+// The jar label had a line above its name up to 0.3.2. Designs that were saved with it keep it.
+const JAR_HEADER_FIELDS = [
+  { name: 'show_header', label: 'Include top header', type: 'boolean' },
+  { name: 'header_text', label: 'Top header text', type: 'text' }
+];
+export const templateFields = ({ id, fields }, params = {}) => (id === 'spice_jar' && Object.hasOwn(params, 'show_header') ? [...JAR_HEADER_FIELDS, ...fields] : fields);
+
 const buildJarApothecaryMarkup = (p) => {
   const showHeader = p.show_header === true;
   const showSubtitle = p.show_subtitle === true;
@@ -79,7 +86,7 @@ export const TEMPLATE_METADATA = [
 
       return `
         <div class="label-canvas-container" style="display: flex; flex-direction: ${isRow ? 'row' : 'column'}; padding: 4%; gap: ${isRow ? '6%' : '4%'}; align-items: center; justify-content: center;">
-          <div style="flex: 0 1 auto; ${isRow ? 'height: 100%;' : 'width: 100%;'} aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center;">
+          <div style="flex: 0 1 auto; ${isRow ? 'height: 100%; max-width: 50%;' : 'width: 100%; max-height: 55%;'} aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center;">
             <img src="${iconSrc}" style="width: 100%; height: 100%; object-fit: contain;" />
           </div>
           <div class="bound-box" style="flex: 1; align-items: ${isRow ? 'flex-start' : 'center'}; justify-content: center;">
@@ -97,14 +104,14 @@ export const TEMPLATE_METADATA = [
       if (isLandscape) {
         return `
           <div class="label-canvas-container" style="display: flex; flex-direction: row; padding: 4%; gap: 6%;">
-            <div style="flex: 0 1 auto; height: 100%; aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; margin: auto 0;">${qrHtml}</div>
+            <div style="flex: 0 1 auto; height: 100%; max-width: 55%; aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; margin: auto 0;">${qrHtml}</div>
             <div class="bound-box" style="flex: 1;"><div class="auto-text" style="font-weight: 900; text-align: left;">${p.text || ''}</div></div>
           </div>`;
       }
 
       return `
         <div class="label-canvas-container" style="display: flex; flex-direction: column; padding: 6%; gap: 4%;">
-          <div style="flex: 0 1 auto; width: 100%; aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center;">${qrHtml}</div>
+          <div style="flex: 0 1 auto; width: 100%; max-height: 55%; aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center;">${qrHtml}</div>
           <div class="bound-box" style="flex: 1;"><div class="auto-text" style="font-weight: 900;">${p.text || ''}</div></div>
         </div>`;
     } },
@@ -129,7 +136,7 @@ export const TEMPLATE_METADATA = [
                 <div class="auto-text" style="font-weight: 800; text-transform: uppercase; white-space: nowrap;">${p.product_name || ''}</div>
               </div>
             </div>
-            ${hasCode ? `<div class="bound-box" style="${isQR ? 'flex: 0 1 auto; height: 100%; aspect-ratio: 1/1; margin: auto 0;' : 'flex: 0.6; min-width: 0;'}">${codeHtml}</div>` : ''}
+            ${hasCode ? `<div class="bound-box" style="${isQR ? 'flex: 0 1 auto; height: 100%; max-width: 55%; aspect-ratio: 1/1; margin: auto 0;' : 'flex: 0.6; min-width: 0;'}">${codeHtml}</div>` : ''}
           </div>`;
       }
 
@@ -146,7 +153,7 @@ export const TEMPLATE_METADATA = [
           <div class="bound-box" style="flex: 0.3; border-top: 2px solid black; padding-top: 2%;">
             <div class="auto-text" style="font-weight: 800; text-transform: uppercase; white-space: nowrap;">${p.product_name || ''}</div>
           </div>
-          ${hasCode ? `<div class="bound-box" style="${isQR ? 'flex: 0 1 auto; width: 100%; aspect-ratio: 1/1; margin: 0 auto;' : 'flex: 0.6; min-height: 0;'}">${codeHtml}</div>` : ''}
+          ${hasCode ? `<div class="bound-box" style="${isQR ? 'flex: 0 1 auto; width: 100%; max-height: 55%; aspect-ratio: 1/1; margin: 0 auto;' : 'flex: 0.6; min-height: 0;'}">${codeHtml}</div>` : ''}
         </div>`;
     } },
   { ...TEMPLATE_CATALOG.find(template => template.id === 'inventory_tag'), html: (p, isLandscape) => {
@@ -154,8 +161,8 @@ export const TEMPLATE_METADATA = [
       const codeHtml = p.code_data ? `<div class="catlabel-code" data-type="${isQR ? 'qrcode' : 'barcode'}" data-format="code128" data-value="${p.code_data}"></div>` : '';
       
       const codeContainerStyle = isLandscape
-        ? (isQR ? `flex: 0 1 auto; height: 100%; aspect-ratio: 1/1; margin: auto 0;` : `flex: 0.6; min-width: 0;`)
-        : (isQR ? `flex: 0 1 auto; width: 100%; aspect-ratio: 1/1; margin: 0 auto;` : `flex: 0.6; min-height: 0;`);
+        ? (isQR ? `flex: 0 1 auto; height: 100%; max-width: 55%; aspect-ratio: 1/1; margin: auto 0;` : `flex: 0.6; min-width: 0;`)
+        : (isQR ? `flex: 0 1 auto; width: 100%; max-height: 55%; aspect-ratio: 1/1; margin: 0 auto;` : `flex: 0.6; min-height: 0;`);
 
       const mainLayout = isLandscape ? 'row' : 'column';
 
@@ -275,8 +282,8 @@ export const TEMPLATE_METADATA = [
       const codeHtml = hasCode ? `<div class="catlabel-code" data-type="${isQR ? 'qrcode' : 'barcode'}" data-format="code128" data-value="${p.asset_id}"></div>` : '';
 
       const codeContainerStyle = isLandscape
-        ? (isQR ? `flex: 0 1 auto; height: 100%; aspect-ratio: 1/1; margin: auto 0;` : `flex: 0.6; min-width: 0;`)
-        : (isQR ? `flex: 0 1 auto; width: 100%; aspect-ratio: 1/1; margin: 0 auto;` : `flex: 0.6; min-height: 0;`);
+        ? (isQR ? `flex: 0 1 auto; height: 100%; max-width: 55%; aspect-ratio: 1/1; margin: auto 0;` : `flex: 0.6; min-width: 0;`)
+        : (isQR ? `flex: 0 1 auto; width: 100%; max-height: 55%; aspect-ratio: 1/1; margin: 0 auto;` : `flex: 0.6; min-height: 0;`);
 
       if (isLandscape && codeHtml) {
         return `
@@ -357,8 +364,9 @@ const resolveTemplateParams = (item) => {
   const templateMetadata = getTemplateMetadata(templateId);
   const sourceParams = item.params && typeof item.params === 'object' ? item.params : {};
   const mergedParams = {};
+  const fields = templateFields(templateMetadata, sourceParams);
 
-  (templateMetadata.fields || []).forEach((field) => {
+  fields.forEach((field) => {
     mergedParams[field.name] = sourceParams[field.name] ?? item[field.name] ?? field.default ?? '';
   });
 
@@ -368,7 +376,7 @@ const resolveTemplateParams = (item) => {
     }
   });
 
-  const isSwitch = new Set((templateMetadata.fields || []).filter(({ type }) => type === 'boolean').map(({ name }) => name));
+  const isSwitch = new Set(fields.filter(({ type }) => type === 'boolean').map(({ name }) => name));
   return Object.fromEntries(Object.entries(mergedParams).map(([key, value]) => {
     // Older versions saved a switch as text once it was edited.
     if (isSwitch.has(key)) return [key, value === true || value === 'true'];

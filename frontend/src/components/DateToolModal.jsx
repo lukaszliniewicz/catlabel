@@ -17,10 +17,11 @@ export default function DateToolModal({ onClose }) {
   const [format, setFormat] = useState('YYYY-MM-DD');
   const [isLive, setIsLive] = useState(true);
 
-  const days = mode === 'offset' ? Math.max(-MAX_DAYS, Math.min(MAX_DAYS, Math.round(Number(offsetDays)) || 0)) : 0;
-  const date = mode === 'custom' && customDate ? new Date(`${customDate}T12:00`) : new Date();
+  const days = mode === 'offset' ? Number(offsetDays) || 0 : 0;
+  const date = mode === 'custom' ? new Date(`${customDate}T12:00`) : new Date();
   date.setDate(date.getDate() + days);
-  const shown = formatDate(date, format);
+  const isValid = !Number.isNaN(date.getTime()) && (mode !== 'offset' || (offsetDays !== '' && Number.isInteger(days) && Math.abs(days) <= MAX_DAYS));
+  const shown = isValid ? formatDate(date, format) : '';
   const canBeLive = mode !== 'custom';
   const tag = `{{ $date${days ? (days > 0 ? '+' : '') + days : ''}${format === 'YYYY-MM-DD' ? '' : ` | ${format}`} }}`;
 
@@ -45,14 +46,14 @@ export default function DateToolModal({ onClose }) {
 
   return <Dialog title="Add a date" width="max-w-sm" onClose={onClose} onSubmit={handleAdd} footer={<>
     <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-    <button type="submit" data-dialog-initial-focus className={primaryButton}>Add to label</button>
+    <button type="submit" disabled={!isValid} data-dialog-initial-focus className={primaryButton}>Add to label</button>
   </>}>
     <div role="group" aria-label="Which date" className="flex gap-2">
       {[['today', 'Today'], ['offset', 'Days ahead'], ['custom', 'Choose']].map(([value, label]) =>
         <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)} className={modeClass(mode === value)}>{label}</button>)}
     </div>
     {mode === 'offset' && <Field label="Days from today">
-      <input type="number" min={-MAX_DAYS} max={MAX_DAYS} value={offsetDays} onChange={event => setOffsetDays(event.target.value)} className={inputClass} />
+      <input type="number" step={1} min={-MAX_DAYS} max={MAX_DAYS} value={offsetDays} onChange={event => setOffsetDays(event.target.value)} className={inputClass} />
     </Field>}
     {mode === 'custom' && <Field label="Date">
       <input type="date" value={customDate} onChange={event => setCustomDate(event.target.value)} className={`${inputClass} scheme-light dark:scheme-dark`} />
@@ -66,6 +67,7 @@ export default function DateToolModal({ onClose }) {
       <input type="checkbox" checked={isLive} onChange={event => setIsLive(event.target.checked)} className="size-4 accent-blue-700" />
       Use the date of the day it is printed
     </label>}
-    <p className="text-sm">On the label{canBeLive && isLive ? ' today' : ''}: <strong>{shown}</strong></p>
+    <p className="text-sm">{isValid ? <>On the label{canBeLive && isLive ? ' today' : ''}: <strong>{shown}</strong></>
+      : mode === 'offset' ? 'Enter a whole number of days.' : 'Choose a date.'}</p>
   </Dialog>;
 }

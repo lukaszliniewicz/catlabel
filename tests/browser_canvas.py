@@ -257,7 +257,7 @@ class CanvasTests(EditorTestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         self._open(_box("a", 30, 30), page=page)
-        delete = page.get_by_role("button", name="Delete", exact=True)
+        delete = page.get_by_role("button", name="Delete", exact=True).first
         page.touchscreen.tap(self.left + 50, self.top + 50)
         expect(delete).to_be_visible()
         page.touchscreen.tap(self.left + 250, self.top + 250)
@@ -272,7 +272,7 @@ class CanvasTests(EditorTestCase):
 
     def test_new_elements_land_inside_a_narrow_label(self) -> None:
         self._open(size=(320, 96))
-        for name in ("Add text", "Barcode", "QR code"):
+        for name in ("Text", "Barcode", "QR code"):
             self.page.get_by_role("button", name=name, exact=True).click()
         items = self._items().values()
         self.assertEqual(
@@ -315,6 +315,45 @@ class CanvasTests(EditorTestCase):
         self.assertAlmostEqual((x - grown["x"]) / grown["width"], 0.7, delta=0.01)
         page.get_by_role("button", name="Show the whole label").click()
         self.assertEqual(canvas.bounding_box(), fitted)
+
+    def test_an_object_named_in_the_list_comes_into_view(self) -> None:
+        self._open(_box("top", 160, 20), _box("end", 160, 2900), size=(384, 3000))
+        page = self.page
+        self._zoom_to(page, 100)
+        objects = page.get_by_role("toolbar", name="Objects on this label")
+        canvas = page.locator("canvas").first
+        viewport = page.viewport_size
+        assert viewport
+        for index, middle in ((1, 2930), (0, 50)):
+            objects.get_by_role("button").nth(index).click()
+            self._wait_for_frame()
+            label = canvas.bounding_box()
+            assert label
+            self.assertGreater(label["y"] + PAD + middle, 60)
+            self.assertLess(label["y"] + PAD + middle, viewport["height"])
+
+    def test_the_wheel_keeps_its_spot_above_open_settings(self) -> None:
+        page = self.page
+        page.set_viewport_size({"width": 800, "height": 900})
+        self._open(_box("a", 20, 20))
+        self._click(50, 50)
+        page.get_by_role("button", name="Edit", exact=True).click()
+        self._wait_for_frame()
+        canvas = page.locator("canvas").first
+        fitted = canvas.bounding_box()
+        assert fitted
+        x, y = fitted["x"] + 100, 250  # Above the settings.
+        spot = (y - fitted["y"]) / fitted["height"]
+        page.mouse.move(x, y)
+        page.keyboard.down("Control")
+        for _ in range(8):
+            page.mouse.wheel(0, -100)
+            self._wait_for_frame()
+        page.keyboard.up("Control")
+        grown = canvas.bounding_box()
+        assert grown
+        self.assertGreater(grown["height"], 3 * fitted["height"])
+        self.assertAlmostEqual((y - grown["y"]) / grown["height"], spot, delta=0.01)
 
 
 if __name__ == "__main__":

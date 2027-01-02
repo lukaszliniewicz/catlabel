@@ -11,17 +11,22 @@ function IconButton({ icon: Icon, label, hint, ...button }) {
   </button>;
 }
 
-/** Undo, redo and zoom. */
-export default function ViewControls() {
-  const { zoom, isFitted, setZoomScale, undo, redo, canUndo, canRedo } = useStore(useShallow(state => ({
-    zoom: currentZoom(state), isFitted: state.zoomScale === null, setZoomScale: state.setZoomScale,
+export function UndoControls() {
+  const { undo, redo, canUndo, canRedo } = useStore(useShallow(state => ({
     undo: state.undo, redo: state.redo, canUndo: state.canUndo, canRedo: state.canRedo
   })));
-  const percent = Math.round(zoom * 100);
   return <div className="flex items-center">
     <IconButton icon={Undo2} label="Undo" hint="Ctrl+Z" disabled={!canUndo} onClick={undo} />
     <IconButton icon={Redo2} label="Redo" hint="Ctrl+Y" disabled={!canRedo} onClick={redo} />
-    <span className="mx-2 h-6 w-px bg-neutral-200 dark:bg-neutral-800" />
+  </div>;
+}
+
+export function ZoomControls() {
+  const { zoom, isFitted, setZoomScale } = useStore(useShallow(state => ({
+    zoom: currentZoom(state), isFitted: state.zoomScale === null, setZoomScale: state.setZoomScale
+  })));
+  const percent = Math.round(zoom * 100);
+  return <div className="flex items-center">
     <IconButton icon={ZoomOut} label="Zoom out" onClick={() => setZoomScale(nextZoom(zoom, -1))} />
     <button type="button" aria-pressed={isFitted} aria-label={`Show the whole label, now at ${percent}%`} title="Show the whole label" onClick={() => setZoomScale(null)}
       className="min-h-11 min-w-14 rounded text-center text-sm tabular-nums hover:bg-neutral-100 dark:hover:bg-neutral-800">{percent}%</button>
