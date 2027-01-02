@@ -3,68 +3,57 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import HeadlessRenderer from './HeadlessRenderer';
 import { useStore } from './store';
-const pages = vi.hoisted(() => ({ current: null, mounts: [] }));
-vi.mock('./components/HeadlessPage', () => ({ default: props => { pages.current = props; pages.mounts.push(props.pageIndex); return null; } }));
-let root, container;
+
+const page = vi.hoisted(() => ({ current: null }));
+vi.mock('./components/HeadlessPage', () => ({ default: (props) => { page.current = props; return null; } }));
+
+let root;
 const original = useStore.getState();
+const design = { width: 384, height: 384, items: [], pageLayouts: [{ pageIndex: 0 }, { pageIndex: 2 }] };
+const records = [{ name: 'Ada' }, { name: 'Bo' }];
+
+const start = async (fontsLoaded = true) => {
+  useStore.setState({ fetchFonts: async () => fontsLoaded, fetchSettings: async () => true });
+  await act(() => root.render(<HeadlessRenderer />));
+  window.__CATLABEL_RENDERER__.open({ canvas_state: design, variables_collection: records });
+};
+const draw = async (index) => {
+  let answer;
+  await act(async () => { answer = window.__CATLABEL_RENDERER__.draw(index); });
+  return answer;
+};
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  container = document.createElement('div'); document.body.append(container); root = createRoot(container);
-  pages.current = null; pages.mounts = [];
-  useStore.setState({ fetchFonts: () => Promise.resolve(true), fetchSettings: () => Promise.resolve(true) });
-  window.__INJECTED_PAYLOAD__ = { canvas_state: { width: 384, height: 384, pageLayouts: [{ pageIndex: 0 }, { pageIndex: 1 }] }, stream_output: true };
+  page.current = null;
+  root = createRoot(document.createElement('div'));
 });
 afterEach(async () => {
-  await act(() => root.unmount()); container.remove(); useStore.setState(original, true);
-  for (const key of ['__INJECTED_PAYLOAD__', '__RENDERED_IMAGES__', '__RENDER_ERROR__', '__CATLABEL_HEADLESS_VERSION__', '__CATLABEL_RENDER_STREAM_VERSION__', '__CATLABEL_RENDER_FRAME__', '__CATLABEL_ACK_RENDER_FRAME__']) delete window[key];
-  document.getElementById('render-done')?.remove();
+  await act(() => root.unmount());
+  useStore.setState(original, true);
 });
 
-test('one immutable frame blocks further rendering until the matching acknowledgement', async () => {
-  await act(() => root.render(<HeadlessRenderer />));
-  expect(window.__CATLABEL_RENDER_STREAM_VERSION__).toBe(1);
-  expect(pages.current.pageIndex).toBe(0);
-  await act(() => pages.current.onReady('first'));
-  const first = window.__CATLABEL_RENDER_FRAME__;
-  const acknowledge = window.__CATLABEL_ACK_RENDER_FRAME__;
-  expect(first).toEqual({ index: 0, total: 2, payload: 'first' }); expect(Object.isFrozen(first)).toBe(true);
-  expect(window.__RENDERED_IMAGES__).toEqual([]);
-  await act(() => pages.current.onReady('duplicate'));
-  expect(window.__CATLABEL_RENDER_FRAME__).toBe(first); expect(pages.current.pageIndex).toBe(0);
-  await act(() => expect(acknowledge(1)).toBe(false)); expect(pages.current.pageIndex).toBe(0);
-  await act(() => expect(acknowledge(0)).toBe(true));
-  expect(window.__CATLABEL_RENDER_FRAME__).toBeUndefined(); expect(window.__CATLABEL_ACK_RENDER_FRAME__).toBeUndefined();
-  expect(pages.current.pageIndex).toBe(1); expect(acknowledge(0)).toBe(false);
-  await act(() => pages.current.onReady('second'));
-  expect(window.__CATLABEL_RENDER_FRAME__).toEqual({ index: 1, total: 2, payload: 'second' });
-  await act(() => window.__CATLABEL_ACK_RENDER_FRAME__(1));
-  expect(document.getElementById('render-done')).not.toBeNull();
-  expect(window.__RENDERED_IMAGES__).toEqual([]);
-  expect(window.__CATLABEL_RENDER_FRAME__).toBeUndefined(); expect(window.__CATLABEL_ACK_RENDER_FRAME__).toBeUndefined();
+test('labels are drawn when they are asked for, page by page and row by row', async () => {
+  await start();
+  expect(page.current).toBeNull();
+  for (const [index, name, pageIndex] of [[0, 'Ada', 0], [1, 'Ada', 2], [2, 'Bo', 0], [3, 'Bo', 2]]) {
+    const answer = draw(index);
+    await vi.waitFor(() => expect(page.current).toMatchObject({ record: { name }, pageIndex }));
+    await act(() => page.current.onReady(`label ${index}`));
+    expect(await answer).toEqual({ image: `label ${index}` });
+  }
 });
 
-test('an error clears the pending frame and marks completion without retaining partial output', async () => {
-  await act(() => root.render(<HeadlessRenderer />)); await act(() => pages.current.onReady('first'));
-  await act(() => pages.current.onError(new Error('broken second resource')));
-  expect(window.__RENDER_ERROR__).toBe('broken second resource'); expect(window.__RENDERED_IMAGES__).toEqual([]);
-  expect(window.__CATLABEL_RENDER_FRAME__).toBeUndefined(); expect(window.__CATLABEL_ACK_RENDER_FRAME__).toBeUndefined();
-  expect(document.getElementById('render-done')).not.toBeNull();
-});
+test('a failure names its row, and fonts that are missing are reported', async () => {
+  await start();
+  const answer = draw(3);
+  await vi.waitFor(() => expect(page.current).not.toBeNull());
+  await act(() => page.current.onError(new Error('no picture')));
+  expect(await answer).toEqual({ error: 'Row 2, label 3: no picture' });
 
-test('unmount releases the pending frame and stale acknowledgement cannot advance', async () => {
-  await act(() => root.render(<HeadlessRenderer />)); await act(() => pages.current.onReady('first'));
-  const acknowledge = window.__CATLABEL_ACK_RENDER_FRAME__;
-  await act(() => root.render(null));
-  expect(window.__CATLABEL_RENDER_FRAME__).toBeUndefined(); expect(window.__CATLABEL_ACK_RENDER_FRAME__).toBeUndefined();
-  expect(acknowledge(0)).toBe(false);
-});
-
-test('unnegotiated legacy consumers retain the original ordered result contract', async () => {
-  delete window.__INJECTED_PAYLOAD__.stream_output;
-  await act(() => root.render(<HeadlessRenderer />));
-  await act(() => pages.current.onReady('first'));
-  expect(pages.current.pageIndex).toBe(1); expect(window.__CATLABEL_RENDER_FRAME__).toBeUndefined();
-  await act(() => pages.current.onReady('second'));
-  expect(window.__RENDERED_IMAGES__).toEqual(['first', 'second']);
-  expect(document.getElementById('render-done')).not.toBeNull();
+  await act(() => root.unmount());
+  expect(window.__CATLABEL_RENDERER__).toBeUndefined();
+  root = createRoot(document.createElement('div'));
+  await start(false);
+  expect(await draw(0)).toEqual({ error: 'The fonts for the label could not be loaded.' });
 });

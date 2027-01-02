@@ -231,58 +231,6 @@ class ApplicationPathsTests(unittest.TestCase):
             self.assertEqual(payload["database"], str(data_directory / "catlabel.db"))
             self.assertTrue((data_directory / "catlabel.db").is_file())
 
-    def test_legacy_copy_and_default_downloads_use_the_configured_font_directory(
-        self,
-    ) -> None:
-        code = "\n".join(
-            [
-                "import io, json, urllib.request",
-                "from pathlib import Path",
-                "urllib.request.urlopen = lambda *args, **kwargs: None",
-                "from catlabel.api import main",
-                "from catlabel.core import paths",
-                "legacy = Path.cwd() / 'legacy-fonts'",
-                "legacy.mkdir()",
-                "(legacy / 'Migrated.OTF').write_bytes(b'legacy font')",
-                "(legacy / 'Retained.ttf').write_bytes(b'must not replace')",
-                "(legacy / 'directory.ttf').mkdir()",
-                "(paths.FONTS_DIRECTORY / 'Retained.ttf').write_bytes(b'current font')",
-                "main.LEGACY_FONTS_DIRECTORY = legacy",
-                "requests = []",
-                "urllib.request.urlopen = lambda request, timeout: (requests.append(request.full_url), io.BytesIO(b'downloaded font'))[1]",
-                "main.download_default_fonts()",
-                "downloaded = sorted(path.name for path in paths.FONTS_DIRECTORY.iterdir())",
-                "print(json.dumps({",
-                "    'fonts': str(paths.FONTS_DIRECTORY),",
-                "    'migrated': (paths.FONTS_DIRECTORY / 'Migrated.OTF').read_bytes().decode(),",
-                "    'retained': (paths.FONTS_DIRECTORY / 'Retained.ttf').read_bytes().decode(),",
-                "    'directory_not_copied': not (paths.FONTS_DIRECTORY / 'directory.ttf').exists(),",
-                "    'downloaded': downloaded,",
-                "    'mocked_requests': len(requests),",
-                "}))",
-            ]
-        )
-        with tempfile.TemporaryDirectory(prefix="catlabel-path-download-") as temporary:
-            scratch = Path(temporary).resolve()
-            cwd = scratch / "foreign cwd"
-            cwd.mkdir()
-            data_directory = scratch / "explicit data"
-            payload = self._assert_successful_json(
-                self._run_fresh_import(code, cwd, data_directory=data_directory)
-            )
-
-        self.assertEqual(payload["fonts"], str(data_directory / "fonts"))
-        self.assertEqual(payload["migrated"], "legacy font")
-        self.assertEqual(payload["retained"], "current font")
-        self.assertIs(payload["directory_not_copied"], True)
-        self.assertEqual(payload["mocked_requests"], 6)
-        downloaded = payload["downloaded"]
-        if not isinstance(downloaded, list):
-            self.fail("The downloaded font list was not a list.")
-        self.assertIn("Migrated.OTF", downloaded)
-        self.assertIn("Roboto.ttf", downloaded)
-        self.assertFalse((cwd / "data").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

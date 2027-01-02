@@ -58,7 +58,6 @@ class ServerTestCase(unittest.TestCase):
             cwd=scratch,
             env=os.environ
             | {
-                "CATLABEL_ACCEPTANCE_PROBE": "1",  # Do not download fonts.
                 # Leave out the developer's own server settings.
                 "CATLABEL_ACCESS_TOKEN": "",
                 "CATLABEL_HOST": "127.0.0.1",

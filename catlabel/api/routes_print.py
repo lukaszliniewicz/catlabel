@@ -17,15 +17,15 @@ from ..core.resource_limits import (
     validate_render_budget,
 )
 from ..core.threads import run_in_thread
-from ..rendering.image_payload import decode_image_payloads
-from ..rendering.owned_decode import decode_owned
-from ..rendering.paper_layout import shrink_image
-from ..rendering.renderer import image_to_bw_pixels
-from ..rendering.template import (
+from ..rendering.browser import (
     RenderBusyError,
     RendererStoppedError,
     render_via_browser_async,
 )
+from ..rendering.image_payload import decode_image_payloads
+from ..rendering.owned_decode import decode_owned
+from ..rendering.paper_layout import shrink_image
+from ..rendering.renderer import image_to_bw_pixels
 from ..services import print_executor
 from ..services import printers as printer_service
 from ..services.printers import PrinterProfileUpdate, ServiceError

@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { useStore } from '../store';
 import LocalBatchRenderer from './LocalBatchRenderer';
-import HeadlessRenderer from '../HeadlessRenderer';
 import BatchPrintModal from './BatchPrintModal';
 import TemplateWizardModal from './TemplateWizardModal';
 import PresetPickerModal from './PresetPickerModal';
@@ -28,10 +27,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(() => root.unmount());
   container.remove();
-  document.getElementById('render-done')?.remove();
-  delete window.__INJECTED_PAYLOAD__;
-  delete window.__RENDERED_IMAGES__;
-  delete window.__RENDER_ERROR__;
   useStore.setState(originalState, true);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -72,20 +67,6 @@ test('replacement render jobs reset progress and reject old callbacks and timers
   expect(pages.at(-1).pageIndex).toBe(1);
   await act(() => pages.at(-1).onReady(png));
   expect(onComplete).toHaveBeenCalledExactlyOnceWith({ prepared_id: 'b'.repeat(32), total: 2, next_index: 2 }, null, 2);
-});
-
-test('headless payloads publish their own completion once', async () => {
-  window.__RENDERED_IMAGES__ = ['stale'];
-  window.__RENDER_ERROR__ = 'stale';
-  window.__INJECTED_PAYLOAD__ = { canvas_state: { width: 100, height: 100, items: [] }, copies: 1 };
-  await render(HeadlessRenderer);
-  expect(window.__RENDERED_IMAGES__).toEqual([]);
-  expect(window.__RENDER_ERROR__).toBeNull();
-  await act(() => pages.at(-1).onReady('fresh'));
-  expect(window.__RENDERED_IMAGES__).toEqual(['fresh']);
-  expect(document.getElementById('render-done')).not.toBeNull();
-  await act(() => pages.at(-1).onReady('duplicate'));
-  expect(window.__RENDERED_IMAGES__).toEqual(['fresh']);
 });
 
 test('CSV overrides survive canvas edits and new variables get matching defaults', async () => {

@@ -11,6 +11,7 @@ from typing import Any
 from PIL import Image, ImageChops, ImageFont, ImageOps
 from playwright.sync_api import Route, expect
 
+from catlabel.rendering.browser import DRAW_SCRIPT, OPEN_SCRIPT, READY_SCRIPT
 from tests.browser_support import EditorTestCase
 
 WIDTH, HEIGHT = 384, 120
@@ -37,18 +38,18 @@ class RenderingTests(EditorTestCase):
             ],
             "pageLayouts": [{"pageIndex": 0, "htmlContent": html}],
         }
-        payload = {"canvas_state": state, "variables_collection": rows or [{}]}
-        self.page.add_init_script(
-            f"window.__INJECTED_PAYLOAD__ = {json.dumps(payload)}"
-        )
+        rows = rows or [{}]
         self.page.goto(f"{self.url}/index.html?mode=headless")
-        self.page.locator("#render-done").wait_for(state="attached")
-        error = self.page.evaluate("window.__RENDER_ERROR__")
-        self.assertIsNone(error)
-        return [
-            Image.open(io.BytesIO(base64.b64decode(data.split(",")[1]))).convert("L")
-            for data in self.page.evaluate("window.__RENDERED_IMAGES__")
-        ]
+        self.page.evaluate(READY_SCRIPT)
+        design = {"canvas_state": state, "variables_collection": rows}
+        self.page.evaluate(OPEN_SCRIPT, design)
+        images: list[Image.Image] = []
+        for index in range(len(rows)):
+            label = self.page.evaluate(DRAW_SCRIPT, index)
+            self.assertNotIn("error", label)
+            png = base64.b64decode(label["image"].split(",")[1])
+            images.append(Image.open(io.BytesIO(png)).convert("L"))
+        return images
 
     def _ink(self, image: Image.Image) -> tuple[int, int]:
         box = ImageOps.invert(image).point([0] * 128 + [255] * 128).getbbox()

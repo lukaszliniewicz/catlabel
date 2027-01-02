@@ -1,8 +1,6 @@
 import asyncio
 import logging
 import os
-import shutil
-import urllib.request
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from functools import lru_cache
 from typing import Annotated
@@ -23,14 +21,14 @@ from ..core.paths import (
     DATA_DIRECTORY,
     FONTS_DIRECTORY,
     FRONTEND_DIRECTORY,
-    LEGACY_FONTS_DIRECTORY,
 )
 from ..core.release_artifacts import load_release_manifest, verify_artifact_directory
 from ..core.runtime_lease import RuntimeLease
 from ..core.server_security import ServerSecurity
-from ..rendering.template import close_browser_renderer
+from ..rendering.browser import close_browser_renderer
 from ..services.agent_context import build_agent_context
 from ..services.artifacts import ArtifactError, ArtifactStore
+from ..services.fonts import install_fonts
 from ..services.harness import HarnessServices
 from ..services.layout_engine import TEMPLATE_METADATA
 from ..services.prepared_prints import PreparedPrintStore
@@ -77,43 +75,6 @@ def seed_default_presets(db_engine: Engine = engine) -> None:
             if preset["name"] not in names:
                 session.add(LabelPreset(**preset))
         session.commit()
-
-
-def download_default_fonts():
-    fonts = {
-        "Roboto.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/Roboto%5Bwdth%2Cwght%5D.ttf",
-        "RobotoCondensed.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotocondensed/RobotoCondensed%5Bwght%5D.ttf",
-        "FiraCode.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/firacode/FiraCode%5Bwght%5D.ttf",
-        "Oswald.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf",
-        "BebasNeue.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/bebasneue/BebasNeue-Regular.ttf",
-        "PlayfairDisplay.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf",
-    }
-    FONTS_DIRECTORY.mkdir(parents=True, exist_ok=True)
-
-    if LEGACY_FONTS_DIRECTORY.is_dir():
-        for source in LEGACY_FONTS_DIRECTORY.iterdir():
-            if source.is_file() and source.suffix.lower() in (".ttf", ".otf"):
-                target = FONTS_DIRECTORY / source.name
-                if not target.exists():
-                    shutil.copy2(source, target)
-
-    for filename, url in fonts.items():
-        target = FONTS_DIRECTORY / filename
-        if not os.path.exists(target):
-            print(f"Downloading Variable Font: {filename}...")
-            temporary_target = target.with_name(f"{target.name}.download")
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                with (
-                    urllib.request.urlopen(req, timeout=30) as response,
-                    temporary_target.open("wb") as f,
-                ):
-                    shutil.copyfileobj(response, f)
-                os.replace(temporary_target, target)
-            except Exception as e:
-                if temporary_target.exists():
-                    temporary_target.unlink()
-                print(f"Failed to download {filename}: {e}")
 
 
 @lru_cache(maxsize=1)
@@ -182,8 +143,7 @@ async def lifespan(app: FastAPI):
             create_db_and_tables()
             migrate_ai_settings(engine)
             seed_default_presets()
-            if os.environ.get("CATLABEL_ACCEPTANCE_PROBE") != "1":
-                download_default_fonts()
+            install_fonts()
             artifacts = ArtifactStore(engine, DATA_DIRECTORY / "artifacts")
             services = HarnessServices(engine, artifacts, principal="local-editor")
             app.state.harness_services = services

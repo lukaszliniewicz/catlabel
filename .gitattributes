@@ -6,3 +6,4 @@ pyproject.toml text eol=lf
 requirements-dev.lock text eol=lf
 requirements-check.lock text eol=lf
 *.json text eol=lf
+*.ttf binary
