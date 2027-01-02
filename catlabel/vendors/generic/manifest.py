@@ -6,6 +6,11 @@ from ..manifest import VendorManifest
 from .client import GenericClient
 from .models import PrinterModel, PrinterModelRegistry
 
+_PRINTMASTER_NOTE = (
+    "PrintMaster recipe and reply handling verified with fixtures; "
+    "physical printing is unverified."
+)
+
 
 def _papers(model: PrinterModel) -> list[dict]:
     """List the papers of a printer that takes several of the same type."""
@@ -27,8 +32,9 @@ def _papers(model: PrinterModel) -> list[dict]:
 
 def _paper_modes(model: PrinterModel) -> list[str]:
     behavior = get_protocol_behavior(model.protocol_family)
-    if model.supported_paper_modes:
-        return list(model.supported_paper_modes)
+    modes = [paper.paper_mode for paper in model.paper_presets if paper.paper_mode]
+    if modes:
+        return list(dict.fromkeys(modes))
     resolve = behavior.supported_paper_modes_resolver
     if resolve is not None:
         return [mode.value for mode in resolve(model.protocol_variant)]
@@ -41,16 +47,17 @@ def _hardware_info(model: PrinterModel) -> dict:
         model.protocol_family is ProtocolFamily.PHOMEMO_ESC
         and model.protocol_variant in {"printmaster_m110", "printmaster_m120"}
     )
-    minimum = model.min_energy or 1
-    default = max(minimum, model.moderation_energy or 5000)
-    heat = (minimum, default, model.max_energy or default)
-    if model.max_energy == 0:
-        heat = (0, 0, 0)
+    heat = (0, 0, 0)
+    if any(model.heat):
+        # Some printers use more heat for the light level than for the normal one.
+        minimum = max(1, min(model.heat))
+        heat = (minimum, max(minimum, model.heat[1] or 5000), max(model.heat))
+    density = model.density
     return {
         "name": f"{name} (PrintMaster, experimental)" if is_printmaster else name,
         "support_state": "experimental" if is_printmaster else "supported",
-        "support_note": model.testing_note,
-        "vendor": model.vendor,
+        "support_note": _PRINTMASTER_NOTE if is_printmaster else None,
+        "vendor": "generic",
         "width_px": model.width,
         "width_mm": round(model.width / model.dev_dpi * 25.4, 1),
         "dpi": model.dev_dpi,
@@ -62,10 +69,10 @@ def _hardware_info(model: PrinterModel) -> dict:
         "default_energy": heat[1],
         "max_energy": heat[2],
         "max_speed": model.max_speed,
-        "min_density": model.min_density,
-        "default_density": model.default_density,
-        "max_density": model.max_density,
-        "media_type": model.media_type,
+        "min_density": density and min(density),
+        "default_density": density and density[1],
+        "max_density": density and max(density),
+        "media_type": "continuous",
         "protocol_family": model.protocol_family.value,
         "protocol_variant": model.protocol_variant,
         "supported_paper_modes": [

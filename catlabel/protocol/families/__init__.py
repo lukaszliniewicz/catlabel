@@ -14,7 +14,6 @@ from .base import (
     ProtocolBehavior,
     ProtocolDefinition,
 )
-from .dck import BEHAVIOR as DCK_BEHAVIOR
 from .eleph_hprt_esc import BEHAVIOR as ELEPH_HPRT_ESC_BEHAVIOR
 from .eleph_tspl import BEHAVIOR as ELEPH_TSPL_BEHAVIOR
 from .funny_lx import BEHAVIOR as FUNNY_LX_BEHAVIOR
@@ -55,7 +54,6 @@ _DEFINITIONS = {
     ProtocolFamily.V5G: _definition(ProtocolFamily.V5G, V5G_BEHAVIOR),
     ProtocolFamily.V5X: _definition(ProtocolFamily.V5X, V5X_BEHAVIOR),
     ProtocolFamily.V5C: _definition(ProtocolFamily.V5C, V5C_BEHAVIOR),
-    ProtocolFamily.DCK: _definition(ProtocolFamily.DCK, DCK_BEHAVIOR),
     ProtocolFamily.ELEPH_HPRT_ESC: _definition(
         ProtocolFamily.ELEPH_HPRT_ESC, ELEPH_HPRT_ESC_BEHAVIOR
     ),

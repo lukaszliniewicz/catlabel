@@ -39,15 +39,11 @@ def runtime_controller_for_device(
             paper_query_on_valid=getattr(device, "protocol_variant", None) == "s001"
         )
     if family is ProtocolFamily.V5G:
-        density_profile = getattr(device, "runtime_density_profile", None)
+        control = getattr(device, "density_control", None)
         return V5GRuntimeController(
-            helper_kind=getattr(device, "runtime_variant", None),
-            density_profile_key=(
-                getattr(device, "runtime_density_profile_key", None)
-                or getattr(density_profile, "profile_key", None)
-            ),
-            density_profile=(density_profile or getattr(device, "profile", None)),
-            density_levels=getattr(device, "runtime_density", None),
+            helper_kind=control,
+            density_profile_key=getattr(device, "density_profile", None),
+            density_levels=getattr(device, "density", None) if control else None,
         )
     if family in {ProtocolFamily.TOPRINT_TSPL, ProtocolFamily.TOPRINT_HPRT_ESC}:
         return ToPrintRuntimeController()

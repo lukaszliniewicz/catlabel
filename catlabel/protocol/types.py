@@ -18,7 +18,6 @@ class ImageEncoding(ProtocolStrEnum):
     V5X_GRAY = "v5x_gray"
     V5C_A4 = "v5c_a4"
     V5C_A5 = "v5c_a5"
-    DCK_DEFAULT = "dck_default"
     ELEPH_HPRT_ESC_RASTER = "eleph_hprt_esc_raster"
     ELEPH_TSPL_BITMAP = "eleph_tspl_bitmap"
     TOPRINT_HPRT_ESC_RASTER = "toprint_hprt_esc_raster"

@@ -46,7 +46,6 @@ def _request(
     return PrintJobRequest(
         raster_set=RasterSet.from_single(raster),
         image_pipeline=ImagePipelineConfig((raster.pixel_format,), encoding),
-        is_text=False,
         speed=1,
         energy=1,
         blackening=3,

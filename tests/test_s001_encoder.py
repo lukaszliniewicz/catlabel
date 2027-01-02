@@ -122,7 +122,6 @@ class S001EncoderTests(unittest.TestCase):
                 if image_pipeline is None
                 else image_pipeline
             ),
-            is_text=False,
             speed=speed,
             energy=0,
             density=density,
@@ -172,7 +171,6 @@ class S001EncoderTests(unittest.TestCase):
         request = PrintJobRequest(
             raster_set=raster_set,
             image_pipeline=behavior.default_image_pipeline,
-            is_text=False,
             speed=4,
             energy=0,
             blackening=0,

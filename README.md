@@ -234,7 +234,7 @@ output before retrying an uncertain job. See [print-job behavior](docs/print-job
 | [Backend](docs/architecture.md) / [frontend architecture](docs/frontend-architecture.md) | Shared services, documents, rendering and printer layers. |
 | [Development checks](docs/development-checks.md) | Ruff, basedpyright, React lint, Knip, cycles, tests and audits. |
 | [Release packaging](docs/releases.md) | Immutable ZIPs and launcher/AppImage builds. |
-| [Upstream synchronization](docs/upstream-sync.md) | Pinned catalog provenance and contributor workflow. |
+| [Printers from TiMini-Print](docs/upstream-sync.md) | The printer catalogue and how upstream changes are taken over. |
 
 ## License and attribution
 

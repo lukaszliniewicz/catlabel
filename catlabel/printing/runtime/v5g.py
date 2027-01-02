@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
 
 from ...protocol.families.v5g import (
     V5G_CONNECT_QUERY_PACKET,
@@ -55,7 +54,6 @@ class _V5GSessionState:
     last_single_density_value: int = 0
     last_print_record_copies: int = 0
     last_print_record_density: int | None = None
-    last_print_mode_is_text: bool = False
     pending_reset_task: asyncio.Task | None = None
     fault: int | None = None
     job_fault: int | None = None
@@ -339,15 +337,13 @@ class V5GRuntimeController(RuntimeController):
         *,
         helper_kind: str | None = None,
         density_profile_key: str | None = None,
-        density_profile: Any | None = None,
-        density_levels: Mapping[str, object] | None = None,
+        density_levels: tuple[int, int, int] | None = None,
     ) -> None:
         self._state = _V5GSessionState(
             helper_kind=helper_kind,
             density_profile_key=density_profile_key,
         )
-        self._density_profile = density_profile
-        self._density_levels = density_levels
+        self._density_levels = density_levels and DensityLevels(*density_levels)
         self._decoder = PrefixedPacketStreamDecoder(ProtocolFamily.V5G)
 
     def adopt_previous(self, previous: RuntimeController | None) -> None:
@@ -356,7 +352,6 @@ class V5GRuntimeController(RuntimeController):
         helper_kind = self._state.helper_kind
         density_profile_key = self._state.density_profile_key
         pending_reset_task = self._state.pending_reset_task
-        density_profile = self._density_profile
         density_levels = self._density_levels
         self._decoder = previous._decoder
         self._state = previous._state
@@ -365,49 +360,24 @@ class V5GRuntimeController(RuntimeController):
             density_profile_key or self._state.density_profile_key
         )
         self._state.pending_reset_task = pending_reset_task
-        self._density_profile = density_profile or previous._density_profile
         self._density_levels = density_levels or previous._density_levels
 
     def debug_snapshot(self) -> dict[str, object]:
-        density_levels = None
-        if self._density_levels is not None:
-            density_levels = self._density_levels
-        elif (
-            self._density_profile is not None
-            and self._density_profile.density is not None
-        ):
-            density_levels = {
-                "image": {
-                    "low": self._density_profile.density.image.low,
-                    "middle": self._density_profile.density.image.middle,
-                    "high": self._density_profile.density.image.high,
-                },
-                "text": {
-                    "low": self._density_profile.density.text.low,
-                    "middle": self._density_profile.density.text.middle,
-                    "high": self._density_profile.density.text.high,
-                },
-            }
+        state = self._state
         return {
-            "temperature_c": self._state.temperature_c,
-            "d2_status": self._state.d2_status,
-            "didian_status": self._state.didian_status,
-            "printing": self._state.printing,
-            "helper_kind": self._state.helper_kind,
-            "density_profile_key": self._state.density_profile_key,
-            "last_complete_time": self._state.last_complete_time,
-            "last_density_value": self._state.last_density_value,
-            "last_single_density_value": self._state.last_single_density_value,
-            "last_print_record_copies": self._state.last_print_record_copies,
-            "last_print_record_density": self._state.last_print_record_density,
-            "last_print_mode_is_text": self._state.last_print_mode_is_text,
-            "has_pending_reset_task": self._state.pending_reset_task is not None,
-            "density_profile": (
-                None
-                if self._density_profile is None
-                else {"profile_key": self._density_profile.profile_key}
-            ),
-            "density_levels": density_levels,
+            "temperature_c": state.temperature_c,
+            "d2_status": state.d2_status,
+            "didian_status": state.didian_status,
+            "printing": state.printing,
+            "helper_kind": state.helper_kind,
+            "density_profile_key": state.density_profile_key,
+            "last_complete_time": state.last_complete_time,
+            "last_density_value": state.last_density_value,
+            "last_single_density_value": state.last_single_density_value,
+            "last_print_record_copies": state.last_print_record_copies,
+            "last_print_record_density": state.last_print_record_density,
+            "has_pending_reset_task": state.pending_reset_task is not None,
+            "density_levels": self._density_levels,
         }
 
     async def initialize_connection(
@@ -477,24 +447,6 @@ class V5GRuntimeController(RuntimeController):
             elif packet.opcode == 0xD3:
                 self._update_temperature(session, packet.payload)
 
-    def _select_levels(self, *, is_text: bool) -> DensityLevels | None:
-        if self._density_levels is not None:
-            source = self._density_levels.get("text" if is_text else "image")
-            if isinstance(source, Mapping):
-                return DensityLevels(
-                    low=int(source["low"]),
-                    middle=int(source["middle"]),
-                    high=int(source["high"]),
-                )
-        if self._density_profile is None or self._density_profile.density is None:
-            return None
-        source = (
-            self._density_profile.density.text
-            if is_text
-            else self._density_profile.density.image
-        )
-        return DensityLevels(low=source.low, middle=source.middle, high=source.high)
-
     def _prepare_v5g_standard_payload(self, session, data: bytes) -> bytes:
         if len(data) <= 50:
             return data
@@ -518,12 +470,9 @@ class V5GRuntimeController(RuntimeController):
             )
 
         updated = bytearray()
-        current_mode_is_text = self._state.last_print_mode_is_text
         last_density_value = self._state.last_density_value
         for index, packet in enumerate(packets):
             opcode = prefixed_packet_opcode(packet, ProtocolFamily.V5G)
-            if opcode == 0xBE:
-                current_mode_is_text = self._extract_print_mode(session, packet)
             if index in rewrite_map:
                 packet = make_packet(
                     0xF2,
@@ -537,7 +486,6 @@ class V5GRuntimeController(RuntimeController):
                     last_density_value = current_value
             updated += packet
         self._state.last_density_value = last_density_value
-        self._state.last_print_mode_is_text = current_mode_is_text
         if not rewrite_map:
             return data
         return bytes(updated)
@@ -548,10 +496,7 @@ class V5GRuntimeController(RuntimeController):
         if len(density_indexes) <= 4:
             return False
         first_index = density_indexes[0]
-        current_mode_is_text = self._mode_before_packet_index(
-            session, packets, first_index
-        )
-        levels = self._select_levels(is_text=current_mode_is_text)
+        levels = self._density_levels
         first_value = self._extract_density_value(session, packets[first_index])
         if levels is None or first_value is None:
             return False
@@ -569,10 +514,7 @@ class V5GRuntimeController(RuntimeController):
         self, session, packets: list[bytes], density_indexes: list[int]
     ) -> dict[int, int]:
         first_index = density_indexes[0]
-        current_mode_is_text = self._mode_before_packet_index(
-            session, packets, first_index
-        )
-        levels = self._select_levels(is_text=current_mode_is_text)
+        levels = self._density_levels
         current_value = self._extract_density_value(session, packets[first_index])
         if current_value is None or levels is None:
             return {}
@@ -594,7 +536,7 @@ class V5GRuntimeController(RuntimeController):
         if adjusted == current_value:
             return {}
         session.report_debug(
-            f"V5G single density adjusted mode={'text' if current_mode_is_text else 'image'} "
+            f"V5G single density adjusted "
             f"user={current_value} target={adjusted} temp={self._state.temperature_c}"
         )
         return dict.fromkeys(density_indexes, adjusted)
@@ -606,10 +548,7 @@ class V5GRuntimeController(RuntimeController):
         density_indexes: list[int],
     ) -> dict[int, int]:
         first_index = density_indexes[0]
-        current_mode_is_text = self._mode_before_packet_index(
-            session, packets, first_index
-        )
-        levels = self._select_levels(is_text=current_mode_is_text)
+        levels = self._density_levels
         first_value = self._extract_density_value(session, packets[first_index])
         if levels is None or first_value is None:
             return {}
@@ -680,28 +619,12 @@ class V5GRuntimeController(RuntimeController):
         )
         return rewrite_map
 
-    def _mode_before_packet_index(
-        self, session, packets: list[bytes], packet_index: int
-    ) -> bool:
-        is_text = self._state.last_print_mode_is_text
-        for packet in packets[:packet_index]:
-            if prefixed_packet_opcode(packet, ProtocolFamily.V5G) == 0xBE:
-                is_text = self._extract_print_mode(session, packet)
-        return is_text
-
     @staticmethod
     def _extract_density_value(session, packet: bytes) -> int | None:
         payload = prefixed_packet_payload(packet, ProtocolFamily.V5G)
         if payload is None or len(payload) != 2:
             return None
         return decode_density_payload(payload)
-
-    @staticmethod
-    def _extract_print_mode(session, packet: bytes) -> bool:
-        payload = prefixed_packet_payload(packet, ProtocolFamily.V5G)
-        if not payload:
-            return False
-        return payload[0] == 0x01
 
     def _update_status(self, session, raw: bytes) -> None:
         if not raw:

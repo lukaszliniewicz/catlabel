@@ -76,18 +76,15 @@ per request. The browser is shared, and replaced when it stops answering.
 This structure keeps protocol fixtures testable without Bluetooth hardware and
 prevents family-specific session state from leaking into the BLE adapter.
 
-## Catalog policy
+## Printer catalogue
 
-The generic catalog is a generated, pinned snapshot of TiMini-Print. Catalog
-data is descriptive; loading it does not imply that every upstream family is
-executable in CatLabel. `PrinterModelRegistry` only advertises models whose
-protocol and required session runtime are implemented locally. Detection is
-conservative: exact names, prefixes, and MAC constraints come from source data,
-unsupported rules can veto broader supported matches, and ambiguous matches
-remain unresolved.
+`vendors/generic/data/catalog.json` lists the printers of the generic driver, and
+`PrinterModelRegistry` reads it. Only models whose protocol and session runtime exist here
+belong under `models`. Names are matched conservatively: the closest rule wins, names of
+unsupported printers can veto a broader match, and ambiguous names remain unresolved.
 
-See [upstream-sync.md](upstream-sync.md) for the current source revision and
-the compatibility ledger.
+[upstream-sync.md](upstream-sync.md) explains the fields and how changes from TiMini-Print
+are taken over.
 
 ## Browser site tools
 

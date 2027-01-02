@@ -30,7 +30,6 @@ class V5XGrayLabelTests(unittest.TestCase):
                         (pixel_format,),
                         ImageEncoding.V5X_GRAY if gray else ImageEncoding.V5X_DOT,
                     ),
-                    is_text=False,
                     speed=1,
                     energy=1,
                     blackening=3,

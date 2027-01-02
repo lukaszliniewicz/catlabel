@@ -53,28 +53,13 @@ class GenericClientContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.status_code, 500)
         self.assertEqual(raised.exception.detail, "Unable to resolve printer model.")
 
-    def test_density_levels_accept_supported_scalar_types(self) -> None:
-        values = (50, 50.9, "50", b"50", bytearray(b"50"))
-        for value in values:
-            with self.subTest(value=type(value).__name__):
-                self.assertEqual(
-                    _blackening_level_for_density(
-                        25,
-                        {"low": value, "middle": 100, "high": 150},
-                    ),
-                    1,
-                )
-
-    def test_density_levels_reject_unsupported_and_unconvertible_values(self) -> None:
-        for value in (object(), "not-an-integer"):
-            with (
-                self.subTest(value=type(value).__name__),
-                self.assertRaisesRegex(ValueError, "image density level 'low'"),
-            ):
-                _blackening_level_for_density(
-                    25,
-                    {"low": value, "middle": 100, "high": 150},
-                )
+    def test_a_density_is_mapped_to_the_nearest_of_five_levels(self) -> None:
+        for levels in (None, (50, 100, 150)):
+            for density, level in ((50, 1), (99, 2), (100, 3), (101, 4), (150, 5)):
+                with self.subTest(levels=levels, density=density):
+                    self.assertEqual(
+                        _blackening_level_for_density(density, levels), level
+                    )
 
 
 if __name__ == "__main__":

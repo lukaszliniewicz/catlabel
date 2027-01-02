@@ -10,7 +10,6 @@ from catlabel.raster import RasterBuffer, RasterSet
 
 def build_job(pixels: Sequence[int], width: int, **request: Any) -> bytes:
     page: dict[str, Any] = {
-        "is_text": False,
         "speed": 20,
         "energy": 0,
         "blackening": 3,

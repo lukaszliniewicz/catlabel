@@ -31,7 +31,6 @@ def _request(
     return PrintJobRequest(
         raster_set=RasterSet.from_single(raster),
         image_pipeline=pipeline,
-        is_text=False,
         speed=20,
         energy=0,
         blackening=4,
@@ -192,7 +191,6 @@ class V5GRecipeAdmissionTests(unittest.TestCase):
             build_job(
                 pixels=[0] * 8,
                 width=8,
-                is_text=False,
                 speed=20,
                 energy=0,
                 density=None,

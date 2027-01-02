@@ -22,7 +22,6 @@ class ProtocolCommandSet(ProtocolStrEnum):
     V5G = "v5g"
     V5X = "v5x"
     V5C = "v5c"
-    DCK = "dck"
     ELEPH_HPRT_ESC = "eleph_hprt_esc"
     ELEPH_TSPL = "eleph_tspl"
     TOPRINT_HPRT_ESC = "toprint_hprt_esc"
@@ -47,7 +46,6 @@ class ProtocolFamily(ProtocolStrEnum):
     V5G = "v5g"
     V5X = "v5x"
     V5C = "v5c"
-    DCK = "dck"
     ELEPH_HPRT_ESC = "eleph_hprt_esc"
     ELEPH_TSPL = "eleph_tspl"
     TOPRINT_HPRT_ESC = "toprint_hprt_esc"
@@ -99,7 +97,6 @@ PROTOCOL_SPECS: Mapping[ProtocolFamily, ProtocolSpec] = MappingProxyType(
         ProtocolFamily.V5G: ProtocolSpec(bytes([0x51, 0x78]), ProtocolCommandSet.V5G),
         ProtocolFamily.V5X: ProtocolSpec(bytes([0x22, 0x21]), ProtocolCommandSet.V5X),
         ProtocolFamily.V5C: ProtocolSpec(bytes([0x56, 0x88]), ProtocolCommandSet.V5C),
-        ProtocolFamily.DCK: ProtocolSpec(bytes([0x55, 0xAA]), ProtocolCommandSet.DCK),
         ProtocolFamily.ELEPH_HPRT_ESC: ProtocolSpec(
             None, ProtocolCommandSet.ELEPH_HPRT_ESC
         ),

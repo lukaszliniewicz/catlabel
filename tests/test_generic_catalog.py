@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import json
 import unittest
 from collections import Counter
 
 from catlabel.protocol import ProtocolFamily
+from catlabel.protocol.families import get_protocol_definition
 from catlabel.protocol.types import ImageEncoding
 from catlabel.raster import PixelFormat
 from catlabel.vendors.generic.manifest import GenericManifest
-from catlabel.vendors.generic.models import DetectionRule, PrinterModelRegistry
+from catlabel.vendors.generic.models import (
+    CATALOG_PATH,
+    PrinterModelRegistry,
+)
 from catlabel.vendors.registry import VendorRegistry
 
 
@@ -16,14 +21,23 @@ class GenericCatalogTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.registry = PrinterModelRegistry.load()
 
-    def test_catalog_is_pinned_to_timiniprint_081(self) -> None:
-        self.assertEqual(
-            self.registry.source_metadata["commit"],
-            "f676917257b5d1f869e0f13beff03785258e2a2e",
-        )
-        self.assertEqual(self.registry.source_metadata["revision"], "v0.8.1")
-        self.assertEqual(self.registry.unsupported_model_count, 166)
-        self.assertEqual(self.registry.deferred_model_count, 8)
+    def test_the_catalogue_is_consistent(self) -> None:
+        catalog = json.loads(CATALOG_PATH.read_text("utf-8"))
+        models = catalog["models"]
+        groups = (models, catalog["other_drivers"], catalog["unsupported"])
+        for group in groups:
+            keys = [entry["model_no"].casefold() for entry in group]
+            self.assertEqual(len(keys), len(set(keys)))
+            for entry in group:
+                with self.subTest(model=entry["model_no"]):
+                    self.assertTrue(entry["detection"])
+                    for rule in entry["detection"]:
+                        self.assertTrue(rule.get("exact_names") or rule.get("prefixes"))
+        for listed, used in (
+            ("papers", {paper for model in models for paper in model["papers"]}),
+            ("apps", {app for model in models for app in model["apps"]}),
+        ):
+            self.assertEqual(set(catalog[listed]), used)
 
     def test_only_executable_generic_profiles_are_advertised(self) -> None:
         counts = Counter(model.protocol_family for model in self.registry.models)
@@ -38,7 +52,13 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertEqual(counts[ProtocolFamily.INSTAPRINT_CORE], 1)
         self.assertEqual(counts[ProtocolFamily.FUNNY_LX], 1)
         self.assertEqual(counts[ProtocolFamily.YK_ASTRA_P1], 2)
-        self.assertNotIn(ProtocolFamily.DCK, counts)
+
+    def test_every_variant_has_an_encoder(self) -> None:
+        for model in self.registry.models:
+            with self.subTest(model=model.model_no):
+                behavior = get_protocol_definition(model.protocol_family).behavior
+                known = (None, *behavior.supported_protocol_variants)
+                self.assertIn(model.protocol_variant, known)
 
     def test_the_advertisement_tells_v5x_printers_from_v5g_ones(self) -> None:
         for advertised, family in (
@@ -50,11 +70,11 @@ class GenericCatalogTests(unittest.TestCase):
         ):
             for name in ("MX10", "MX02", "PD01"):
                 with self.subTest(name=name, advertised=advertised):
-                    match = self.registry.detect_with_origin(
+                    model = self.registry.detect_from_device_name(
                         name, "00:11:22:33:44:59", manufacturer_data=advertised
                     )
-                    assert match is not None
-                    self.assertEqual(match.protocol_family, family)
+                    assert model is not None
+                    self.assertEqual(model.protocol_family, family)
 
     def test_ordinary_v5g_catalog_capabilities_are_monochrome(self) -> None:
         models = [
@@ -68,29 +88,44 @@ class GenericCatalogTests(unittest.TestCase):
                 self.assertEqual(model.image_pipeline.formats, (PixelFormat.BW1,))
                 self.assertIs(model.image_pipeline.encoding, ImageEncoding.V5G_DOT)
 
+    def test_models_that_the_apps_describe_in_two_ways(self) -> None:
+        for name, family, encoding in (
+            ("toprint_tspl_p1", ProtocolFamily.TOPRINT_TSPL, "toprint_tspl_bitmap"),
+            (
+                "toprint_hprt_esc_zl1",
+                ProtocolFamily.TOPRINT_HPRT_ESC,
+                "toprint_hprt_esc_raster",
+            ),
+        ):
+            with self.subTest(name=name):
+                model = self.registry.get(name)
+                assert model is not None
+                self.assertIs(model.protocol_family, family)
+                self.assertEqual(model.image_pipeline.encoding.value, encoding)
+
+    def test_luck_a4_printers_have_their_own_density_and_head(self) -> None:
+        for name, model_no, dpi, density, width in (
+            ("APA41_123", "luck_apa41", 203, 2, 1648),
+            ("E49_123", "luck_apa49", 203, 3, 1648),
+            ("APA49H_123", "luck_a49h", 300, 3, 2496),
+        ):
+            with self.subTest(name=name):
+                model = self.registry.detect_from_device_name(name)
+                assert model is not None
+                assert model.density is not None
+                self.assertEqual(model.model_no, model_no)
+                self.assertEqual((model.dev_dpi, model.width), (dpi, width))
+                self.assertEqual(model.density, (0, density, 5))
+
     def test_bh03_selects_its_label_recipe_without_changing_other_v5x_models(
         self,
     ) -> None:
-        match = self.registry.detect_with_origin("BH03")
-        assert match is not None
-        self.assertEqual(match.protocol_variant, "gray_label")
-        ordinary = self.registry.detect_with_origin("MXW-W5")
+        model = self.registry.detect_from_device_name("BH03")
+        assert model is not None
+        self.assertEqual(model.protocol_variant, "gray_label")
+        ordinary = self.registry.detect_from_device_name("MXW-W5")
         assert ordinary is not None
         self.assertIsNone(ordinary.protocol_variant)
-
-    def test_detection_specificity_prefers_exact_for_equal_length(self) -> None:
-        exact = DetectionRule(display_name="exact", exact_names=("X6",))
-        prefix = DetectionRule(display_name="prefix", prefixes=("X6",))
-        exact_score = exact.match_score("X6", None, casefold=False)
-        prefix_score = prefix.match_score("X6", None, casefold=False)
-
-        self.assertIsNotNone(exact_score)
-        if exact_score is None:
-            self.fail("exact detection rule should match X6")
-        self.assertIsNotNone(prefix_score)
-        if prefix_score is None:
-            self.fail("prefix detection rule should match X6")
-        self.assertGreater(exact_score, prefix_score)
 
     def test_known_unsupported_models_are_not_claimed(self) -> None:
         for name in (
@@ -99,7 +134,7 @@ class GenericCatalogTests(unittest.TestCase):
             "M02",
         ):
             with self.subTest(name=name):
-                self.assertIsNone(self.registry.detect_with_origin(name))
+                self.assertIsNone(self.registry.detect_from_device_name(name))
 
     def test_new_runtime_and_protocol_families_are_claimed(self) -> None:
         expected = {
@@ -112,11 +147,11 @@ class GenericCatalogTests(unittest.TestCase):
         }
         for name, family in expected.items():
             with self.subTest(name=name):
-                match = self.registry.detect_with_origin(name)
-                self.assertIsNotNone(match)
-                if match is None:
+                model = self.registry.detect_from_device_name(name)
+                self.assertIsNotNone(model)
+                if model is None:
                     self.fail(f"{name} should be detected")
-                self.assertEqual(match.protocol_family, family)
+                self.assertEqual(model.protocol_family, family)
 
     def test_a_shared_name_lists_the_closest_model_of_each_app(self) -> None:
         for name, found, candidates in (
@@ -155,10 +190,10 @@ class GenericCatalogTests(unittest.TestCase):
 
     def test_names_of_a_dedicated_driver_are_all_known_to_it(self) -> None:
         """The generic driver leaves these models to the Phomemo and Niimbot ones."""
-        for model in self.registry._deferred:
+        for model in self.registry._other_drivers:
             for rule in model.detection_rules:
                 for name in (*rule.exact_names, *rule.prefixes):
-                    with self.subTest(model=model.model_key, name=name):
+                    with self.subTest(model=model.model_no, name=name):
                         info = VendorRegistry.identify_device(name)
                         self.assertEqual(info["detection_status"], "recognized")
                         self.assertNotEqual(info["vendor"], "generic")
@@ -170,9 +205,8 @@ class GenericCatalogTests(unittest.TestCase):
             self.fail("p4 profile should exist")
         self.assertEqual(model.protocol_family, ProtocolFamily.LEGACY)
         self.assertEqual(model.protocol_variant, "line_eight")
-        self.assertEqual(
-            model.paper_preset("a4sheet_1600r_1624p_24pl").left_padding_px, 24
-        )
+        papers = {paper.key: paper for paper in model.paper_presets}
+        self.assertEqual(papers["a4sheet_1600r_1624p_24pl"].left_padding_px, 24)
 
     def test_toprint_p11_is_laid_out_for_its_narrow_head(self) -> None:
         hardware = VendorRegistry.identify_device("P11", None, "00:11:22:33:44:55")
@@ -187,9 +221,7 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertIsNotNone(model)
         if model is None:
             self.fail("mx11 profile should exist")
-        self.assertEqual(model.min_density, 100)
-        self.assertEqual(model.default_density, 130)
-        self.assertEqual(model.max_density, 150)
+        self.assertEqual(model.density, (100, 130, 150))
 
         capabilities = GenericManifest()._describe(model)["capabilities"]
         density = capabilities["density"]
@@ -205,8 +237,8 @@ class GenericCatalogTests(unittest.TestCase):
         self.assertIsNotNone(model)
         if model is None:
             self.fail("bq02 V5G profile should exist")
-        self.assertIsNone(model.runtime_density)
-        self.assertEqual(model.default_density, 150)
+        self.assertIsNone(model.density_control)
+        self.assertEqual(model.density, (100, 150, 200))
 
     def test_v5g_without_density_profile_keeps_auto_default(self) -> None:
         model = self.registry.get("mx02")

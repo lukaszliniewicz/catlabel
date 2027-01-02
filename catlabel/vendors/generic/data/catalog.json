@@ -1,0 +1,4353 @@
+{
+  "apps": {
+    "com.bes.print.insta": "InstaPrint",
+    "com.bleem.liugm": "iBleem",
+    "com.dingdang.newprint": "Luck Jingle",
+    "com.frogtosea.tinyPrint": "Tiny Print",
+    "com.fun.mxw": "Fun Print",
+    "com.fyhd.toprint": "ToPrint",
+    "com.lailaixiong.funnyprint": "Funny Print",
+    "com.project.aimotech.printmaster": "Print Master",
+    "com.sandu.JxPrinter": "Eleph-label",
+    "com.xinye.snaptag": "Snap & Tag-efficient printing",
+    "com.labelprinter.app": "XEasyLabel"
+  },
+  "papers": {
+    "default_384r": {"label": "Default", "paper_width_px": 384, "render_width_px": 384},
+    "default_576r": {"label": "Default", "paper_width_px": 576, "render_width_px": 576},
+    "plain_1600r_1664p_64pl": {
+      "label": "Plain roll",
+      "paper_width_px": 1664,
+      "render_width_px": 1600,
+      "left_padding_px": 64,
+      "paper_mode": "plain"
+    },
+    "a4sheet_1600r_1664p_64pl": {
+      "label": "A4 sheet",
+      "paper_width_px": 1664,
+      "render_width_px": 1600,
+      "left_padding_px": 64,
+      "paper_mode": "a4_sheet"
+    },
+    "plain_1600r_1632p_32pl": {
+      "label": "Plain roll",
+      "paper_width_px": 1632,
+      "render_width_px": 1600,
+      "left_padding_px": 32,
+      "paper_mode": "plain"
+    },
+    "a4sheet_1600r_1632p_32pl": {
+      "label": "A4 sheet",
+      "paper_width_px": 1632,
+      "render_width_px": 1600,
+      "left_padding_px": 32,
+      "paper_mode": "a4_sheet"
+    },
+    "default_864r": {"label": "Default", "paper_width_px": 864, "render_width_px": 864},
+    "a4sheet_1600r_1632p_32pl_2460mh": {
+      "label": "A4 sheet",
+      "paper_width_px": 1632,
+      "render_width_px": 1600,
+      "left_padding_px": 32,
+      "paper_mode": "a4_sheet",
+      "max_height_px": 2460
+    },
+    "plain_1648r_1664p": {
+      "label": "Plain roll",
+      "paper_width_px": 1664,
+      "render_width_px": 1648,
+      "paper_mode": "plain"
+    },
+    "a4sheet_1648r_1664p": {
+      "label": "A4 sheet",
+      "paper_width_px": 1664,
+      "render_width_px": 1648,
+      "paper_mode": "a4_sheet"
+    },
+    "plain_2400r_2496p": {
+      "label": "Plain roll",
+      "paper_width_px": 2496,
+      "render_width_px": 2400,
+      "paper_mode": "plain"
+    },
+    "a4sheet_2400r_2496p": {
+      "label": "A4 sheet",
+      "paper_width_px": 2496,
+      "render_width_px": 2400,
+      "paper_mode": "a4_sheet"
+    },
+    "default_90r_96p": {"label": "Default", "paper_width_px": 96, "render_width_px": 90},
+    "default_1280r": {"label": "Default", "paper_width_px": 1280, "render_width_px": 1280},
+    "plain_2400r_2448p_48pl": {
+      "label": "Plain roll",
+      "paper_width_px": 2448,
+      "render_width_px": 2400,
+      "left_padding_px": 48,
+      "paper_mode": "plain"
+    },
+    "a4sheet_2400r_2448p_48pl": {
+      "label": "A4 sheet",
+      "paper_width_px": 2448,
+      "render_width_px": 2400,
+      "left_padding_px": 48,
+      "paper_mode": "a4_sheet"
+    },
+    "plain_384r": {
+      "label": "Plain roll",
+      "paper_width_px": 384,
+      "render_width_px": 384,
+      "paper_mode": "plain"
+    },
+    "plain_1600r_1728p": {
+      "label": "Plain roll",
+      "paper_width_px": 1728,
+      "render_width_px": 1600,
+      "paper_mode": "plain"
+    },
+    "a4sheet_1600r_1728p": {
+      "label": "A4 sheet",
+      "paper_width_px": 1728,
+      "render_width_px": 1600,
+      "paper_mode": "a4_sheet"
+    },
+    "tag_384r": {"label": "Tag", "paper_width_px": 384, "render_width_px": 384, "paper_mode": "tag"},
+    "plain_1600r_1624p_24pl": {
+      "label": "Plain roll",
+      "paper_width_px": 1624,
+      "render_width_px": 1600,
+      "left_padding_px": 24,
+      "paper_mode": "plain"
+    },
+    "a4sheet_1600r_1624p_24pl": {
+      "label": "A4 sheet",
+      "paper_width_px": 1624,
+      "render_width_px": 1600,
+      "left_padding_px": 24,
+      "paper_mode": "a4_sheet"
+    },
+    "plain_576r": {
+      "label": "Plain roll",
+      "paper_width_px": 576,
+      "render_width_px": 576,
+      "paper_mode": "plain"
+    },
+    "tag_576r": {"label": "Tag", "paper_width_px": 576, "render_width_px": 576, "paper_mode": "tag"},
+    "luck_a4_roll_216mm": {
+      "label": "216 mm roll",
+      "paper_width_px": 1648,
+      "render_width_px": 1648,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_56mm": {
+      "label": "56 mm roll",
+      "paper_width_px": 432,
+      "render_width_px": 432,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_77mm": {
+      "label": "77 mm roll",
+      "paper_width_px": 591,
+      "render_width_px": 591,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_107mm": {
+      "label": "107 mm roll",
+      "paper_width_px": 832,
+      "render_width_px": 832,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_148mm": {
+      "label": "148 mm roll",
+      "paper_width_px": 1184,
+      "render_width_px": 1184,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_210mm": {
+      "label": "210 mm roll",
+      "paper_width_px": 1616,
+      "render_width_px": 1616,
+      "paper_mode": "plain"
+    },
+    "tag_1648r": {
+      "label": "Tag",
+      "paper_width_px": 1648,
+      "render_width_px": 1648,
+      "paper_mode": "tag"
+    },
+    "blacktag_1648r": {
+      "label": "Black mark",
+      "paper_width_px": 1648,
+      "render_width_px": 1648,
+      "paper_mode": "black_tag"
+    },
+    "luck_a4_folder_a4": {
+      "label": "A4 sheet",
+      "paper_width_px": 1616,
+      "render_width_px": 1616,
+      "paper_mode": "folder",
+      "render_height_px": 2300
+    },
+    "luck_a4_folder_a5": {
+      "label": "A5 sheet",
+      "paper_width_px": 1108,
+      "render_width_px": 1108,
+      "paper_mode": "folder",
+      "render_height_px": 1616
+    },
+    "luck_a4_folder_letter": {
+      "label": "Letter sheet",
+      "paper_width_px": 1648,
+      "render_width_px": 1648,
+      "paper_mode": "folder",
+      "render_height_px": 2160
+    },
+    "luck_a4_folder_legal": {
+      "label": "Legal sheet",
+      "paper_width_px": 1648,
+      "render_width_px": 1648,
+      "paper_mode": "folder",
+      "render_height_px": 2768
+    },
+    "tattoo_1648r": {
+      "label": "Tattoo",
+      "paper_width_px": 1648,
+      "render_width_px": 1648,
+      "paper_mode": "tattoo"
+    },
+    "luck_a4_roll_216mm_300dpi": {
+      "label": "216 mm roll",
+      "paper_width_px": 2496,
+      "render_width_px": 2496,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_56mm_300dpi": {
+      "label": "56 mm roll",
+      "paper_width_px": 648,
+      "render_width_px": 648,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_77mm_300dpi": {
+      "label": "77 mm roll",
+      "paper_width_px": 887,
+      "render_width_px": 887,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_107mm_300dpi": {
+      "label": "107 mm roll",
+      "paper_width_px": 1248,
+      "render_width_px": 1248,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_148mm_300dpi": {
+      "label": "148 mm roll",
+      "paper_width_px": 1776,
+      "render_width_px": 1776,
+      "paper_mode": "plain"
+    },
+    "luck_a4_roll_210mm_300dpi": {
+      "label": "210 mm roll",
+      "paper_width_px": 2400,
+      "render_width_px": 2400,
+      "paper_mode": "plain"
+    },
+    "tag_2496r": {
+      "label": "Tag",
+      "paper_width_px": 2496,
+      "render_width_px": 2496,
+      "paper_mode": "tag"
+    },
+    "blacktag_2496r": {
+      "label": "Black tag",
+      "paper_width_px": 2496,
+      "render_width_px": 2496,
+      "paper_mode": "black_tag"
+    },
+    "luck_a4_folder_a4_300dpi": {
+      "label": "A4 sheet",
+      "paper_width_px": 2400,
+      "render_width_px": 2400,
+      "paper_mode": "folder",
+      "render_height_px": 3480
+    },
+    "luck_a4_folder_a5_300dpi": {
+      "label": "A5 sheet",
+      "paper_width_px": 1692,
+      "render_width_px": 1692,
+      "paper_mode": "folder",
+      "render_height_px": 2400
+    },
+    "luck_a4_folder_letter_300dpi": {
+      "label": "Letter sheet",
+      "paper_width_px": 2496,
+      "render_width_px": 2496,
+      "paper_mode": "folder",
+      "render_height_px": 3240
+    },
+    "luck_a4_folder_legal_300dpi": {
+      "label": "Legal sheet",
+      "paper_width_px": 2496,
+      "render_width_px": 2496,
+      "paper_mode": "folder",
+      "render_height_px": 4152
+    },
+    "tattoo_2496r": {
+      "label": "Tattoo",
+      "paper_width_px": 2496,
+      "render_width_px": 2496,
+      "paper_mode": "tattoo"
+    },
+    "tag_1616r": {
+      "label": "Tag",
+      "paper_width_px": 1616,
+      "render_width_px": 1616,
+      "paper_mode": "tag"
+    },
+    "blacktag_1616r": {
+      "label": "Black mark",
+      "paper_width_px": 1616,
+      "render_width_px": 1616,
+      "paper_mode": "black_tag"
+    },
+    "tattoo_1616r": {
+      "label": "Tattoo",
+      "paper_width_px": 1616,
+      "render_width_px": 1616,
+      "paper_mode": "tattoo"
+    },
+    "blacktag_384r": {
+      "label": "Black tag",
+      "paper_width_px": 384,
+      "render_width_px": 384,
+      "paper_mode": "black_tag"
+    },
+    "yk_snap_catalog_tag_14x40": {
+      "label": "Snap catalog 14 x 40 mm",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 280,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_plain_15": {
+      "label": "Snap catalog 15 mm continuous",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "plain",
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_14x22": {
+      "label": "Snap catalog 14 x 22 mm",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 144,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_14x30": {
+      "label": "Snap catalog 14 x 30 mm",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 208,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_12x40": {
+      "label": "Snap catalog 12 x 40 mm",
+      "paper_width_px": 90,
+      "render_width_px": 80,
+      "paper_mode": "tag",
+      "render_height_px": 280,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_14x40_blue": {
+      "label": "Snap catalog 14 x 40 mm Blue",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 288,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_14x40_bubbles": {
+      "label": "Snap catalog 14 x 40 mm Blue Bubbles",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 256,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_14x40_planet": {
+      "label": "Snap catalog 14 x 40 mm Planet Odyssey",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 196,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_14x50": {
+      "label": "Snap catalog 14 x 50 mm",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "tag",
+      "render_height_px": 360,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_tag_12_5x74": {
+      "label": "Snap catalog 12.5 x 74 mm",
+      "paper_width_px": 90,
+      "render_width_px": 84,
+      "paper_mode": "tag",
+      "render_height_px": 544,
+      "rotation_degrees": 270
+    },
+    "yk_snap_catalog_s001_transparent_14x40": {
+      "label": "Snap catalog 14 x 40 mm transparent",
+      "paper_width_px": 90,
+      "render_width_px": 88,
+      "paper_mode": "black_tag",
+      "render_height_px": 280,
+      "rotation_degrees": 270
+    },
+    "yk_s001_custom_plain_90r": {
+      "label": "Custom continuous paper",
+      "paper_width_px": 90,
+      "render_width_px": 90,
+      "paper_mode": "plain"
+    },
+    "yk_s001_custom_tag_90r": {
+      "label": "Custom tag",
+      "paper_width_px": 90,
+      "render_width_px": 90,
+      "paper_mode": "tag"
+    },
+    "yk_s001_custom_blacktag_90r": {
+      "label": "Custom black tag",
+      "paper_width_px": 90,
+      "render_width_px": 90,
+      "paper_mode": "black_tag"
+    },
+    "toprint_p11_tag": {"label": "Label", "paper_width_px": 88, "render_width_px": 88, "paper_mode": "tag"},
+    "toprint_p11_black_mark": {
+      "label": "Black mark",
+      "paper_width_px": 88,
+      "render_width_px": 88,
+      "paper_mode": "black_tag"
+    },
+    "xeasylabel_hp6_c_plain": {
+      "label": "Continuous",
+      "paper_width_px": 93,
+      "render_width_px": 88,
+      "left_padding_px": 5,
+      "paper_mode": "plain"
+    },
+    "xeasylabel_hp6_c_tag": {
+      "label": "Label",
+      "paper_width_px": 93,
+      "render_width_px": 88,
+      "left_padding_px": 5,
+      "paper_mode": "tag"
+    }
+  },
+  "models": [
+    {
+      "model_no": "iprintit",
+      "name": "IprintIt",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["IprintIt", "DY01", "LP6"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "pocket_printer",
+      "name": "Pocket Printer",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [
+        {
+          "prefixes": [
+            "Pocket Printer",
+            "Luxorp.PX10",
+            "EMX-040256",
+            "SeznikEcho",
+            "TCM690464",
+            "UXPORTMIP",
+            "DL_GE225",
+            "ML-MP-01",
+            "ROSSMANN",
+            "0019B-C",
+            "0019B-D",
+            "DTR-R0",
+            "GB03PL",
+            "HT0125",
+            "RT034h",
+            "DT1-0",
+            "SC03h",
+            "SC04h",
+            "X103h",
+            "DY03",
+            "X100",
+            "X2h",
+            "X5h",
+            "X6h",
+            "X7h",
+            "XC9",
+            "D1",
+            "X18",
+            "DT1-R",
+            "TD-11308",
+            "XC9-FL01",
+            "P1",
+            "P2"
+          ]
+        }
+      ],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "ewtto_et_z0504",
+      "name": "ewtto ET-Z0504",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [
+        {
+          "prefixes": [
+            "ewtto ET-Z0504",
+            "IM.04",
+            "X103H",
+            "SC05",
+            "X102",
+            "X5HP",
+            "X6HP",
+            "P7H",
+            "X2H",
+            "X5H",
+            "X6H",
+            "X7H"
+          ]
+        }
+      ],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [9500, 9500, 9500],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "seznikneo",
+      "name": "SeznikNeo",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [
+        {
+          "prefixes": [
+            "SeznikNeo",
+            "RS9000",
+            "XiaoWa",
+            "JRX01",
+            "QDX01",
+            "wts07",
+            "CP01",
+            "DY49",
+            "S5A",
+            "P20 max",
+            "S9A",
+            "DY33A",
+            "YMS-BT01",
+            "WJ-HOT-PRT"
+          ]
+        }
+      ],
+      "protocol_family": "legacy",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 20,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "cmt_0510",
+      "name": "CMT-0510",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["CMT-0510", "SC03", "SC04", "GV-MA211"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 83,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "dl_x2pro",
+      "name": "DL_X2Pro",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DL_X2Pro", "P5"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 300,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 280,
+      "delay_ms": 4,
+      "one_length": 12,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "jxm800",
+      "name": "JXM800",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["JXM800"]}],
+      "protocol_family": "legacy_prefixed",
+      "protocol_variant": "esc_star_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1664p_64pl", "a4sheet_1600r_1664p_64pl"],
+      "dpi": 200,
+      "speed": 26,
+      "heat": [5, 10, 12],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "professional_printer",
+      "name": "Professional Printer",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Professional Printer"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "professional",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1632p_32pl", "a4sheet_1600r_1632p_32pl"],
+      "dpi": 200,
+      "speed": 20,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "shipping_printer",
+      "name": "Shipping Printer",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Shipping Printer"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_864r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [8000, 8000, 8000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "mv_b530",
+      "name": "MV-B530",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["MV-B530", "GL-VS9", "QDID", "X9"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1632p_32pl", "a4sheet_1600r_1632p_32pl_2460mh"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [15000, 15000, 15000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "a41iii",
+      "name": "A41III",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A41III"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "papers": ["plain_1648r_1664p", "a4sheet_1648r_1664p"],
+      "dpi": 300,
+      "speed": 20,
+      "max_speed": 30,
+      "heat": [10500, 12000, 12500],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "a4xii": true
+    },
+    {
+      "model_no": "gb02sh",
+      "name": "GB02SH",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB02SH"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 25,
+      "heat": [7000, 7000, 7000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "gb03ph",
+      "name": "GB03PH",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB03PH", "GB03SH"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 25,
+      "heat": [9500, 9500, 9500],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "gb03sl",
+      "name": "GB03SL",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB03SL"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 180,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "zpa4z1",
+      "name": "ZPA4Z1",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ZPA4Z1"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1664p_64pl", "a4sheet_1600r_1664p_64pl"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [27000, 27000, 27000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "pr89",
+      "name": "ZP801",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ZP801", "XW006", "PR89", "X8-L", "X8-W"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1632p_32pl", "a4sheet_1600r_1632p_32pl"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [27000, 27000, 27000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "a41ii",
+      "name": "A41II",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A41II", "A42II", "A200"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "papers": ["plain_1648r_1664p", "a4sheet_1648r_1664p"],
+      "dpi": 200,
+      "speed": 20,
+      "max_speed": 30,
+      "heat": [10500, 12000, 12500],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "a4xii": true
+    },
+    {
+      "model_no": "a4300",
+      "name": "A4300",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A4300"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_2400r_2496p", "a4sheet_2400r_2496p"],
+      "dpi": 300,
+      "speed": 40,
+      "heat": [10000, 10000, 10000],
+      "chunk_size": 512,
+      "delay_ms": 2,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "label_printer",
+      "name": "Label Printer",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Label Printer"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_90r_96p"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [1400, 1400, 1400],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "mini_printer",
+      "name": "Mini Printer",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Mini Printer"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 20,
+      "heat": [14000, 14000, 14000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "dl_x2",
+      "name": "DL_X2",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DL_X2"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [8000, 8000, 8000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "dl_x7",
+      "name": "DL_X7",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DL_X7"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_864r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [7000, 7000, 7000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "dl_x7pro",
+      "name": "DL_X7Pro",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DL_X7Pro"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_1280r"],
+      "dpi": 300,
+      "speed": 10,
+      "heat": [7000, 7000, 7000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "lgm01",
+      "name": "LGM01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LGM01", "X7HP"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [20000, 20000, 20000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "mpa81",
+      "name": "MPA81",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["MPA81"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1632p_32pl", "a4sheet_1600r_1632p_32pl"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [17000, 30000, 30000],
+      "chunk_size": 512,
+      "delay_ms": 2,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "pr893",
+      "name": "PR893",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PR893", "XW007"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_2400r_2448p_48pl", "a4sheet_2400r_2448p_48pl"],
+      "dpi": 300,
+      "speed": 65,
+      "heat": [8000, 8000, 8000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 12,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "pt001",
+      "name": "PT001",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PT001"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [20000, 20000, 20000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "sc03h",
+      "name": "SC03H",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["SC03H", "FC02"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 25,
+      "heat": [20000, 20000, 20000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "x101h_2",
+      "name": "X101H",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X101H"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [9500, 9500, 9500],
+      "chunk_size": 180,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "ytb01",
+      "name": "YTB01",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["YTB01"]}],
+      "protocol_family": "v5c",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "zp802",
+      "name": "ZP802",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ZP802"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_2400r_2496p", "a4sheet_2400r_2496p"],
+      "dpi": 300,
+      "speed": 20,
+      "heat": [8000, 8000, 8000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 12,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "15p3",
+      "name": "15P3",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["15P3", "YK06"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_90r_96p"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "wq02",
+      "name": "WQ02",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["WQ02"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_90r_96p"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "l1_u2",
+      "name": "L1",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["L1", "U2"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_90r_96p"],
+      "dpi": 200,
+      "speed": 8,
+      "heat": [1500, 1500, 1500],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "58p5",
+      "name": "58P5",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["58P5", "WL01"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [6500, 6500, 6500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "ai01",
+      "name": "AI01",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["AI01"]}],
+      "protocol_family": "v5x",
+      "papers": ["plain_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "chunk_size": 180,
+      "delay_ms": 5,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "an01",
+      "name": "AN01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["AN01"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [4000, 5000, 6000],
+      "chunk_size": 103,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "d100",
+      "name": "D100",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D100"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_864r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "fl01",
+      "name": "FL01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["FL01", "KF-5"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 20,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "gb01",
+      "name": "GB01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB01"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 35,
+      "heat": [8000, 12000, 17500],
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "gb02",
+      "name": "GB02",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB02"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 26,
+      "heat": [8600, 12000, 16000],
+      "chunk_size": 83,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "gb03",
+      "name": "GB03",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB03", "GB06"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [9000, 9000, 9000],
+      "chunk_size": 83,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "gb04",
+      "name": "GB04",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB04"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 26,
+      "heat": [8600, 12000, 16000],
+      "chunk_size": 83,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "gb05",
+      "name": "GB05",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GB05"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 26,
+      "heat": [10000, 10000, 10000],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "gt01",
+      "name": "GT01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GT01", "GT03"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "gt02",
+      "name": "GT02",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GT02"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [9000, 9000, 9000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "gt04",
+      "name": "GT04",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GT04"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [8000, 8000, 8000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "gt08",
+      "name": "GT08",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GT08", "GW08", "XW005"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1728p", "a4sheet_1600r_1728p"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [5000, 3500, 4000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "pr88",
+      "name": "PR88",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PR88"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1664p_64pl", "a4sheet_1600r_1664p_64pl"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [5000, 3500, 4000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "gt09",
+      "name": "GT09",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GT09", "GT10"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "papers": ["plain_1600r_1664p_64pl", "a4sheet_1600r_1664p_64pl"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [5000, 3500, 4000],
+      "chunk_size": 383,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "gw09",
+      "name": "GW09",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GW09"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1728p", "a4sheet_1600r_1728p"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "jx001",
+      "name": "JX001",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["JX001", "JX002", "JX003", "JX004", "JX005", "JX006"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 90,
+      "chunk_size": 180,
+      "delay_ms": 3,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "lt01",
+      "name": "LT01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LT01"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [4500, 4500, 4500],
+      "chunk_size": 83,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "ly01",
+      "name": "LY01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LY01"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [0, 9500, 20000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "ly02",
+      "name": "LY02",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LY02"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 45,
+      "chunk_size": 180,
+      "delay_ms": 2,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "ly03",
+      "name": "LY03",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LY03"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 83,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "ly05",
+      "name": "LY05",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LY05"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 153,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "ly10",
+      "name": "LY10",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LY10"]}],
+      "protocol_family": "legacy_prefixed",
+      "protocol_variant": "esc_star",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 26,
+      "heat": [8, 12, 15],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "lp100",
+      "name": "LP100",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["LP100"], "prefixes": ["LP100"]}],
+      "protocol_family": "legacy_prefixed",
+      "protocol_variant": "esc_star",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 26,
+      "heat": [100, 100, 100],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "ly11",
+      "name": "LY11",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LY11"]}],
+      "protocol_family": "legacy_prefixed",
+      "protocol_variant": "esc_star",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 300,
+      "speed": 26,
+      "heat": [0, 3, 15],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 12,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "mx02",
+      "name": "MX02",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX02"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx03",
+      "name": "MX03",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX03"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_576r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx05",
+      "name": "MX05",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX05", "MX06", "MXTP-100", "CYLOBTPRINTER", "EWTTOET-Z0499"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [150, 180, 200],
+      "density_control": "mx06",
+      "density_profile": "mx06",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx08",
+      "name": "MX08",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX08"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [60, 90, 110],
+      "density_control": "d2",
+      "density_profile": "mx08",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx09",
+      "name": "MX09",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX09"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [100, 120, 140],
+      "density_control": "d2",
+      "density_profile": "mx09",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx10",
+      "name": "MX10",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX10", "AZ-P2108X", "MXW009", "KP-IM606", "GV-MA211"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [150, 180, 200],
+      "density_control": "mx10",
+      "density_profile": "mx10_mx06",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx11",
+      "name": "MX11",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX11", "MX12"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [100, 130, 150],
+      "density_control": "mx10",
+      "density_profile": "mx11",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "p5ai",
+      "name": "P5AI",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P5AI", "PR07", "XW003", "XW009", "M01", "AI01"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 45,
+      "chunk_size": 180,
+      "delay_ms": 5,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "pr02",
+      "name": "PR02",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PR02", "XW008"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5500, 5500, 5500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "xw001",
+      "name": "XW001",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["XW001"]}],
+      "protocol_family": "legacy",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 45,
+      "chunk_size": 180,
+      "delay_ms": 2,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "pr30",
+      "name": "PR30",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PR30"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 200,
+      "speed": 18,
+      "heat": [5, 10, 12],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "xw002",
+      "name": "XW002",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["XW002"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 300,
+      "speed": 45,
+      "chunk_size": 180,
+      "delay_ms": 2,
+      "one_length": 12,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "xw004",
+      "name": "XW004",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["XW004", "PR35"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 200,
+      "speed": 18,
+      "heat": [12000, 12000, 12000],
+      "chunk_size": 183,
+      "delay_ms": 6,
+      "one_length": 12,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "s101",
+      "name": "S101",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["S101"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "s102",
+      "name": "S102",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["S102"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "zhhc",
+      "name": "ZHHC",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ZHHC"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [9000, 9000, 9000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 12,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "a33",
+      "name": "A33",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A33"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 25,
+      "heat": [9500, 9500, 9500],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "a43",
+      "name": "A43",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A43"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1632p_32pl", "a4sheet_1600r_1632p_32pl"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [17000, 30000, 30000],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "hd1",
+      "name": "HD1",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["HD1"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [8500, 8500, 8500],
+      "chunk_size": 183,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "p10",
+      "name": "P10",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P10"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5500, 5500, 5500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "s01",
+      "name": "S01",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["S01"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [6500, 6500, 6500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "v5x",
+      "name": "V5X",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [
+        {
+          "exact_names": [
+            "V5X",
+            "X1",
+            "X2",
+            "MXW01",
+            "MXW01-1",
+            "C17",
+            "MXW-W5",
+            "AC695X_PRINT",
+            "JK01",
+            "PORTABLEPRINTER",
+            "INSTANTPRINTPLUS",
+            "REKA",
+            "HDMDT-00",
+            "KERUI"
+          ]
+        },
+        {
+          "exact_names": [
+            "YT01",
+            "YT02",
+            "MX01",
+            "MX05",
+            "MX06",
+            "MX08",
+            "MX09",
+            "MX10",
+            "MX11",
+            "MX12",
+            "MX13",
+            "MXTP-100",
+            "MXPC-100",
+            "AZ-P2108X",
+            "PD01",
+            "URBANWORXKIDSCAMERA",
+            "CYLOBTPRINTER",
+            "XOPOPPY",
+            "BQ01",
+            "EWTTOET-Z0499",
+            "BQ05",
+            "BQ95B",
+            "BQ95C",
+            "BQ95",
+            "BQ06B",
+            "BQ06",
+            "BQ07",
+            "BQ7A",
+            "BQ7B",
+            "BQ08",
+            "BQ96",
+            "MXW009",
+            "MXW010",
+            "EWTTOET-N3689",
+            "EWTTOET-N3687",
+            "KP-IM606",
+            "GV-MA211",
+            "X6",
+            "K06",
+            "MX02",
+            "MX03",
+            "MX07",
+            "MINIPRINTER",
+            "JL-BR22",
+            "BQ02",
+            "BQ03",
+            "BQ17"
+          ],
+          "manufacturer_data_suffixes": ["59"],
+          "manufacturer_data_lengths": [5, 7]
+        }
+      ],
+      "protocol_family": "v5x",
+      "papers": ["plain_384r", "tag_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [9000, 9000, 9000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "x16",
+      "name": "X16",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X16", "Audio Print", "A2", "A3"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [5000, 5000, 5000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "m2",
+      "name": "M2",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["M2"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [4500, 4500, 4500],
+      "chunk_size": 83,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "p4",
+      "name": "P4",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P4"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1624p_24pl", "a4sheet_1600r_1624p_24pl"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [17000, 17000, 17000],
+      "chunk_size": 512,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "p6",
+      "name": "P6",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P6"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [9500, 9500, 9500],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "p7",
+      "name": "P7",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P7"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "u1",
+      "name": "U1",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["U1"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [20000, 20000, 20000],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "x1",
+      "name": "X1",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X1"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_576r"],
+      "dpi": 200,
+      "speed": 40,
+      "heat": [8500, 8500, 8500],
+      "chunk_size": 183,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2
+    },
+    {
+      "model_no": "x5",
+      "name": "X5",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X5"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "x6",
+      "name": "X6",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X6"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [9000, 9000, 9000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "x7",
+      "name": "X7",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X7"]}],
+      "protocol_family": "legacy",
+      "encoding": "legacy_rle",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 10,
+      "heat": [7500, 7500, 7500],
+      "chunk_size": 123,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    },
+    {
+      "model_no": "x8",
+      "name": "X8",
+      "apps": ["com.frogtosea.tinyPrint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["X8"]}],
+      "protocol_family": "legacy",
+      "protocol_variant": "line_eight",
+      "encoding": "legacy_rle",
+      "papers": ["plain_1600r_1664p_64pl", "a4sheet_1600r_1664p_64pl"],
+      "dpi": 200,
+      "speed": 30,
+      "heat": [5000, 3500, 4000],
+      "chunk_size": 183,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "yt01_v5g",
+      "name": "YT01",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [
+        {
+          "exact_names": [
+            "YT01",
+            "YT02",
+            "MX01",
+            "MXPC-100",
+            "URBANWORXKIDSCAMERA",
+            "BQ01",
+            "BQ05",
+            "BQ95B",
+            "BQ95C",
+            "BQ95",
+            "BQ06B",
+            "BQ06",
+            "BQ07",
+            "BQ7A",
+            "BQ7B",
+            "BQ08",
+            "BQ96",
+            "EWTTOET-N3689",
+            "EWTTOET-N3687",
+            "X6",
+            "K06"
+          ]
+        }
+      ],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx07_v5g",
+      "name": "MX07",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX07"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [60, 80, 100],
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mx13_v5g",
+      "name": "MX13",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MX13", "XOPOPPY"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [60, 80, 100],
+      "density_control": "mx10",
+      "density_profile": "xopoppy",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "pd01_v5g",
+      "name": "PD01",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["PD01"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [100, 130, 150],
+      "density_control": "pd01",
+      "density_profile": "pd01_mx11",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "miniprinter_v5g",
+      "name": "MINIPRINTER",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MINIPRINTER", "JL-BR22"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [90, 110, 130],
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "bq02_v5g",
+      "name": "BQ02",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["BQ02", "BQ03", "BQ17"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density": [100, 150, 200],
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "mxw010_v5g",
+      "name": "MXW010",
+      "apps": ["com.fun.mxw", "com.bleem.liugm"],
+      "detection": [{"exact_names": ["MXW010"]}],
+      "protocol_family": "v5g",
+      "papers": ["default_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [10000, 10000, 15000],
+      "density_control": "mx10",
+      "density_profile": "mx10_control",
+      "chunk_size": 63,
+      "delay_ms": 6,
+      "one_length": 8,
+      "post_print_feed_count": 1
+    },
+    {
+      "model_no": "luck_a2",
+      "name": "A2",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PPA2_"]}],
+      "protocol_family": "luck_normal",
+      "papers": ["plain_384r", "tag_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [5000, 5000, 5000],
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_a2h",
+      "name": "A2H",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PPA2H_"]}],
+      "protocol_family": "luck_normal",
+      "papers": ["plain_576r", "tag_576r"],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [5000, 5000, 5000],
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_ppa2l",
+      "name": "PPA2L",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PPA2L_"]}],
+      "protocol_family": "luck_normal",
+      "protocol_variant": "lujiang_normal",
+      "papers": ["tag_384r", "plain_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [5000, 5000, 5000],
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_ppa2lh",
+      "name": "PPA2LH",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PPA2LH_"]}],
+      "protocol_family": "luck_normal",
+      "protocol_variant": "lujiang_normal_h",
+      "papers": ["tag_576r", "plain_576r"],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [5000, 5000, 5000],
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_a40",
+      "name": "A40",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A40_"]}],
+      "protocol_family": "luck_normal_a4",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_apa40",
+      "name": "APA40",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["APA40_", "APA42_", "APA43_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "lujiang_a4",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_apa41",
+      "name": "APA41",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["APA41_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "lujiang_a4",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 2, 5],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_a49h",
+      "name": "APA49H",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["APA49H_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "a49h",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm_300dpi",
+        "luck_a4_roll_56mm_300dpi",
+        "luck_a4_roll_77mm_300dpi",
+        "luck_a4_roll_107mm_300dpi",
+        "luck_a4_roll_148mm_300dpi",
+        "luck_a4_roll_210mm_300dpi",
+        "tag_2496r",
+        "blacktag_2496r",
+        "luck_a4_folder_a4_300dpi",
+        "luck_a4_folder_a5_300dpi",
+        "luck_a4_folder_letter_300dpi",
+        "luck_a4_folder_legal_300dpi",
+        "tattoo_2496r"
+      ],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 3, 5],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_itp05",
+      "name": "ITP05H",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [
+        {"prefixes": ["ITP05_"]},
+        {"prefixes": ["DP_ITP05_", "TPA46_", "DP_A4_", "DP-A4_", "DP_8038_"]}
+      ],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "a4_tattoo_64",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_itp06",
+      "name": "DYA49",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ITP06_"]}, {"prefixes": ["DP_ITP06_", "TPA46Pro_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "a4_tattoo_64_endline96",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 2, 5],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_apa46y",
+      "name": "APA46Y",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["APA46Y_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "a4_tattoo_64_endline96",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_apl86",
+      "name": "L86",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["APL86_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "apl86",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_apl86h",
+      "name": "APL86HL",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["APL86H_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "apl86",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm_300dpi",
+        "luck_a4_roll_56mm_300dpi",
+        "luck_a4_roll_77mm_300dpi",
+        "luck_a4_roll_107mm_300dpi",
+        "luck_a4_roll_148mm_300dpi",
+        "luck_a4_roll_210mm_300dpi",
+        "tag_2496r",
+        "blacktag_2496r",
+        "luck_a4_folder_a4_300dpi",
+        "luck_a4_folder_a5_300dpi",
+        "luck_a4_folder_letter_300dpi",
+        "luck_a4_folder_legal_300dpi",
+        "tattoo_2496r"
+      ],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_u8",
+      "name": "U8",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["U8_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "u8",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_d80",
+      "name": "D80",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [
+        {"prefixes": ["D80-", "D80_", "DP_D80_", "DP-D80_", "E80_", "CASA-01_"]},
+        {"prefixes": ["D80_"]}
+      ],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "d80",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_d80h",
+      "name": "DYD80H",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_D80H_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "d80h",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm_300dpi",
+        "luck_a4_roll_56mm_300dpi",
+        "luck_a4_roll_77mm_300dpi",
+        "luck_a4_roll_107mm_300dpi",
+        "luck_a4_roll_148mm_300dpi",
+        "luck_a4_roll_210mm_300dpi",
+        "tag_2496r",
+        "blacktag_2496r",
+        "luck_a4_folder_a4_300dpi",
+        "luck_a4_folder_a5_300dpi",
+        "luck_a4_folder_letter_300dpi",
+        "luck_a4_folder_legal_300dpi",
+        "tattoo_2496r"
+      ],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_a80h_way1",
+      "name": "A80H-HD",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_A80H_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "a80h_way1",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm_300dpi",
+        "luck_a4_roll_56mm_300dpi",
+        "luck_a4_roll_77mm_300dpi",
+        "luck_a4_roll_107mm_300dpi",
+        "luck_a4_roll_148mm_300dpi",
+        "luck_a4_roll_210mm_300dpi",
+        "tag_2496r",
+        "blacktag_2496r",
+        "luck_a4_folder_a4_300dpi",
+        "luck_a4_folder_a5_300dpi",
+        "luck_a4_folder_letter_300dpi",
+        "luck_a4_folder_legal_300dpi",
+        "tattoo_2496r"
+      ],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_qirui_q1",
+      "name": "QIRUI_Q1",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["QIRUI_Q1_"]}],
+      "protocol_family": "luck_normal",
+      "protocol_variant": "qirui_q1",
+      "papers": ["plain_384r", "tag_384r"],
+      "dpi": 200,
+      "speed": 0,
+      "heat": [5000, 5000, 5000],
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luck_qirui_q2",
+      "name": "QIRUI_Q2",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["QIRUI_Q2_"]}],
+      "protocol_family": "luck_normal",
+      "protocol_variant": "qirui_q2",
+      "papers": ["plain_576r", "tag_576r"],
+      "dpi": 300,
+      "speed": 0,
+      "heat": [5000, 5000, 5000],
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luckp_a41",
+      "name": "LuckP_A41",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LuckP_A41_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "luckp_a41",
+      "papers": [
+        "luck_a4_roll_210mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "tag_1616r",
+        "blacktag_1616r",
+        "luck_a4_folder_a4",
+        "tattoo_1616r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 7, 15],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "luckp_a42",
+      "name": "LuckP_A42",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LuckP_A42_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "luckp_a42",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_210mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "tag_1616r",
+        "blacktag_1616r",
+        "luck_a4_folder_a4",
+        "tattoo_1616r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 1, 2],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "eleph_tspl_p1",
+      "name": "P1",
+      "apps": ["com.sandu.JxPrinter"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P1_"]}],
+      "protocol_family": "eleph_tspl",
+      "protocol_variant": "p1",
+      "papers": ["tag_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "chunk_size": 1024,
+      "delay_ms": 0,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "toprint_tspl_p1",
+      "name": "P1",
+      "apps": ["com.fyhd.toprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P1"]}],
+      "protocol_family": "toprint_tspl",
+      "protocol_variant": "p1",
+      "papers": ["tag_384r", "plain_384r", "blacktag_384r"],
+      "dpi": 203,
+      "speed": 6,
+      "density": [6, 9, 13],
+      "chunk_size": 180,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "toprint_hprt_esc_zl1",
+      "name": "P2",
+      "apps": ["com.fyhd.toprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P2", "P5", "YHK"]}],
+      "protocol_family": "toprint_hprt_esc",
+      "protocol_variant": "zl1",
+      "papers": ["tag_384r", "plain_384r", "blacktag_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "printmaster_m110",
+      "name": "M108",
+      "apps": ["com.project.aimotech.printmaster"],
+      "detection": [
+        {
+          "exact_names": [
+            "M108",
+            "M108_Z",
+            "M108TA",
+            "M109",
+            "M105",
+            "M110",
+            "M110S",
+            "M110s",
+            "M110R",
+            "M110r"
+          ],
+          "prefixes": [
+            "Q042",
+            "Q045",
+            "Q061",
+            "Q062",
+            "Q194",
+            "Q431",
+            "Q437",
+            "Q120",
+            "Q524",
+            "Q593",
+            "Q043",
+            "Q317",
+            "M002",
+            "Q002",
+            "Q011",
+            "Q026",
+            "Q034",
+            "Q119",
+            "Q192",
+            "Q468"
+          ]
+        }
+      ],
+      "protocol_family": "phomemo_esc",
+      "protocol_variant": "printmaster_m110",
+      "papers": ["tag_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "chunk_size": 128,
+      "delay_ms": 20,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true
+    },
+    {
+      "model_no": "printmaster_m120",
+      "name": "M102",
+      "apps": ["com.project.aimotech.printmaster"],
+      "detection": [
+        {
+          "exact_names": ["M102", "M120"],
+          "prefixes": ["Q306", "Q481", "Q485", "Q009", "Q244", "Q451", "Q592"]
+        }
+      ],
+      "protocol_family": "phomemo_esc",
+      "protocol_variant": "printmaster_m120",
+      "papers": ["tag_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "chunk_size": 128,
+      "delay_ms": 20,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true
+    },
+    {
+      "model_no": "instaprint_ctp500_coreprint",
+      "name": "CorePrint",
+      "apps": ["com.bes.print.insta"],
+      "spaces": "preserve",
+      "detection": [
+        {
+          "exact_names": [
+            "CorePrint",
+            "Teal Printer",
+            "Purple Printer",
+            "B Pink Printer",
+            "Cherry Printer",
+            "Floral Printer",
+            "Check Printer",
+            "Smiley Printer",
+            "Stone Printer",
+            "P Pink Printer"
+          ],
+          "prefixes": [
+            "CorePrint",
+            "Teal Printer",
+            "Purple Printer",
+            "B Pink Printer",
+            "Cherry Printer",
+            "Floral Printer",
+            "Check Printer",
+            "Smiley Printer",
+            "Stone Printer",
+            "P Pink Printer",
+            "YHK",
+            "Black Printer"
+          ]
+        }
+      ],
+      "protocol_family": "instaprint_core",
+      "protocol_variant": "ctp500",
+      "papers": ["plain_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "density": [12, 15, 18],
+      "chunk_size": 180,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true
+    },
+    {
+      "model_no": "funny_lx_d",
+      "name": "LX-D01",
+      "apps": ["com.lailaixiong.funnyprint"],
+      "spaces": "preserve",
+      "detection": [
+        {
+          "exact_names": [
+            "LX-D01",
+            "LX-D02",
+            "LX-D2",
+            "LX-D3",
+            "LX-D4",
+            "LX-D5",
+            "LX-D6",
+            "LX-D7",
+            "LX-D8",
+            "LX-D9",
+            "LX-D03",
+            "LX-D04",
+            "LX-D05",
+            "LX-D06",
+            "LX-D07",
+            "LX-D08",
+            "LX-D09"
+          ]
+        }
+      ],
+      "protocol_family": "funny_lx",
+      "protocol_variant": "lx_d_direct",
+      "papers": ["plain_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "chunk_size": 100,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 0
+    },
+    {
+      "model_no": "orgstra_s001",
+      "name": "S001",
+      "apps": ["com.xinye.snaptag"],
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["S001"]}],
+      "protocol_family": "yk_astra_p1",
+      "protocol_variant": "s001",
+      "papers": [
+        "yk_snap_catalog_tag_14x40",
+        "yk_snap_catalog_plain_15",
+        "yk_snap_catalog_tag_14x22",
+        "yk_snap_catalog_tag_14x30",
+        "yk_snap_catalog_tag_12x40",
+        "yk_snap_catalog_tag_14x40_blue",
+        "yk_snap_catalog_tag_14x40_bubbles",
+        "yk_snap_catalog_tag_14x40_planet",
+        "yk_snap_catalog_tag_14x50",
+        "yk_snap_catalog_tag_12_5x74",
+        "yk_snap_catalog_s001_transparent_14x40",
+        "yk_s001_custom_plain_90r",
+        "yk_s001_custom_tag_90r",
+        "yk_s001_custom_blacktag_90r"
+      ],
+      "dpi": 203,
+      "speed": 25,
+      "density": [5, 9, 13],
+      "chunk_size": 128,
+      "delay_ms": 20,
+      "one_length": 320,
+      "post_print_feed_count": 2,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "luck_apa49",
+      "name": "E49",
+      "apps": ["com.dingdang.newprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["E49_"]}, {"prefixes": ["APA49_"]}],
+      "protocol_family": "luck_normal_a4",
+      "protocol_variant": "lujiang_a4",
+      "encoding": "luck_normal_compressed",
+      "papers": [
+        "luck_a4_roll_216mm",
+        "luck_a4_roll_56mm",
+        "luck_a4_roll_77mm",
+        "luck_a4_roll_107mm",
+        "luck_a4_roll_148mm",
+        "luck_a4_roll_210mm",
+        "tag_1648r",
+        "blacktag_1648r",
+        "luck_a4_folder_a4",
+        "luck_a4_folder_a5",
+        "luck_a4_folder_letter",
+        "luck_a4_folder_legal",
+        "tattoo_1648r"
+      ],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [10000, 10000, 10000],
+      "density": [0, 3, 5],
+      "chunk_size": 300,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "use_spp": true
+    },
+    {
+      "model_no": "toprint_hprt_esc_p11",
+      "name": "P11",
+      "apps": ["com.fyhd.toprint"],
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P11"]}],
+      "protocol_family": "toprint_hprt_esc",
+      "protocol_variant": "zl1",
+      "papers": ["toprint_p11_tag", "toprint_p11_black_mark"],
+      "dpi": 203,
+      "speed": 0,
+      "density": [0, 1, 2],
+      "chunk_size": 180,
+      "delay_ms": 10,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "xeasylabel_hp6_c",
+      "name": "HP6-C",
+      "apps": ["com.labelprinter.app"],
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["HP6-C"]}],
+      "protocol_family": "yk_astra_p1",
+      "protocol_variant": "xeasylabel_hp6_c",
+      "papers": ["xeasylabel_hp6_c_plain", "xeasylabel_hp6_c_tag"],
+      "dpi": 203,
+      "speed": 25,
+      "density": [5, 9, 13],
+      "chunk_size": 298,
+      "delay_ms": 20,
+      "one_length": 8,
+      "post_print_feed_count": 0,
+      "use_spp": true,
+      "can_print_label": true
+    },
+    {
+      "model_no": "funprint_v5x_gray_label",
+      "name": "BH03",
+      "apps": ["com.fun.mxw"],
+      "detection": [{"exact_names": ["BH03"]}],
+      "protocol_family": "v5x",
+      "protocol_variant": "gray_label",
+      "papers": ["plain_384r", "tag_384r"],
+      "dpi": 203,
+      "speed": 0,
+      "heat": [9000, 9000, 9000],
+      "chunk_size": 123,
+      "delay_ms": 4,
+      "one_length": 8,
+      "post_print_feed_count": 2,
+      "can_print_label": true
+    }
+  ],
+  "other_drivers": [
+    {
+      "model_no": "niimbot_d11",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["D11"], "prefixes": ["D11-", "D11_"]}]
+    },
+    {
+      "model_no": "niimbot_d11s",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["D11S"], "prefixes": ["D11S-", "D11S_"]}]
+    },
+    {
+      "model_no": "niimbot_d110",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["D110"], "prefixes": ["D110-", "D110_"]}]
+    },
+    {
+      "model_no": "phomemo_m02s",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M02S", "Mr.in_M02S"]}]
+    },
+    {
+      "model_no": "phomemo_m02",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M02", "M02C", "Mr.in", "Mr.in_M02"]}]
+    },
+    {
+      "model_no": "phomemo_m02x",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M02X", "M02D", "M02E", "MR2", "M02A", "KP-Q1"]}]
+    },
+    {
+      "model_no": "phomemo_t02",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["T02", "T02E", "Q02E", "C02E"]}]
+    },
+    {
+      "model_no": "phomemo_m02_pro",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M02 Pro", "M02PRO", "sandymaro"]}]
+    }
+  ],
+  "unsupported": [
+    {
+      "model_no": "unsupported_toprint_p3",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P3"]}]
+    },
+    {
+      "model_no": "unsupported_toprint_gt08",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GT08"]}]
+    },
+    {
+      "model_no": "unsupported_toprint_gw08",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GW08"]}]
+    },
+    {
+      "model_no": "unsupported_instaprint_ctp100lg_corelargeprint",
+      "spaces": "preserve",
+      "detection": [
+        {
+          "exact_names": ["CoreLargePrint", "Pro Printer"],
+          "prefixes": ["CoreLargePrint", "Pro Printer"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_instaprint_ctp800bd_label",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["Label Printer"], "prefixes": ["Label Printer"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_p12_family_p12",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["P12"], "prefixes": ["P12"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_p12_family_p12_pro",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["P12 Pro"], "prefixes": ["P12 Pro", "P12PRO"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_p12_family_a30",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["A30"], "prefixes": ["A30"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m03_family_m03",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M03"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m03_family_m200",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M200"], "prefixes": ["M200"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m03_family_m250",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M250"], "prefixes": ["M250"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m03_family_m221",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M221"], "prefixes": ["M221"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m03_family_m260",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M260"], "prefixes": ["M260"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m04_family_m04s",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M04S"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m04_family_m04as",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M04AS"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_d_family_d30",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["D30"], "prefixes": ["D30"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_d_family_d35",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["D35"], "prefixes": ["D35"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_d_family_d50",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["D50"], "prefixes": ["D50"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_d_family_q30",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["Q30"], "prefixes": ["Q30"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_d_family_q30s",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["Q30S"], "prefixes": ["Q30S"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_p3100_family",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["P3100", "P3100D", "P3100J", "P3100DJ"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m02h_family",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M02PRE", "M02S-H", "M02H"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_m02l_family",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M02X/L", "M02L"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_q02_family",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["Q02"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_y02_family",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["Y02C", "Y02S"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_pm241_family_pm_241_bt",
+      "spaces": "trim",
+      "detection": [{"prefixes": ["PM-241-BT"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_pm241_family_pm241",
+      "spaces": "trim",
+      "detection": [{"prefixes": ["PM241", "PM 241"]}]
+    },
+    {
+      "model_no": "unsupported_lp100_family_lp100",
+      "detection": [{"exact_names": ["LP100"]}]
+    },
+    {
+      "model_no": "unsupported_lp100_family_lp220",
+      "detection": [{"exact_names": ["LP220"]}]
+    },
+    {
+      "model_no": "unsupported_lp100_family_ly100_ble",
+      "detection": [{"exact_names": ["LY100_BLE"]}]
+    },
+    {
+      "model_no": "unsupported_lp100s_family_lp100s",
+      "detection": [{"exact_names": ["LP100S"]}]
+    },
+    {
+      "model_no": "unsupported_lp100s_family_lp220s",
+      "detection": [{"exact_names": ["LP220S"]}]
+    },
+    {
+      "model_no": "unsupported_p100_family_p100",
+      "detection": [{"exact_names": ["P100"]}]
+    },
+    {
+      "model_no": "unsupported_p100_family_mp100",
+      "detection": [{"exact_names": ["MP100"]}]
+    },
+    {
+      "model_no": "unsupported_p100_family_mp200",
+      "detection": [{"exact_names": ["MP200"]}]
+    },
+    {
+      "model_no": "unsupported_p100_family_mp220",
+      "detection": [{"exact_names": ["MP220"]}]
+    },
+    {
+      "model_no": "unsupported_p100_family_yintibao_v5",
+      "detection": [{"exact_names": ["YINTIBAO-V5"]}]
+    },
+    {
+      "model_no": "unsupported_p100_family_aeq918n4",
+      "detection": [{"exact_names": ["AEQ918N4"]}]
+    },
+    {
+      "model_no": "unsupported_p100s_family_p100s",
+      "detection": [{"exact_names": ["P100S"]}]
+    },
+    {
+      "model_no": "unsupported_p100s_family_mp100s",
+      "detection": [{"exact_names": ["MP100S"]}]
+    },
+    {
+      "model_no": "unsupported_p100s_family_mp200s",
+      "detection": [{"exact_names": ["MP200S"]}]
+    },
+    {
+      "model_no": "unsupported_p100s_family_mp220s",
+      "detection": [{"exact_names": ["MP220S"]}]
+    },
+    {
+      "model_no": "unsupported_p100s_family_yintibao_v5pro",
+      "detection": [{"exact_names": ["YINTIBAO-V5PRO"]}]
+    },
+    {
+      "model_no": "unsupported_p3_family_mp300",
+      "detection": [{"exact_names": ["MP300"]}]
+    },
+    {"model_no": "unsupported_p3s_family_p3s", "detection": [{"exact_names": ["P3S"]}]},
+    {
+      "model_no": "unsupported_p3s_family_mp300s",
+      "detection": [{"exact_names": ["MP300S"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_m08f",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M08F"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_tp81",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["TP81"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_tp84",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["TP84"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_tp85",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["TP85"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_tp86",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["TP86"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_tp87",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["TP87"]}]
+    },
+    {
+      "model_no": "unsupported_m08f_family_tp88",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["TP88"]}]
+    },
+    {
+      "model_no": "unsupported_m832_family_m832",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M832"]}]
+    },
+    {
+      "model_no": "unsupported_m832_family_m836",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["M836"]}]
+    },
+    {
+      "model_no": "unsupported_q302_family_q302",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["Q302"]}]
+    },
+    {
+      "model_no": "unsupported_q302_family_q580",
+      "spaces": "trim",
+      "detection": [{"exact_names": ["Q580"]}]
+    },
+    {
+      "model_no": "unsupported_todo_v10g_mxw_a4",
+      "detection": [{"exact_names": ["MXW-A4"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v10_jxprinter",
+      "detection": [{"exact_names": ["JXPRINTER"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v10_printer",
+      "detection": [{"exact_names": ["PRINTER"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v8s_other_baypage",
+      "detection": [{"prefixes": ["BAYPAGE"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v8s_other_yintibao_v8s",
+      "detection": [{"prefixes": ["YINTIBAO-V8S"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v8pro_jx400r06p",
+      "detection": [{"prefixes": ["JX400R06P"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v8_jx400r",
+      "detection": [{"prefixes": ["JX400R"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v6_yintibao",
+      "detection": [{"exact_names": ["YINTIBAO"]}]
+    },
+    {
+      "model_no": "unsupported_todo_ibleem_v6_papergo",
+      "detection": [{"exact_names": ["PAPERGO"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b1",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B1"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b1_pro",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B1 Pro"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b18",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B18"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b18s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B18S"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b21",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B21"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b21_c2b",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B21-C2B"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b21_l2b",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B21-L2B"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b21s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B21S"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b21s_c2b",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B21S-C2B"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b21_pro",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B21_Pro"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b24",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B24"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b3s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B3S"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_b3s_p",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["B3S_P"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_d101",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D101"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_d11_h",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D11_H"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_d110_m",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D110_M"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_hi_d110",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Hi-D110"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_hi_nb_d11",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Hi-NB-D11"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_jcb3s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["JCB3S"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_m2_h",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["M2_H"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_n1",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["N1"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_s6",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["S6"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_mpl11",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["MPL11_", "D11s_", "FICHERO_5836", "MULLER_6473"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_hanyin_al200",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["AL200-"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_hanyin_al2",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["AL2_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_hanyin_rpp02n",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["RPP02N"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_normal_d12",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D12_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_normal_c2",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PPC2_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_normal_c3",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["LPC3_", "DP_ITP07_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_normal_c16",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["MPC16_", "15P3Pro_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_a4_d82",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D82_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_a4_d82s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D82S_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_a4_d83",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D83_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_a4_a10",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["A10_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_aiyin_a4_fichero_6181",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["FICHERO_6181"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_d400",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D400_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_y810bt",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Y810BT-"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_qr380a",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["QR380A_", "QR380A-"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_tb41",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["TB41_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_qr_386a",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["QR_386A_", "QR-386A-"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_itpp941",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ITPP941_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_p80s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["P80S-"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_sheetlabel_itpp130b",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["ITPP130B-"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_itp05n",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_ITP05N_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_itp06n",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_ITP06N_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_pcps_d80",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PCPS_D80_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_dp_a80",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_A80_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_dp_a80s",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_A80S_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_dp_a80w",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["DP_A80W_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_pd_a4",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["PD_A4"]}]
+    },
+    {
+      "model_no": "unsupported_todo_luck_unfinished_branches_gd_88",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["GD-88_"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_d61",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D61"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_d41",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D41"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_dxx",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Dxx"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_fust",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Fust"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_d11_pro",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["D11_Pro"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_betty",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["Betty"]}]
+    },
+    {
+      "model_no": "unsupported_todo_niimbot_candidates_s6_p",
+      "spaces": "preserve",
+      "detection": [{"prefixes": ["S6_P"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m3_series",
+      "detection": [{"exact_names": ["BMW-M3", "YCN-M3"], "prefixes": ["BMW-M3", "YCN-M3"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m8_series",
+      "detection": [{"exact_names": ["M8", "D68", "D80"], "prefixes": ["M8", "D68", "D80"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m110_series",
+      "detection": [
+        {
+          "exact_names": ["M110C", "M110SA", "111", "A42"],
+          "prefixes": ["Q199", "Q450", "Q467", "Q522"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_m120_series",
+      "detection": [
+        {
+          "exact_names": ["M120C", "M126", "M8-BK"],
+          "prefixes": ["Q158", "Q193", "Q038", "Q274"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_m150_series",
+      "detection": [
+        {
+          "exact_names": ["M150", "M100", "M160"],
+          "prefixes": ["Q377", "Q424", "Q448", "Q378", "Q449"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_m200_series",
+      "detection": [
+        {
+          "exact_names": [
+            "M200",
+            "M206",
+            "M208",
+            "M209",
+            "M220",
+            "M220S",
+            "M220C",
+            "M219",
+            "M200C",
+            "M221",
+            "M250",
+            "M260",
+            "M220A",
+            "M320",
+            "M321",
+            "A43",
+            "A431"
+          ],
+          "prefixes": [
+            "Q006",
+            "Q086",
+            "Q104",
+            "Q121",
+            "Q156",
+            "Q452",
+            "Q017",
+            "Q053",
+            "Q305",
+            "Q054",
+            "Q155",
+            "Q058",
+            "Q198",
+            "Q453",
+            "Q584",
+            "Q057",
+            "Q157",
+            "Q197",
+            "Q218",
+            "Q420",
+            "Q421",
+            "Q454",
+            "Q523",
+            "Q525",
+            "Q526",
+            "Q554",
+            "Q555",
+            "Q632",
+            "Q633"
+          ]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_m210_series",
+      "detection": [{"exact_names": ["M210"], "prefixes": ["YCN-M210"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m330_series",
+      "detection": [{"exact_names": ["M330", "M332"], "prefixes": ["Q464", "Q465"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m400_series",
+      "detection": [{"exact_names": ["M420", "M421"], "prefixes": ["Q380", "Q379"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_b246d_series",
+      "detection": [
+        {
+          "exact_names": ["B246D"],
+          "prefixes": ["Q027", "Q081", "Q100", "Q101", "Q102", "Q103"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_e600s_series",
+      "detection": [
+        {
+          "exact_names": ["E600S", "E6000", "E8000", "QT-800"],
+          "prefixes": ["Q019", "Q023", "Q447", "Q497", "Q296", "Q314", "Q625"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_e9000_series",
+      "detection": [{"exact_names": ["E9000", "E93", "E9000Pro"], "prefixes": ["Q402", "Q477"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_e50_series",
+      "detection": [{"exact_names": ["E50", "E50Pro"], "prefixes": ["Q575", "Q458"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_d30_series",
+      "detection": [
+        {
+          "exact_names": [
+            "D30",
+            "D30S",
+            "D30S New",
+            "D30S Pro",
+            "D30N",
+            "D30Pro",
+            "D20",
+            "D35",
+            "D10",
+            "D30AT",
+            "CNL-D35"
+          ],
+          "prefixes": [
+            "MIHP",
+            "Q018",
+            "Q040",
+            "Q046",
+            "Q050",
+            "Q069",
+            "Q092",
+            "Q093",
+            "Q107",
+            "Q109",
+            "Q110",
+            "Q138",
+            "Q159",
+            "Q162",
+            "Q172",
+            "Q189",
+            "Q223",
+            "Q455",
+            "Q036",
+            "Q048",
+            "Q097",
+            "Q111",
+            "Q125",
+            "Q149",
+            "Q150",
+            "Q183",
+            "Q543",
+            "Q601",
+            "Q628",
+            "Q586",
+            "Q049",
+            "Q099",
+            "Q135",
+            "Q168",
+            "Q152",
+            "Q126",
+            "Q139",
+            "Q587",
+            "Q222"
+          ]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_q30_series",
+      "detection": [
+        {
+          "exact_names": ["Q30", "Q31", "Q32", "Q30S", "D31", "D32", "A10", "CNL-D32"],
+          "prefixes": [
+            "Q082",
+            "Q130",
+            "Q190",
+            "Q224",
+            "Q591",
+            "Q179",
+            "Q205",
+            "Q226",
+            "Q191",
+            "Q227",
+            "Q163",
+            "Q169",
+            "Q225",
+            "Q269",
+            "Q268",
+            "Q582",
+            "Q588"
+          ]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_d50_series",
+      "detection": [{"exact_names": ["D50", "P50"], "prefixes": ["Q083", "Q136", "Q518", "Q264"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_p15_series",
+      "detection": [{"exact_names": ["P15"], "prefixes": ["Q295"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_f12_series",
+      "detection": [{"exact_names": ["F12"], "prefixes": ["Q408", "Q643", "Q644"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_a30_series",
+      "detection": [{"exact_names": ["A30"], "prefixes": ["Q294", "Q295", "Q574"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_p5100_series",
+      "detection": [{"exact_names": ["P5100"], "prefixes": ["Q007"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_p1000_series",
+      "detection": [{"exact_names": ["P1000"], "prefixes": ["Q004", "Q030", "Q031", "Q035", "Q079"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_p12_series",
+      "detection": [
+        {
+          "exact_names": ["P12", "P12Pro"],
+          "prefixes": ["Q037", "Q090", "Q091", "Q094", "Q112", "Q129", "Q245", "Q113", "Q534"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_d1600_series",
+      "detection": [{"exact_names": ["D1600", "D1600D"], "prefixes": ["Q175", "Q176"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m960_series",
+      "detection": [{"exact_names": ["M960", "M960D"], "prefixes": ["Q186", "Q187"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_p3200_series",
+      "detection": [{"exact_names": ["P3200", "P3200D"], "prefixes": ["Q173", "Q174"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_p3100_series",
+      "detection": [{"exact_names": ["P3100D", "P3100DJ"], "prefixes": ["Q032", "Q051", "Q133"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_d480_series",
+      "detection": [
+        {
+          "exact_names": ["D480", "D480BT", "D480BT PRO"],
+          "prefixes": ["Q215", "Q486", "Q360", "Q407"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_p780_series",
+      "detection": [
+        {
+          "exact_names": ["P780", "P780BT", "P780BT PRO", "P24", "P580"],
+          "prefixes": ["Q217", "Q419", "Q373", "Q393"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_printmaster_d680_series",
+      "detection": [{"exact_names": ["D680", "D680BT"], "prefixes": ["Q216"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_m950_series",
+      "detection": [{"exact_names": ["M950"], "prefixes": ["Q311", "Q405"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_lt12_series",
+      "detection": [{"exact_names": ["LT12", "LT-110H"], "prefixes": ["Q309", "Q396", "Q445"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_lm1600_series",
+      "detection": [{"exact_names": ["LM1600", "LM2800"], "prefixes": ["Q310", "Q404", "Q444"]}]
+    },
+    {
+      "model_no": "unsupported_printmaster_pm201_series",
+      "detection": [{"exact_names": ["PM-201"], "prefixes": ["PM-201"]}]
+    },
+    {
+      "model_no": "unsupported_funny_lx_default",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["LX-D02-TEST", "ITW14302", "SWS-PT1", "AH-M2"]}]
+    },
+    {
+      "model_no": "unsupported_funny_lx_type1",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["TD-11308", "T02", "ZH-P06", "LX-D002"]}]
+    },
+    {
+      "model_no": "unsupported_funny_lx_zero_padded",
+      "spaces": "preserve",
+      "detection": [
+        {
+          "exact_names": ["LX-D003", "LX-D004", "LX-D005", "LX-D006", "LX-D007", "LX-D008", "LX-D009"]
+        }
+      ]
+    },
+    {
+      "model_no": "unsupported_funny_lx_tb_multiprint",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["DL-P01"], "prefixes": ["DL-T01", "LX-D05-PRO"]}]
+    },
+    {
+      "model_no": "unsupported_funny_lx_dl_t1",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["DL-T1"]}]
+    },
+    {
+      "model_no": "unsupported_funny_lx_p01",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["LX-P01"]}]
+    },
+    {
+      "model_no": "unsupported_funny_m2_a80_spp",
+      "spaces": "preserve",
+      "detection": [{"exact_names": ["A80", "A80H"]}]
+    },
+    {
+      "model_no": "unsupported_dck_c21",
+      "detection": [{"exact_names": ["C21", "D1", "D2", "E2", "NEWSMY"]}]
+    },
+    {
+      "model_no": "unsupported_phomemo_printmaster_redirect",
+      "spaces": "trim",
+      "detection": [{"prefixes": ["M110", "M120", "M220"]}]
+    }
+  ]
+}

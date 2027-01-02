@@ -1,83 +1,43 @@
-# TiMini-Print catalog synchronization
+# Printers from TiMini-Print
 
-CatLabel's generic printer logic is derived from
-[TiMini-Print](https://github.com/Dejniel/TiMini-Print), licensed under
-Apache-2.0. The checked-in catalog snapshot is pinned to:
+CatLabel's generic printer driver is derived from
+[TiMini-Print](https://github.com/Dejniel/TiMini-Print), licensed under Apache-2.0. Its
+list of printers began as the one of release `v0.8.1`
+(`f676917257b5d1f869e0f13beff03785258e2a2e`) and is now kept here by hand. The changes
+since then are listed in [upstream-parity.md](upstream-parity.md).
 
-- release: `v0.8.1`
-- commit: `f676917257b5d1f869e0f13beff03785258e2a2e`
-- source date: 2026-09-18
+## The catalogue
 
-The publisher accepts a separate local upstream clone; its selected tag must
-already be fetched. Run from the CatLabel checkout, passing that clone's path:
+`catlabel/vendors/generic/data/catalog.json` holds everything that the generic driver
+knows about its printers. `catlabel/vendors/generic/models.py` reads it at the first use.
 
-```powershell
-bin\pixi.exe run --environment default --locked python tools\sync_timiniprint_catalog.py v0.8.1 --repository-path C:\path\to\TiMini-Print
-```
+| Part | Contents |
+| --- | --- |
+| `apps` | The names of the apps that the printers are sold with. |
+| `papers` | Printable and physical width in dots, padding, paper type, and for some labels the height and the turn. The first paper of a model is its default. |
+| `models` | The printers that can be used. |
+| `other_drivers` | Names that belong to the Niimbot and Phomemo drivers. |
+| `unsupported` | Names of printers that CatLabel cannot drive. |
 
-The generated `catalog_snapshot.json` contains all five catalogs and their exact
-repository, revision, peeled commit, license and source-file mapping. All sources
-are acquired and validated before one atomic replacement. Individual legacy
-files, including `catalog_source.json`, remain historical fallback data. Default
-registry loads prefer the bundle; invalid bundles fail closed. Explicit custom
-catalog paths retain the legacy loading API.
+A model has these fields. Those marked with a star can be left out.
 
-The parser accepts both v0.7.3 and v0.8.1 detection schemas, origin IDs, marketing
-names, whitespace modes and ambiguity groups. Preset height and rotation metadata
-are retained and applied by the generic image pipeline: clockwise preset rotation,
-width normalization/padding, then height fitting and centering. User rotation is
-applied before these preset transforms. The bundle is now the released v0.8.1
-snapshot. Source-backed fixtures and Linux socket tests establish local protocol
-compatibility; they do not establish physical output.
+| Field | Meaning |
+| --- | --- |
+| `model_no`, `name`, `apps` | Its key, its name for people, and the apps that know it. |
+| `detection` | Rules with exact names and beginnings of names, and if needed the end of the address or of the manufacturer's data. |
+| `spaces`* | `remove` (default), `trim` or `preserve` the spaces of an advertised name before comparing. |
+| `protocol_family`, `protocol_variant`*, `encoding`* | Which commands it understands. |
+| `dpi`, `papers` | Its resolution and its keys from `papers`. |
+| `speed`, `max_speed`* | The normal and the highest motor speed. |
+| `heat`*, `density`* | Values for light, normal and dark. |
+| `density_control`, `density_profile`* | How a V5G printer lowers its density when it gets warm. |
+| `chunk_size`, `delay_ms` | The size of each Bluetooth write and the pause after it. |
+| `one_length`, `post_print_feed_count`, `a4xii`*, `can_print_label`*, `use_spp`* | Details of the legacy commands, and whether it prefers Bluetooth Classic. |
 
-## Catalog and protocol scope
-
-- The complete upstream model, unsupported-model, profile, paper-preset, and
-  origin-app data snapshot: 145 upstream supported records, 165 upstream
-  unsupported records, and 129 profiles, 51 paper presets and 12 origins.
-- Executable generic families include Tiny,
-  Tiny-prefixed, Luck (including PPA2L/PPA2LH), V5G, V5X, V5C,
-  Eleph/TSPL, ToPrint/HPRT ESC, ToPrint/TSPL, Instaprint Core, Funny LX and YK Astra P1 (Orgstra S001 and
-  XEasyLabel HP6-C).
-- Source-backed detection by exact name, prefix and advertisement, with
-  unsupported-model vetoes and no marketing-name guessing.
-- Tiny `line_eight`, `professional`, `esc_star`, and `esc_star_eight` packet
-  variants; paper width, render width, left padding, paper mode, and A4 sheet
-  maximum-height behavior.
-- Source-compatible paper layout, including centering 90-pixel render surfaces
-  inside 96-pixel printheads before byte packing.
-- Corrected V5G density encoding and job wrapper/feed ordering, plus an atomic
-  temperature query used by the adaptive density runtime.
-- V5G/V5X/V5C BLE profiles in the device layer, including V5X bulk pacing.
-- Explicit printing-runtime ownership, notification consumption, and passive
-  V5X completion waits without status queries that may move paper.
-- Stateless protocol jobs and a shared payload/step representation.
-- A printing-layer step executor for ordered send/query/wait plans, Classic
-  SPP request/reply reads (including Windows WinRT), and atomic BLE
-  write/notification queries.
-- Lujiang runtime capability probing and interleaved query/reply execution for
-  PPA2L/PPA2LH, including mono fallback and PPA2LH grayscale-level handling.
-- Funny LX BLE verification, CRC challenge, notification-driven packet resend,
-  transfer-ready/footer waits, and adaptive packet pacing.
-- Upstream's pure-Python LZO1X encoder, removing the native `python-lzo`
-  dependency from Windows installation.
-- Pillow's flattened-pixel API, with compatibility fallback for older Pillow,
-  so rasterization no longer relies on the deprecated `Image.getdata()` path.
-
-## Deliberately not advertised by the generic backend
-
-- Upstream Niimbot and Phomemo ESC records (12 records): CatLabel maintains
-  separate Niimbot and Phomemo vendor backends, so importing the generic copies
-  would create conflicting ownership.
-
-Those records remain in the pinned source data for auditability but are filtered
-from the executable registry. Unknown, ambiguous, unsupported, and deferred
-devices resolve to CatLabel's generic sentinel, which never prints. This is
-intentional: a smaller truthful support list is safer than selecting an incorrect wire
-protocol. A scan lists such devices under `unrecognized`, and the user can say which
-model they are.
-
-Names that several printers share are described in
+An entry does not establish that a printer works on paper. Unknown and ambiguous devices
+resolve to CatLabel's generic entry, which never prints. A short truthful list is safer
+than the commands of another printer. A scan lists such devices under `unrecognized`, and
+the user can say which model they are. Names that several printers share are described in
 [upstream-parity.md](upstream-parity.md#names-and-connections).
 
 ## Comparing with upstream
@@ -100,43 +60,13 @@ listed printers, `--update` records their new state; additions and removals stay
 To compare with a newer upstream, change the commit there and explain what the
 comparison then reports.
 
-## Future synchronization checklist
+## Taking over changes from upstream
 
-1. Fetch the upstream tag and review commits since the revision recorded in
-   the active bundle's `source` metadata, or `catalog_source.json` for legacy data.
-2. Regenerate the catalog and inspect the source commit recorded by the tool.
-3. Add protocol fixtures and runtime tests before enabling a new family or
-   runtime-dependent variant.
-4. Move the commit in `checks/upstream-differences.json` and review what changes.
-5. Verify the layer rules in [architecture.md](architecture.md).
-6. Run the full backend test suite and an application import smoke test.
-
-## Four-file upstream catalogs
-
-TiMini-Print v0.9.1 removes its unsupported-model file. The publisher emits a
-schema-2 candidate for that generation: four unchanged upstream catalogs plus a
-separate detection policy containing the previous veto records, original source
-provenance, origins and a canonical SHA-256 digest. Removing an upstream file
-does not remove CatLabel's detection vetoes.
-
-Generate a candidate separately from the active bundle:
-
-```sh
-.venv/bin/python -m tools.sync_timiniprint_catalog v0.9.1 \
-  --repository-path /path/to/TiMini-Print \
-  --policy-snapshot catlabel/vendors/generic/data/catalog_snapshot.json \
-  --output check-results/upstream-candidate.json
-```
-
-All acquisition, policy and schema validation completes before atomic publication.
-Schema 1 retains its original API and strict Luck overlay pin. Schema 2 skips that
-older overlay, preserves detection constraints and defers models with unsupported
-protocol variants, encodings or raster offsets. Manufacturer-filtered detections
-require advertisement payload bytes; a MAC suffix is not a substitute. API scan
-results encode those bytes as hexadecimal.
-
-The checked-in active bundle remains v0.8.1 with selected corrections listed in
-[upstream-parity.md](upstream-parity.md). In particular, ordinary V5G capabilities
-are narrowed to monochrome and BH03 uses its separate gray-label recipe. A
-candidate import does not establish physical printer support. The enabled
-registry continues to require matching local encoders, runtimes and geometry.
+1. Fetch the new release and read its commits since the one in
+   `checks/upstream-differences.json`.
+2. Put the new commit there and run the comparison. It reports new names, models whose
+   output differs, and accepted differences that are gone.
+3. Change `catalog.json` by hand for the models that CatLabel should follow. A new family
+   or a variant that depends on replies needs its encoder, its runtime and tests first.
+4. Record what was taken over, and what was left out and why.
+5. Check the layer rules in [architecture.md](architecture.md) and run the full checks.

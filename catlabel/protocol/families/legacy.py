@@ -73,7 +73,7 @@ def _line_commands(
     return (
         blackening_cmd(request.blackening, family)
         + energy_cmd(request.energy, family)
-        + print_mode_cmd(request.is_text, family)
+        + print_mode_cmd(family)
         + motor_speed_cmd(request.speed, family)
         + build_line_packets(
             pixels,
@@ -188,7 +188,7 @@ def _build_esc_star_job(request: PrintJobRequest, *, eight: bool) -> bytes:
         output += b"\x1b@"
     output += b"\x12#"
     output += bytes([_esc_star_energy_byte(request.energy)])
-    output += print_mode_cmd(request.is_text, request.protocol_family)
+    output += print_mode_cmd(request.protocol_family)
     output += _esc_star_24dot_payload(request)
     if request.ends_media_page:
         output += _esc_star_feed_commands(final_feed)

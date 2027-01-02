@@ -33,53 +33,16 @@ from ..base import BasePrinterClient
 from .models import PaperPreset, PrinterModelRegistry
 
 
-def _image_density_levels(model) -> Mapping[str, object] | None:
-    density = getattr(model, "runtime_density", None) or getattr(
-        model, "profile_density", None
-    )
-    if not isinstance(density, Mapping):
-        return None
-    image = density.get("image")
-    return image if isinstance(image, Mapping) else None
-
-
 def _blackening_level_for_density(
-    density: int,
-    levels: Mapping[str, object] | None,
+    density: int, levels: tuple[int, int, int] | None
 ) -> int:
-    """Map a raw V5G density override back to upstream's five levels."""
-
-    if levels is None:
-        low, middle, high = 50, 100, 150
-    else:
-        low = _density_level_value(levels, "low", 50)
-        middle = _density_level_value(levels, "middle", low)
-        high = _density_level_value(levels, "high", middle)
-
-    value = int(density)
-    if value == middle:
+    """Map a raw V5G density back to upstream's five levels."""
+    low, middle, high = levels or (50, 100, 150)
+    if density == middle:
         return 3
-    if value < middle:
-        return 1 if value <= low else 2
-    return 5 if value >= high else 4
-
-
-def _density_level_value(
-    levels: Mapping[str, object],
-    name: str,
-    default: int,
-) -> int:
-    value = levels.get(name, default)
-    if not isinstance(value, (int, float, str, bytes, bytearray)):
-        raise ValueError(
-            f"Invalid image density level {name!r}: expected a numeric value"
-        )
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise ValueError(
-            f"Invalid image density level {name!r}: {value!r} is not an integer"
-        ) from exc
+    if density < middle:
+        return 1 if density <= low else 2
+    return 5 if density >= high else 4
 
 
 def _chosen_density(capability: Mapping[str, Any], saved: int | None) -> int | None:
@@ -308,7 +271,7 @@ class GenericClient(BasePrinterClient):
             (paper for paper in papers if chosen and paper.key == chosen),
             next(
                 (paper for paper in papers if mode and paper.paper_mode == mode),
-                self.model.paper_preset(),
+                papers[0],
             ),
         )
 
@@ -418,9 +381,7 @@ class GenericClient(BasePrinterClient):
 
         density = _chosen_density(caps.get("density") or {}, saved)
         if protocol_family is ProtocolFamily.V5G and density is not None:
-            level = _blackening_level_for_density(
-                density, _image_density_levels(self.model)
-            )
+            level = _blackening_level_for_density(density, self.model.density)
             return level, self.model.heat_at(level), density
         level = 3 if density is None else density
         if get_protocol_behavior(protocol_family).print_controls is not None:
@@ -461,10 +422,7 @@ class GenericClient(BasePrinterClient):
         protocol_variant = self.model.protocol_variant
 
         hardware_default_speed = int(
-            self.hardware_info.get(
-                "default_speed", getattr(self.model, "img_print_speed", 0)
-            )
-            or 0
+            self.hardware_info.get("default_speed", self.model.img_print_speed) or 0
         )
         caps = self.hardware_info.get("capabilities") or {}
         max_allowed_speed = max(
@@ -495,21 +453,6 @@ class GenericClient(BasePrinterClient):
             else self.settings.feed_lines
         )
 
-        delay_ms = getattr(
-            self.model, "interval_ms", getattr(self.model, "delay_ms", 4)
-        )
-        try:
-            delay_ms = int(delay_ms or 4)
-        except (TypeError, ValueError):
-            delay_ms = 4
-
-        try:
-            mtu = int(getattr(self.model, "img_mtu", 128) or 128)
-        except (TypeError, ValueError):
-            mtu = 128
-        if mtu <= 0:
-            mtu = 128
-
         runtime_controller = runtime_controller_for_device(
             self.model,
             protocol_family=protocol_family,
@@ -520,8 +463,8 @@ class GenericClient(BasePrinterClient):
         if connection is None:
             connection = _GenericBackendConnection(
                 self.backend,
-                chunk_size=mtu,
-                delay_ms=delay_ms,
+                chunk_size=self.model.img_mtu,
+                delay_ms=self.model.interval_ms or 4,
                 reporter=self.reporter,
             )
             self._runtime_connection = connection
@@ -600,7 +543,6 @@ class GenericClient(BasePrinterClient):
                     build_raster_job(
                         model=self.model,
                         raster_set=RasterSet.from_single(raster),
-                        is_text=False,
                         speed=use_speed,
                         energy=use_energy,
                         density=use_density,

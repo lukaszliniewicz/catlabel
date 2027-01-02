@@ -42,7 +42,6 @@ def _request(
     return PrintJobRequest(
         raster_set=RasterSet.from_single(RasterBuffer([1] * 8, 8, PixelFormat.BW1)),
         image_pipeline=RECIPE.default_image_pipeline,
-        is_text=False,
         speed=speed,
         energy=10000,
         blackening=3,

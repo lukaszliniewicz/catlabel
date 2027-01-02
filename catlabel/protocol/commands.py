@@ -19,10 +19,9 @@ def energy_cmd(energy: int, protocol_family: ProtocolFamily | str) -> bytes:
     return make_packet(0xAF, payload, protocol_family)
 
 
-def print_mode_cmd(is_text: bool, protocol_family: ProtocolFamily | str) -> bytes:
-    """Build the print mode command packet (text vs image)."""
-    payload = bytes([1 if is_text else 0])
-    return make_packet(0xBE, payload, protocol_family)
+def print_mode_cmd(protocol_family: ProtocolFamily | str) -> bytes:
+    """Ask for a picture. One instead of zero would announce text."""
+    return make_packet(0xBE, b"\x00", protocol_family)
 
 
 def motor_speed_cmd(speed: int, protocol_family: ProtocolFamily | str) -> bytes:
