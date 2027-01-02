@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -13,8 +14,8 @@ from unittest import mock
 
 from fastapi import HTTPException
 
-from catlabel.api import routes_ai
 from catlabel.core.models import AIModelConfig, AIProvider
+from catlabel.services import ai_chat
 
 
 class OptionalAITests(unittest.TestCase):
@@ -58,25 +59,23 @@ assert "google.cloud.aiplatform" not in sys.modules
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_sdk_fails_before_context_or_provider_work(self) -> None:
-        from catlabel.core import database
-        from catlabel.services import agent_context
-
-        self.assertIsNotNone(database.engine)
-        request = routes_ai.ChatRequest(messages=[], canvas_state={})
+        request = ai_chat.ChatRequest(messages=[], canvas_state={})
         with (
-            mock.patch.object(agent_context, "build_agent_context") as context,
+            mock.patch.object(ai_chat, "build_agent_context") as context,
             mock.patch.object(
-                routes_ai.importlib,
+                ai_chat.importlib,
                 "import_module",
                 side_effect=ModuleNotFoundError("missing"),
             ),
             self.assertRaises(HTTPException) as caught,
         ):
-            routes_ai._chat_with_provider(
-                request,
-                AIProvider(name="fixture", provider="openai"),
-                AIModelConfig(provider_id=1, model_name="fixture"),
-                (),
+            asyncio.run(
+                ai_chat.chat(
+                    request,
+                    AIProvider(name="fixture", provider="openai"),
+                    AIModelConfig(provider_id=1, model_name="fixture"),
+                    (),
+                )
             )
         self.assertEqual(caught.exception.status_code, 503)
         detail = cast(object, caught.exception.detail)

@@ -13,6 +13,7 @@
         "set_geometry",
         "set_border",
         "apply_template",
+        "set_page_html",
         "set_batch"
       ],
       "title": "Op",
@@ -228,6 +229,19 @@
       ],
       "default": null,
       "title": "Params"
+    },
+    "html": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For set_page_html: what the page shows under its elements. Replaces its HTML or template.",
+      "title": "Html"
     }
   },
   "required": [

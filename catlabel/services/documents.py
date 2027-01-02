@@ -92,6 +92,14 @@ ELEMENT_FIELDS: dict[str, tuple[str, ...]] = {
     "cut_line_indicator": ("isVertical",),
 }
 BARCODE_TYPES = ("code128", "code39", "ean13")
+ELEMENT_GUIDE = (
+    "Every element takes x, y, width, height and rotation in document pixels, "
+    "pageIndex, border_style and border_thickness. Besides:\n"
+    + "\n".join(
+        f"- {kind}: {', '.join(ELEMENT_FIELDS[kind])}"
+        for kind in ("text", "image", "qrcode", "barcode", "shape", "html", "group")
+    )
+)
 
 
 def canonical_bytes(value: object) -> bytes:
@@ -314,7 +322,9 @@ def _find_page(document: JsonObject, index: int) -> JsonObject:
     for page in cast(list[JsonObject], document["pageLayouts"]):
         if page["pageIndex"] == index:
             return page
-    raise ValueError(f"Page {index} not found. Pages are counted from 0.")
+    raise ValueError(
+        f"Page {index} not found. Pages are counted from 0, and add_page adds the next."
+    )
 
 
 def _check_template(template_id: str, params: JsonObject) -> None:
@@ -468,6 +478,9 @@ def apply_operations(
             page["htmlContent"] = (
                 ""  # React generates canonical markup from this metadata.
             )
+        elif op == "set_page_html":
+            page = _find_page(document, operation.get("page_index", 0))
+            page.update(htmlContent=operation["html"], activeTemplate=None)
         else:
             raise ValueError(f"Unsupported edit operation: {op}")
     return normalize_document(document)
@@ -487,6 +500,7 @@ class EditOperation(BaseModel):
         "set_geometry",
         "set_border",
         "apply_template",
+        "set_page_html",
         "set_batch",
     ]
     element: JsonObject | None = Field(
@@ -524,6 +538,10 @@ class EditOperation(BaseModel):
     page_index: int | None = Field(default=None, ge=0, lt=500)
     template_id: str | None = None
     params: JsonObject | None = None
+    html: str | None = Field(
+        default=None,
+        description="For set_page_html: what the page shows under its elements. Replaces its HTML or template.",
+    )
 
     @model_validator(mode="after")
     def required_arguments(self) -> EditOperation:
@@ -536,6 +554,7 @@ class EditOperation(BaseModel):
             "set_geometry": ["width_mm", "height_mm"],
             "set_border": ["border"],
             "apply_template": ["template_id"],
+            "set_page_html": ["html"],
             "set_batch": ["records"],
         }
         for name in required.get(self.op, []):

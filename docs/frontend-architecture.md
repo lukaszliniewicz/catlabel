@@ -65,6 +65,8 @@ client and release temporary blob URLs after decoding.
 
 Store consumers use selectors instead of subscribing to the complete store. Canvas snap guides remain local to the editor and canvas nodes are memoized. The AI assistant, icon catalog, formatters, infrequent modals, and barcode/QR engines load on demand.
 
+The assistant has one request at a time, in `useAiRequestOwner.js`. It lives outside the panel, so closing the panel or selecting an element does not end it. An edit, another project or a new chat does: the reply is dropped and the server stops asking the model. The server ends a turn after five minutes. After that, or after an error, the editor still applies what was done.
+
 Dialogs trap focus, restore prior focus, support Escape where dismissal is valid, and expose dialog semantics. Project-tree rows and action menus are keyboard operable. The side panels can collapse, and the properties panel becomes an overlay on narrower screens.
 
 ## Quality checks

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { apiJson, isArrayPayload } from '../utils/apiClient';
-import { isHistoryList, isHistoryDetail, isConversationCreated, isAiAcknowledgement, isChatResult } from '../domain/ai';
+import { isHistoryList, isHistoryDetail, isConversationCreated, isAiAcknowledgement, isAiRuntime, isChatResult } from '../domain/ai';
 import { buildAiCanvasSnapshot, applyAiCanvasResult } from '../utils/aiCanvas';
 import { buildAiTranscript } from '../utils/aiTranscript';
 
 const AUTO_PREVIEW_MESSAGE = '[SYSTEM AUTO-INJECT] Here is the visual preview of the canvas you requested. Evaluate it. If elements overlap, are out of bounds, or look bad, use tools to fix them. Otherwise, reply to the user.';
 const MAX_VISUAL_ROUNDS = 3;
+// The server stops after five minutes and returns what was done by then.
+const CHAT_TIMEOUT_MS = 330_000;
 
 export default function useAiLiveSession(owner) {
   const messages = useStore(state => state.aiMessages), input = useStore(state => state.aiInput);
@@ -14,7 +16,8 @@ export default function useAiLiveSession(owner) {
   const [showHistory, setShowHistory] = useState(false), [histories, setHistories] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true), [historyError, setHistoryError] = useState('');
   const [historyVersion, setHistoryVersion] = useState(0), [pendingDelete, setPendingDelete] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false), [runtime, setRuntime] = useState(null);
+  const isConfiguring = useStore(state => state.showAiConfig);
   const copyTimer = useRef(null);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
   useEffect(() => {
@@ -26,6 +29,14 @@ export default function useAiLiveSession(owner) {
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => controller.abort();
   }, [aiMode, historyVersion]);
+  useEffect(() => {
+    if (aiMode !== 'live' || isConfiguring) return;
+    const controller = new AbortController();
+    apiJson('/api/ai/runtime', { signal: controller.signal }, { validate: isAiRuntime }).then(data => {
+      if (!controller.signal.aborted) setRuntime(data);
+    }).catch(() => { /* Sending a message says what is wrong. */ });
+    return () => controller.abort();
+  }, [aiMode, isConfiguring]);
   const refreshHistories = () => { setHistoryLoading(true); setHistoryVersion(value => value + 1); };
   const resetAiChat = () => { useStore.getState().resetAiChat(); setShowHistory(false); setPendingDelete(null); setCopied(false); };
 
@@ -89,12 +100,13 @@ export default function useAiLiveSession(owner) {
       if (!owner.isCurrent(task)) return;
       const data = await apiJson('/api/ai/chat', { method: 'POST', signal: task.controller.signal,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: newMessages,
-          canvas_state: buildAiCanvasSnapshot(state), mac_address: state.selectedPrinter || null,
+          canvas_state: buildAiCanvasSnapshot(state),
           printer_info: state.selectedPrinterInfo || null, current_canvas_b64: image ? image.split(',')[1] : null, conv_id: activeConvId }) },
-      { timeoutMs: 120_000, validate: isChatResult });
+      { timeoutMs: CHAT_TIMEOUT_MS, validate: isChatResult });
       if (!owner.isCurrent(task)) return;
-      if (data.error) { useStore.getState().setAiMessages([...newMessages, { role: 'assistant', content: `Error: ${data.error}` }]); return; }
       const finalMessages = [...newMessages, ...data.new_messages];
+      // What the assistant did before the error counts, in the chat and in the design.
+      if (data.error) finalMessages.push({ role: 'assistant', content: `Error: ${data.error}` });
       if (activeConvId) {
         try {
           await apiJson(`/api/ai/history/${activeConvId}`, { method: 'PUT', signal: task.controller.signal,
@@ -119,7 +131,7 @@ export default function useAiLiveSession(owner) {
       else owner.setNotice('Visual review stopped after three rounds. Send a new request to continue.');
     }
   }
-  return { messages, input, sessionUsage, showHistory, setShowHistory, histories, historyLoading, historyError, copied,
+  return { messages, input, sessionUsage, runtime, showHistory, setShowHistory, histories, historyLoading, historyError, copied,
     resetAiChat, refreshHistories, loadHistory, deleteHistory: id => setPendingDelete(histories.find(history => history.id === id) || null),
     pendingDelete, setPendingDelete, confirmDelete, handleCopyHistory, handleSendLive };
 }

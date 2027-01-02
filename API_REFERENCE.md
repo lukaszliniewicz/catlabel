@@ -237,18 +237,19 @@ HTTP 400. It does not produce a complete layout.
 
 ## Manual prompt and JSON tools
 
-These routes support the built-in manual prompt/JSON workflow. Their tool names
-are separate from the `catlabel_*` MCP tools.
+These routes support the built-in manual prompt/JSON workflow. They offer the tools
+of the built-in assistant. `edit_design` takes the same operations as the MCP tool
+`catlabel_design_apply`, and refuses the same mistakes.
 
 - `POST /api/ai/manual/prompt-builder` accepts `intent` and `canvas_state`, plus
-  optional `printer_info` and `mac_address`. It returns `{"prompt": "..."}` with
-  the current manual tool schema. Printer constraints are resolved from
-  `printer_info`.
+  optional `printer_info`. It returns `{"prompt": "..."}` with the rules, the tools
+  and the whole design, in which pictures are named instead of included.
 - `POST /api/ai/manual/execute` accepts `canvas_state` and a `tool_calls` array of
-  objects such as `{"tool": "add_text_element", "arguments": {"text": "Parts"}}`.
-  It returns `canvas_state` and `execution_results`. Each result records the
-  call's index, tool, status and result; inspect individual errors even when the
-  HTTP request succeeds.
+  objects such as `{"tool": "edit_design", "arguments": {"operations": [{"op":
+  "remove_element", "id": "title"}]}}`. It returns `canvas_state` and
+  `execution_results`. Each result records the call's index, tool, status and result;
+  inspect individual errors even when the HTTP request succeeds. A refused call
+  changes nothing.
 
 ## Browser harness adapter
 

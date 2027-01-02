@@ -1,980 +1,430 @@
+"""What the built-in assistant can do. Its edits are those of a harness."""
+
+from __future__ import annotations
+
+import inspect
+import itertools
 import json
-import uuid
-from collections.abc import Mapping
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal, cast, get_type_hints
 
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from sqlmodel import Session, select
 
-_AI_DELETION_REVIEW_MESSAGE = (
-    "Confirmation required: Open Projects, find {kind} '{name}' (ID {target_id}), "
-    "and choose Actions > Delete to review and confirm deletion. "
-    "The assistant has not deleted any saved content."
+from ..core import database
+from ..core.models import LabelPreset
+from ..core.resource_limits import (
+    MAX_BATCH_RECORDS,
+    MAX_DIMENSION,
+    batch_record_count,
 )
-_AI_DELETION_INVALID_PROJECT = "Error: The project ID is invalid."
-_AI_DELETION_INVALID_CATEGORY = "Error: The folder ID is invalid."
-_AI_DELETION_MISSING_PROJECT = "Error: Project ID not found."
-_AI_DELETION_MISSING_CATEGORY = "Error: Folder ID not found."
+from . import projects
+from .documents import (
+    ELEMENT_GUIDE,
+    EditOperation,
+    apply_operations,
+    canonical_bytes,
+    normalize_document,
+)
+from .embedded_data import restore_pictures
+from .harness_views import describe_change, show_document
+from .schemas import compact_schema, explain_validation, inline_definitions
+
+JsonObject = dict[str, Any]
+ToolFunction = Callable[..., str]
+
+# The editor sends these along with the design, and learns from them what happened.
+_ACTIONS = "__actions__"
+_PROJECT_ID = "__project_id__"
+_REVISION = "__project_revision__"
+
+PREVIEW_TOOL = "request_visual_preview"
 
 
-def _as_int(value, default):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
+@dataclass(frozen=True)
+class AssistantTool:
+    run: ToolFunction
+    arguments: type[BaseModel]
+    schema: JsonObject
 
 
-def _page_index(args):
-    return max(0, _as_int(args.get("pageIndex", 0), 0))
+TOOLS: dict[str, AssistantTool] = {}
 
 
-def _canvas_size(canvas_state):
-    return (
-        max(1, _as_int(canvas_state.get("width", 384), 384)),
-        max(1, _as_int(canvas_state.get("height", 384), 384)),
+def _tool(function: ToolFunction) -> ToolFunction:
+    """Offer a function to the model, described by its docstring and parameters."""
+    hints = get_type_hints(function, include_extras=True)
+    fields: dict[str, Any] = {
+        name: (
+            hints[name],
+            ... if parameter.default is parameter.empty else parameter.default,
+        )
+        for name, parameter in inspect.signature(function).parameters.items()
+        if name != "canvas"
+    }
+    arguments = create_model(
+        function.__name__,
+        __config__=ConfigDict(extra="forbid", strict=True),
+        **fields,
     )
+    parameters = compact_schema(inline_definitions(arguments.model_json_schema()))
+    parameters.pop("additionalProperties")
+    TOOLS[function.__name__] = AssistantTool(
+        function,
+        arguments,
+        {
+            "type": "function",
+            "function": {
+                "name": function.__name__,
+                "description": inspect.getdoc(function),
+                "parameters": parameters,
+            },
+        },
+    )
+    return function
 
 
-def _clear_page(canvas_state, page_idx):
-    canvas_state["items"] = [
-        item
-        for item in canvas_state.get("items", [])
-        if _as_int(item.get("pageIndex", 0), 0) != page_idx
+def tool_schemas(*, can_see: bool) -> list[JsonObject]:
+    """Describe the tools. A preview only helps a model that can see it."""
+    return [
+        tool.schema for name, tool in TOOLS.items() if can_see or name != PREVIEW_TOOL
     ]
 
 
-TOOLS_SCHEMA = [
-    {
-        "type": "function",
-        "function": {
-            "name": "apply_template",
-            "description": "MACRO: Replaces the canvas with a full HTML/CSS responsive layout. Call apply_preset FIRST to set the canvas size.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "template_id": {
-                        "type": "string",
-                        "description": "ID of the template (e.g., price_tag, inventory_tag, shipping_address)",
-                    },
-                    "page_index": {
-                        "type": "integer",
-                        "description": "0 for the first label, 1 for the second. Allows mixed templates per page.",
-                    },
-                    "params": {
-                        "type": "object",
-                        "description": "Key-value pairs for the template fields. Use {{ var }} for batch data.",
-                    },
-                },
-                "required": ["template_id", "params"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "apply_preset",
-            "description": "Instantly configures the canvas dimensions, rotation, and borders for a known standard label type. Call this FIRST. **Do NOT use if using set_canvas_dimensions.**",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "preset_name": {
-                        "type": "string",
-                        "description": "The exact name of the preset.",
-                    }
-                },
-                "required": ["preset_name"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_canvas_dimensions",
-            "description": "Sets custom canvas dimensions in pixels (1mm = 8px) for CONTINUOUS rolls. Call this FIRST if making a custom size. **Do NOT use if using apply_preset.**",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "width": {"type": "integer", "description": "Width in pixels."},
-                    "height": {"type": "integer", "description": "Height in pixels."},
-                    "print_direction": {
-                        "type": "string",
-                        "enum": ["across_tape", "along_tape_banner"],
-                        "description": "CRITICAL: 'across_tape' caps width at hardware max (e.g. 384px) and allows infinite height. 'along_tape_banner' caps height at hardware max and allows infinite width.",
-                    },
-                },
-                "required": ["width", "height", "print_direction"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_canvas_orientation",
-            "description": "Toggles the entire canvas between portrait and landscape. Rotates the dimensions 90 degrees.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "isRotated": {
-                        "type": "boolean",
-                        "description": "True for landscape (sideways), false for portrait.",
-                    }
-                },
-                "required": ["isRotated"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "add_text_element",
-            "description": "GRANULAR (AVOID IF POSSIBLE): Add a text element at specific X/Y coordinates using a strict bounding box.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string"},
-                    "x": {"type": "integer"},
-                    "y": {"type": "integer"},
-                    "width": {
-                        "type": ["integer", "string"],
-                        "description": "Strict bounding box width. Use '100%' to fill the canvas.",
-                    },
-                    "height": {
-                        "type": ["integer", "string"],
-                        "description": "Strict bounding box height. Use '100%' to fill the canvas.",
-                    },
-                    "size": {
-                        "type": "number",
-                        "default": 24,
-                        "description": "Target font size. Can be fractional (e.g., 24.5). Ignored if fit_to_width is true.",
-                    },
-                    "align": {
-                        "type": "string",
-                        "enum": ["left", "center", "right"],
-                        "default": "left",
-                    },
-                    "weight": {"type": "integer", "default": 700},
-                    "italic": {"type": "boolean", "default": False},
-                    "underline": {"type": "boolean", "default": False},
-                    "color": {
-                        "type": "string",
-                        "enum": ["black", "white"],
-                        "default": "black",
-                    },
-                    "bgColor": {
-                        "type": "string",
-                        "enum": ["transparent", "black", "white"],
-                        "default": "transparent",
-                    },
-                    "rotation": {
-                        "type": "integer",
-                        "default": 0,
-                        "description": "Rotation in degrees (0-360)",
-                    },
-                    "fit_to_width": {
-                        "type": "boolean",
-                        "default": True,
-                        "description": "CRITICAL: Auto-scales font to fit inside width/height bounding box",
-                    },
-                    "batch_scale_mode": {
-                        "type": "string",
-                        "enum": ["uniform", "individual"],
-                        "default": "uniform",
-                        "description": "If fit_to_width is true, 'uniform' matches the longest string in the batch. 'individual' scales each label independently.",
-                    },
-                    "pageIndex": {"type": "integer", "default": 0},
-                },
-                "required": ["text", "x", "y", "width", "height"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "add_barcode_or_qrcode",
-            "description": "GRANULAR (AVOID IF POSSIBLE): Add a barcode or QR code at specific X/Y coordinates.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "type": {"type": "string", "enum": ["barcode", "qrcode"]},
-                    "data": {"type": "string"},
-                    "x": {"type": "integer"},
-                    "y": {"type": "integer"},
-                    "width": {"type": "integer"},
-                    "height": {"type": "integer"},
-                    "pageIndex": {"type": "integer", "default": 0},
-                },
-                "required": ["type", "data", "x", "y", "width"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_page_layout",
-            "description": "Sets the base HTML/CSS background layout for a specific page index. Can be combined with Konva items layered on top. CRITICAL: ONLY auto-scaling text and dynamic barcodes MUST be wrapped in `<div class='bound-box'>`. Decorative CSS/divs can exist outside bound-boxes. `.bound-box` locks layout to prevent flexbox collapse. Example text: `<div class='bound-box' style='flex: 1;'><div class='auto-text' style='white-space: nowrap;'>{{ var }}</div></div>`. For backgrounds, place a position:absolute div behind a position:relative flex container to prevent breaking flex properties. Keep padding 0-4px. Never set font-size manually.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "page_index": {
-                        "type": "integer",
-                        "description": "0 for the first page, 1 for the second, etc. Used to create distinct labels in a series.",
-                    },
-                    "html": {"type": "string"},
-                },
-                "required": ["page_index", "html"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "request_visual_preview",
-            "description": "Renders the current canvas and returns it as an image to you. Use this ONLY if you need to visually verify a complex layout, check for overlapping text, or ensure design quality.",
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_element_bounds",
-            "description": "Returns the exact rendered coordinates and bounds of all elements on the active canvas page. Useful for calculating precise alignment and identifying overlapping elements before proceeding with changes.",
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_batch_records",
-            "description": "CRITICAL FOR BATCH/SERIES: Configures multiple labels for batch printing. Use this immediately in the same response after laying out your {{ var }} template. Use variables_list for explicit rows, variables_matrix for Cartesian-product combinations, or variables_sequence for fast serial numbers.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "variables_list": {
-                        "type": "array",
-                        "items": {"type": "object"},
-                        "description": "Use this for a flat list of unrelated records. E.g. [{'name': 'Alice'}, {'name': 'Bob'}].",
-                    },
-                    "variables_matrix": {
-                        "type": "object",
-                        "description": "Use this for combinatorial permutations (Cartesian product). E.g. {'size': ['M2','M3'], 'length': ['5mm','10mm']}.",
-                    },
-                    "variables_sequence": {
-                        "type": "object",
-                        "description": "Generate sequential data (e.g. barcodes, asset tags) instantly.",
-                        "properties": {
-                            "variable_name": {"type": "string"},
-                            "start": {"type": "integer"},
-                            "end": {"type": "integer"},
-                            "prefix": {"type": "string", "default": ""},
-                            "suffix": {"type": "string", "default": ""},
-                            "padding": {"type": "integer", "default": 0},
-                        },
-                        "required": ["variable_name", "start", "end"],
-                    },
-                },
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "list_directory",
-            "description": "Lists the sub-folders and projects inside a specific folder ID. Pass null to list the root directory.",
-            "parameters": {
-                "type": "object",
-                "properties": {"category_id": {"type": ["integer", "null"]}},
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "create_category",
-            "description": "Creates a new folder. Returns the new category ID.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "parent_id": {"type": ["integer", "null"]},
-                },
-                "required": ["name"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "load_project",
-            "description": "Loads a specific project ID from the database, completely overwriting your current canvas state with its design.",
-            "parameters": {
-                "type": "object",
-                "properties": {"project_id": {"type": "integer"}},
-                "required": ["project_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "save_project",
-            "description": "Saves your CURRENT canvas state into the database as a project.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "category_id": {
-                        "type": ["integer", "null"],
-                        "description": "The folder ID to save into. Null for Root.",
-                    },
-                },
-                "required": ["name"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "update_project",
-            "description": "Updates an existing project only after you have loaded that target project into the current canvas. If a revision conflict occurs, reload the project and review its latest contents before updating again.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "project_id": {"type": "integer"},
-                    "name": {
-                        "type": ["string", "null"],
-                        "description": "Optional new name. Leave null to keep existing name.",
-                    },
-                },
-                "required": ["project_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "delete_project",
-            "description": "Requests deletion review for a saved project. No content is deleted by this tool. The user must open Projects > Actions > Delete and confirm deletion there.",
-            "parameters": {
-                "type": "object",
-                "properties": {"project_id": {"type": "integer"}},
-                "required": ["project_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "delete_category",
-            "description": "Requests deletion review for a folder and its contents. No content is deleted by this tool. The user must open Projects > Actions > Delete and confirm recursive deletion there.",
-            "parameters": {
-                "type": "object",
-                "properties": {"category_id": {"type": "integer"}},
-                "required": ["category_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "clear_canvas",
-            "description": "Deletes all elements from all pages.",
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "trigger_ui_action",
-            "description": "Requests print review. No job is sent by this tool. The user must review labels, copies and printer, then use Print in the app.",
-            "parameters": {
-                "type": "object",
-                "properties": {"action": {"type": "string", "enum": ["print"]}},
-                "required": ["action"],
-            },
-        },
-    },
-]
-
-
-class ToolRegistry:
-    _tools = {}
-
-    @classmethod
-    def register(cls, name):
-        def decorator(func):
-            cls._tools[name] = func
-            return func
-
-        return decorator
-
-    @classmethod
-    def execute(
-        cls, name: str, args: dict, canvas_state: dict, cw: int, ch: int
-    ) -> str:
-        if name not in cls._tools:
-            return f"Error: Unknown tool {name}"
-        return cls._tools[name](args, canvas_state, cw, ch)
-
-
-@ToolRegistry.register("apply_template")
-def tool_apply_template(args, canvas_state, cw, ch):
-    from .layout_engine import TEMPLATE_METADATA
-
-    template_id = str(args.get("template_id") or "").strip()
-    params = args.get("params") or {}
-    page_idx = _as_int(args.get("page_index", 0), 0)
-    valid_template_ids = {template["id"] for template in TEMPLATE_METADATA}
-
-    if not template_id:
-        return "Error: template_id is required."
-    if not isinstance(params, dict):
-        return "Error: params must be an object."
-    if template_id not in valid_template_ids:
-        return f"Error: Unknown template_id '{template_id}'."
-
-    layouts = canvas_state.get("pageLayouts", [])
-    while len(layouts) <= page_idx:
-        layouts.append(
-            {"pageIndex": len(layouts), "htmlContent": "", "activeTemplate": None}
-        )
-
-    layouts[page_idx] = {
-        "pageIndex": page_idx,
-        "activeTemplate": {"id": template_id, "params": params},
-        "htmlContent": "",
+def design_of(canvas: JsonObject) -> JsonObject:
+    """The design alone, without what the editor and the tools tell each other."""
+    return {
+        key: value
+        for key, value in canvas.items()
+        if key not in {_ACTIONS, _PROJECT_ID, _REVISION}
     }
-    canvas_state["pageLayouts"] = layouts
-    canvas_state["currentPage"] = page_idx
-
-    return f"Page {page_idx} template applied: '{template_id}'."
 
 
-@ToolRegistry.register("apply_preset")
-def tool_apply_preset(args, canvas_state, cw, ch):
-    preset_name = (args.get("preset_name") or "").strip()
-    from sqlmodel import Session, select
+def _report(canvas: JsonObject, action: JsonObject) -> None:
+    canvas.setdefault(_ACTIONS, []).append(action)
 
-    from ..core.database import engine
-    from ..core.models import LabelPreset
 
-    with Session(engine) as session:
+def _text(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+def _page(document: JsonObject, index: int) -> bytes:
+    return canonical_bytes(
+        [
+            [page for page in document["pageLayouts"] if page["pageIndex"] == index],
+            [item for item in document["items"] if item["pageIndex"] == index],
+        ]
+    )
+
+
+def _edit(canvas: JsonObject, operations: list[JsonObject]) -> JsonObject:
+    """Apply all operations or none, and turn the editor to a page that changed."""
+    before = normalize_document(design_of(canvas))
+    warnings: list[str] = []
+    after = apply_operations(
+        before, restore_pictures(operations, before), warnings=warnings
+    )
+    pages = sorted(page["pageIndex"] for page in after["pageLayouts"])
+    changed = [page for page in pages if _page(before, page) != _page(after, page)]
+    if changed and after["currentPage"] not in changed:
+        after["currentPage"] = changed[0]
+    for key in design_of(canvas):
+        del canvas[key]
+    canvas.update(after)
+    described = describe_change(before, after)
+    return {**described, "warnings": warnings} if warnings else described
+
+
+@_tool
+def edit_design(
+    canvas: JsonObject,
+    operations: Annotated[list[EditOperation], Field(min_length=1, max_length=100)],
+) -> str:
+    edits = [operation.model_dump(exclude_none=True) for operation in operations]
+    return _text(_edit(canvas, edits))
+
+
+TOOLS["edit_design"].schema["function"]["description"] = (
+    "Change the design, all operations together or none. Use the ids that the design "
+    f"shows to update or remove its elements.\n{ELEMENT_GUIDE}"
+)
+
+
+@_tool
+def apply_preset(canvas: JsonObject, preset_name: str) -> str:
+    """Give the label the size, orientation and border of a listed preset."""
+    wanted = preset_name.strip().casefold()
+    if not wanted:
+        raise ValueError("Give the name of a preset.")
+    with Session(database.engine) as session:
         presets = session.exec(select(LabelPreset)).all()
-        preset = next(
-            (p for p in presets if p.name.casefold() == preset_name.casefold()), None
-        )
+    found = [p for p in presets if p.name.casefold() == wanted] or [
+        p for p in presets if wanted in p.name.casefold()
+    ]
+    if not found:
+        raise ValueError(f"No preset is called {preset_name}.")
+    if len(found) > 1:
+        names = ", ".join(preset.name for preset in found)
+        raise ValueError(f"Several presets match. Choose one of {names}.")
+    preset = found[0]
+    result = _edit(
+        canvas,
+        [
+            {
+                "op": "set_geometry",
+                "width_mm": preset.width_mm,
+                "height_mm": preset.height_mm,
+                "is_rotated": preset.is_rotated,
+                "split_mode": preset.split_mode,
+            },
+            {"op": "set_border", "border": preset.border},
+        ],
+    )
+    return _text({"preset": preset.name, **result})
 
-        if not preset:
-            preset = next(
-                (p for p in presets if preset_name.casefold() in p.name.casefold()),
-                None,
-            )
 
-        if not preset:
-            return "Error: Preset not found. Check available presets in your system prompt."
-
-        current_dpi = canvas_state.get("__dpi__", 203) or 203
-        dots_per_mm = current_dpi / 25.4
-
-        canvas_state["width"] = max(1, int(round(preset.width_mm * dots_per_mm)))
-        canvas_state["height"] = max(1, int(round(preset.height_mm * dots_per_mm)))
-        canvas_state["isRotated"] = preset.is_rotated
-        canvas_state["splitMode"] = preset.split_mode
-        canvas_state["canvasBorder"] = preset.border
-        return f"Applied preset: {preset.name}"
-
-
-@ToolRegistry.register("set_canvas_orientation")
-def tool_set_canvas_orientation(args, canvas_state, cw, ch):
-    current_rot = canvas_state.get("isRotated", False)
-    new_rot = args.get("isRotated", False)
-    if current_rot != new_rot:
-        canvas_state["isRotated"] = new_rot
-        cw, ch = canvas_state.get("width", 384), canvas_state.get("height", 384)
-        canvas_state["width"], canvas_state["height"] = ch, cw
-    return (
-        f"Canvas orientation set to {'Landscape (Rotated)' if new_rot else 'Portrait'}."
+class Sequence(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    variable_name: str = Field(min_length=1)
+    start: int
+    end: int
+    prefix: str = ""
+    suffix: str = ""
+    padding: int = Field(
+        default=0, ge=0, le=MAX_DIMENSION, description="Digits, filled with zeros."
     )
 
 
-@ToolRegistry.register("set_canvas_dimensions")
-def tool_set_canvas_dimensions(args, canvas_state, cw, ch):
-    w = max(1, _as_int(args.get("width", 384), 384))
-    h = max(1, _as_int(args.get("height", 384), 384))
-    direction = args.get("print_direction", "across_tape")
+@_tool
+def set_batch_records(
+    canvas: JsonObject,
+    variables_list: Annotated[
+        list[JsonObject] | None,
+        Field(description='One record per label: [{"name":"Alice"},{"name":"Bob"}].'),
+    ] = None,
+    variables_matrix: Annotated[
+        JsonObject | None,
+        Field(
+            description='Every combination: {"size":["M2","M3"],"length":["5","10"]}.'
+        ),
+    ] = None,
+    variables_sequence: Annotated[
+        Sequence | None, Field(description="Serial numbers.")
+    ] = None,
+) -> str:
+    """Print one label per record, each filling in the {{ variables }} of the design.
 
-    if direction == "along_tape_banner":
-        if h > w:
-            w, h = h, w
-        canvas_state["isRotated"] = True
-    else:
-        if w > h:
-            w, h = h, w
-        canvas_state["isRotated"] = False
-
-    canvas_state["width"] = w
-    canvas_state["height"] = h
-    return f"Dimensions updated to {w}x{h}, direction: {direction}."
-
-
-@ToolRegistry.register("add_text_element")
-def tool_add_text_element(args, canvas_state, cw, ch):
-    canvas_state.setdefault("items", []).append(
-        {
-            "id": str(uuid.uuid4()),
-            "type": "text",
-            "text": args.get("text", ""),
-            "x": args.get("x", 0),
-            "y": args.get("y", 0),
-            "width": args.get("width", cw),
-            "height": args.get("height", 50),
-            "size": args.get("size", 24),
-            "align": args.get("align", "left"),
-            "weight": args.get("weight", 700),
-            "italic": args.get("italic", False),
-            "underline": args.get("underline", False),
-            "color": args.get("color", "black"),
-            "bgColor": args.get("bgColor", "transparent"),
-            "rotation": args.get("rotation", 0),
-            "fit_to_width": args.get("fit_to_width", True),
-            "batch_scale_mode": args.get("batch_scale_mode", "uniform"),
-            "pageIndex": args.get("pageIndex", 0),
-        }
-    )
-    return "Text element added."
-
-
-@ToolRegistry.register("add_barcode_or_qrcode")
-def tool_add_barcode_or_qrcode(args, canvas_state, cw, ch):
-    canvas_state.setdefault("items", []).append(
-        {
-            "id": str(uuid.uuid4()),
-            "type": args.get("type", "qrcode"),
-            "data": args.get("data", ""),
-            "x": args.get("x", 0),
-            "y": args.get("y", 0),
-            "width": args.get("width", 100),
-            "height": args.get("height", args.get("width", 100)),
-            "pageIndex": args.get("pageIndex", 0),
-        }
-    )
-    return f"{args.get('type')} added."
-
-
-@ToolRegistry.register("set_page_layout")
-def tool_set_page_layout(args, canvas_state, cw, ch):
-    page_idx = _as_int(args.get("page_index", 0), 0)
-    html = args.get("html", "")
-
-    layouts = canvas_state.get("pageLayouts", [])
-    while len(layouts) <= page_idx:
-        layouts.append(
-            {"pageIndex": len(layouts), "htmlContent": "", "activeTemplate": None}
-        )
-
-    layouts[page_idx] = {
-        "pageIndex": page_idx,
-        "htmlContent": html,
-        "activeTemplate": None,
+    Replaces all records. Several ways can be given together."""
+    records = list(variables_list or [])
+    sequence = variables_sequence
+    numbers = abs(sequence.end - sequence.start) + 1 if sequence else 0
+    axes = {
+        name: cast(list[Any], values) if isinstance(values, list) else [values]
+        for name, values in (variables_matrix or {}).items()
     }
-    canvas_state["pageLayouts"] = layouts
-    canvas_state["currentPage"] = page_idx
-    return f"HTML Layout applied to page {page_idx}."
-
-
-@ToolRegistry.register("request_visual_preview")
-def tool_request_visual_preview(args, canvas_state, cw, ch):
-    return "Visual preview requested. The system will pause and the UI will provide the image in the next turn."
-
-
-@ToolRegistry.register("get_element_bounds")
-def tool_get_element_bounds(args, canvas_state, cw, ch):
-    canvas_state.setdefault("__actions__", []).append({"action": "get_element_bounds"})
-    return "Requested frontend to provide bounding box coordinates in the next turn."
-
-
-@ToolRegistry.register("set_batch_records")
-def tool_set_batch_records(args, canvas_state, cw, ch):
-    from ..core.resource_limits import (
-        MAX_BATCH_RECORDS,
-        MAX_DIMENSION,
-        ResourceLimitError,
-        batch_record_count,
-    )
-
-    raw_records = args.get("variables_list", [])
-    if raw_records is None:
-        raw_records = []
-    if not isinstance(raw_records, list):
-        return "Error: variables_list must be a list of mappings."
-    if len(raw_records) > MAX_BATCH_RECORDS:
-        return f"Error: variables_list exceeds {MAX_BATCH_RECORDS} records."
-    if any(not isinstance(record, Mapping) for record in raw_records):
-        return "Error: Each variables_list entry must be a mapping."
-
-    raw_matrix = args.get("variables_matrix", {})
-    if raw_matrix is None:
-        raw_matrix = {}
-    if not isinstance(raw_matrix, Mapping):
-        return "Error: variables_matrix must be a mapping."
-
-    sequence = args.get("variables_sequence", {})
-    if sequence is None:
-        sequence = {}
-    if not isinstance(sequence, Mapping):
-        return "Error: variables_sequence must be a mapping."
-
-    sequence_count = 0
-    start = 0
-    end = 0
-    padding = 0
-    variable_name = None
-    prefix = ""
-    suffix = ""
+    combinations = batch_record_count([], axes) if axes else 0
+    total = len(records) + numbers + combinations
+    if not total:
+        raise ValueError(
+            "Give variables_list, variables_matrix or variables_sequence. "
+            "One empty record, [{}], prints a single label."
+        )
+    if total > MAX_BATCH_RECORDS:
+        raise ValueError(f"Combined batch exceeds {MAX_BATCH_RECORDS} records.")
     if sequence:
-        try:
-            start = int(sequence.get("start", 0))
-            end = int(sequence.get("end", 0))
-        except (TypeError, ValueError, OverflowError):
-            return "Error: variables_sequence start and end must be integers."
-        sequence_count = abs(end - start) + 1
-        if sequence_count > MAX_BATCH_RECORDS:
-            return f"Error: variables_sequence exceeds {MAX_BATCH_RECORDS} records."
-
-        try:
-            padding = int(sequence.get("padding", 0) or 0)
-        except (TypeError, ValueError, OverflowError):
-            return "Error: variables_sequence padding must be a nonnegative integer."
-        if padding < 0 or padding > MAX_DIMENSION:
-            return (
-                "Error: variables_sequence padding must be between 0 and "
-                f"{MAX_DIMENSION}."
-            )
-        variable_name = sequence.get("variable_name")
-        prefix = sequence.get("prefix", "")
-        suffix = sequence.get("suffix", "")
-
-    matrix_axes = {}
-    for key, axis in raw_matrix.items():
-        matrix_axes[key] = axis if isinstance(axis, (list, tuple)) else (axis,)
-
-    try:
-        matrix_count = batch_record_count([], matrix_axes) if matrix_axes else 0
-    except ResourceLimitError as exc:
-        return f"Error: {exc}"
-
-    total_count = len(raw_records) + sequence_count + matrix_count
-    if total_count > MAX_BATCH_RECORDS:
-        return f"Error: Combined batch exceeds {MAX_BATCH_RECORDS} records."
-
-    records = list(raw_records)
-    if sequence_count:
-        step = 1 if start <= end else -1
+        step = 1 if sequence.start <= sequence.end else -1
         records.extend(
-            {variable_name: f"{prefix}{str(value).zfill(padding)}{suffix}"}
-            for value in range(start, end + step, step)
+            {
+                sequence.variable_name: sequence.prefix
+                + str(value).zfill(sequence.padding)
+                + sequence.suffix
+            }
+            for value in range(sequence.start, sequence.end + step, step)
         )
-
-    if matrix_axes:
-        import itertools
-
-        keys = list(matrix_axes)
+    if axes:
         records.extend(
-            dict(zip(keys, combination, strict=True))
-            for combination in itertools.product(*matrix_axes.values())
+            dict(zip(axes, values, strict=True))
+            for values in itertools.product(*axes.values())
         )
-
-    if not records:
-        records = [{}]
-
-    canvas_state["batchRecords"] = records
+    _edit(canvas, [{"op": "set_batch", "records": records}])
     return f"Configured {len(records)} batch records."
 
 
-@ToolRegistry.register("list_directory")
-def tool_list_directory(args, canvas_state, cw, ch):
-    from ..core import database
-    from . import projects as project_service
-
-    cat_id = args.get("category_id")
-    return json.dumps(project_service.list_directory(cat_id, db_engine=database.engine))
-
-
-@ToolRegistry.register("create_category")
-def tool_create_category(args, canvas_state, cw, ch):
-    from ..core import database
-    from . import projects as project_service
-
-    try:
-        category = project_service.create_category(
-            project_service.CategoryCreate(
-                name=args.get("name", "New Folder"),
-                parent_id=args.get("parent_id"),
-            ),
-            db_engine=database.engine,
-        )
-    except (HTTPException, project_service.ProjectServiceError) as exc:
-        return _safe_api_error(exc, operation="create the folder")
-    except ValidationError:
-        return "Error: The folder request is invalid."
-
-    canvas_state.setdefault("__actions__", []).append({"action": "refresh_projects"})
-    return f"Folder '{category.name}' created with ID: {category.id}"
-
-
-@ToolRegistry.register("load_project")
-def tool_load_project(args, canvas_state, cw, ch):
-    from ..core import database
-    from . import projects as project_service
-
-    try:
-        proj = project_service.get_project(
-            args.get("project_id"), db_engine=database.engine
-        )
-    except project_service.ProjectServiceError as exc:
-        if exc.status_code == 404:
-            return "Error: Project ID not found."
-        return _safe_api_error(exc, operation="load the project")
-
-    loaded_state = json.loads(proj.canvas_state_json)
-    canvas_state.clear()
-    canvas_state.update(loaded_state)
-    assert proj.id is not None
-    canvas_state["__project_id__"] = proj.id
-    canvas_state["__project_revision__"] = proj.revision
-    canvas_state.setdefault("__actions__", []).append(
-        {
-            "action": "loaded_project_id",
-            "name": proj.name,
-            "project_id": proj.id,
-            "revision": proj.revision,
-        }
+@_tool
+def clear_canvas(canvas: JsonObject) -> str:
+    """Start a new, empty design of the same size. The open project stays as it was saved."""
+    canvas.update(
+        items=[],
+        currentPage=0,
+        pageLayouts=[{"pageIndex": 0, "htmlContent": "", "activeTemplate": None}],
     )
-    return f"Successfully loaded '{proj.name}'. The canvas state is now populated with this design."
+    canvas.pop(_PROJECT_ID, None)
+    canvas.pop(_REVISION, None)
+    _report(canvas, {"action": "detached_project"})
+    return "The design is empty and belongs to no project."
 
 
-@ToolRegistry.register("save_project")
-def tool_save_project(args, canvas_state, cw, ch):
-    from ..core import database
-    from . import projects as project_service
+@_tool
+def request_visual_preview(canvas: JsonObject) -> str:
+    """See the current page as it will print. Use it to check a complex layout."""
+    _report(canvas, {"action": "frontend_visual_preview"})
+    return "The picture comes with the next message."
 
-    cat_id = args.get("category_id")
-    state_to_save = {
-        key: value
-        for key, value in canvas_state.items()
-        if key not in {"__actions__", "__project_id__", "__project_revision__"}
-    }
-    try:
-        proj = project_service.create_project(
-            project_service.ProjectCreate(
-                name=args.get("name", "New Project"),
-                category_id=cat_id,
-                canvas_state=state_to_save,
-            ),
-            db_engine=database.engine,
-        )
-    except (HTTPException, project_service.ProjectServiceError) as exc:
-        return _safe_api_error(exc, operation="save the project")
-    except ValidationError:
-        return "Error: The project request is invalid."
 
-    assert proj.id is not None
-    canvas_state["__project_id__"] = proj.id
-    canvas_state["__project_revision__"] = proj.revision
-    canvas_state.setdefault("__actions__", []).append(
-        {
-            "action": "saved_project_id",
-            "name": proj.name,
-            "project_id": proj.id,
-            "revision": proj.revision,
-        }
+@_tool
+def list_directory(canvas: JsonObject, category_id: int | None = None) -> str:
+    """List the folders and projects inside a folder. Without an id, those outside any."""
+    return _text(projects.list_directory(category_id, db_engine=database.engine))
+
+
+@_tool
+def create_category(canvas: JsonObject, name: str, parent_id: int | None = None) -> str:
+    """Create a folder for projects."""
+    category = projects.create_category(
+        projects.CategoryCreate(name=name, parent_id=parent_id),
+        db_engine=database.engine,
     )
-    canvas_state.setdefault("__actions__", []).append({"action": "refresh_projects"})
-    return f"Project '{proj.name}' successfully saved with ID: {proj.id}."
+    _report(canvas, {"action": "refresh_projects"})
+    return f"Folder '{category.name}' created with ID {category.id}."
 
 
-@ToolRegistry.register("update_project")
-def tool_update_project(args, canvas_state, cw, ch):
-    from ..core import database
-    from . import projects as project_service
+@_tool
+def load_project(canvas: JsonObject, project_id: int) -> str:
+    """Open a saved project in place of the current design, and read it."""
+    project = projects.get_project(project_id, db_engine=database.engine)
+    document = cast(JsonObject, json.loads(project.canvas_state_json))
+    actions = canvas.get(_ACTIONS, [])
+    canvas.clear()
+    canvas.update(
+        document,
+        **{_ACTIONS: actions, _PROJECT_ID: project.id, _REVISION: project.revision},
+    )
+    _report_project(canvas, "loaded_project_id", project.name)
+    return f"Opened '{project.name}': {_text(show_document(document))}"
 
-    project_id = args.get("project_id")
-    loaded_project_id = canvas_state.get("__project_id__")
-    revision = canvas_state.get("__project_revision__")
+
+def _report_project(canvas: JsonObject, action: str, name: str) -> None:
+    _report(
+        canvas,
+        {
+            "action": action,
+            "name": name,
+            "project_id": canvas[_PROJECT_ID],
+            "revision": canvas[_REVISION],
+        },
+    )
+
+
+@_tool
+def save_project(canvas: JsonObject, name: str, category_id: int | None = None) -> str:
+    """Save the current design as a new project, in a folder if its id is given."""
+    project = projects.create_project(
+        projects.ProjectCreate(
+            name=name, category_id=category_id, canvas_state=design_of(canvas)
+        ),
+        db_engine=database.engine,
+    )
+    canvas[_PROJECT_ID] = project.id
+    canvas[_REVISION] = project.revision
+    _report_project(canvas, "saved_project_id", project.name)
+    _report(canvas, {"action": "refresh_projects"})
+    return f"Project '{project.name}' saved with ID {project.id}."
+
+
+@_tool
+def update_project(canvas: JsonObject, project_id: int, name: str | None = None) -> str:
+    """Save the current design over the open project, and rename it if a name is given."""
+    revision = canvas.get(_REVISION)
     if (
-        type(project_id) is not int
-        or project_id <= 0
-        or project_id != loaded_project_id
-        or type(loaded_project_id) is not int
-        or loaded_project_id <= 0
+        project_id <= 0
+        or project_id != canvas.get(_PROJECT_ID)
         or type(revision) is not int
         or revision <= 0
     ):
-        return "Error: Load the target saved project before updating it."
-
-    state_to_save = {
-        key: value
-        for key, value in canvas_state.items()
-        if key not in {"__actions__", "__project_id__", "__project_revision__"}
-    }
-    payload: dict[str, object] = {
-        "expected_revision": revision,
-        "canvas_state": state_to_save,
-    }
-    name = args.get("name")
-    if name is not None:
-        payload["name"] = name
-
+        raise ValueError("Load the target saved project before updating it.")
+    changes: JsonObject = {} if name is None else {"name": name}
     try:
-        update_request = project_service.ProjectUpdate.model_validate(payload)
-        proj = project_service.update_project(
-            project_id, update_request, db_engine=database.engine
+        project = projects.update_project(
+            project_id,
+            projects.ProjectUpdate(
+                **changes, expected_revision=revision, canvas_state=design_of(canvas)
+            ),
+            db_engine=database.engine,
         )
-    except (HTTPException, project_service.ProjectServiceError) as exc:
-        return _safe_api_error(
-            exc, operation="update the project", revision_conflict=True
-        )
-    except ValidationError:
-        return "Error: The project update is invalid."
-
-    assert proj.id is not None
-    canvas_state["__project_revision__"] = proj.revision
-    canvas_state.setdefault("__actions__", []).append(
-        {
-            "action": "saved_project_id",
-            "name": proj.name,
-            "project_id": proj.id,
-            "revision": proj.revision,
-        }
-    )
-    canvas_state.setdefault("__actions__", []).append({"action": "refresh_projects"})
-    return f"Successfully updated project ID {proj.id} ('{proj.name}')."
+    except projects.ProjectServiceError as error:
+        if error.status_code in (409, 428):
+            raise ValueError(
+                "The project changed or its revision could not be verified. "
+                "Reload it and review the latest contents before updating."
+            ) from error
+        raise
+    canvas[_REVISION] = project.revision
+    _report_project(canvas, "saved_project_id", project.name)
+    _report(canvas, {"action": "refresh_projects"})
+    return f"Project '{project.name}' (ID {project.id}) updated."
 
 
-def _safe_api_error(
-    exc: HTTPException | Exception,
-    *,
-    operation: str,
-    revision_conflict: bool = False,
+def _ask_to_delete(
+    canvas: JsonObject, kind: Literal["project", "folder"], target_id: int, name: str
 ) -> str:
-    status_code = getattr(exc, "status_code", None)
-    detail = getattr(exc, "detail", None)
-    if revision_conflict and status_code in (409, 428):
-        return (
-            "Error: The project changed or its revision could not be verified. "
-            "Reload it and review the latest contents before updating."
-        )
-    if isinstance(detail, str):
-        return f"Error: {detail}"
-    return f"Error: Could not {operation} because the request was invalid."
-
-
-def _defer_saved_delete(args, canvas_state, *, kind):
-    from ..core import database
-    from . import projects as project_service
-
-    if kind == "project":
-        target_id = args.get("project_id")
-        target_kind = "project"
-        invalid_message = _AI_DELETION_INVALID_PROJECT
-        missing_message = _AI_DELETION_MISSING_PROJECT
-    else:
-        target_id = args.get("category_id")
-        target_kind = "folder"
-        invalid_message = _AI_DELETION_INVALID_CATEGORY
-        missing_message = _AI_DELETION_MISSING_CATEGORY
-
-    if type(target_id) is not int or target_id <= 0:
-        return invalid_message
-
-    try:
-        if kind == "project":
-            record = project_service.get_project(target_id, db_engine=database.engine)
-        else:
-            record = project_service.get_category(target_id, db_engine=database.engine)
-    except project_service.ProjectServiceError as exc:
-        if exc.status_code == 404:
-            return missing_message
-        return _safe_api_error(exc, operation="find the saved content")
-    name = record.name
-
     action = {
         "action": "deletion_review_required",
-        "target_kind": target_kind,
+        "target_kind": kind,
         "target_id": target_id,
         "name": name,
     }
-    actions = canvas_state.setdefault("__actions__", [])
-    if not any(
-        isinstance(existing, dict)
-        and existing.get("action") == action["action"]
-        and existing.get("target_kind") == target_kind
-        and type(existing.get("target_id")) is int
-        and existing["target_id"] == target_id
-        for existing in actions
-    ):
-        actions.append(action)
-
-    return _AI_DELETION_REVIEW_MESSAGE.format(kind=kind, name=name, target_id=target_id)
-
-
-@ToolRegistry.register("delete_project")
-def tool_delete_project(args, canvas_state, cw, ch):
-    return _defer_saved_delete(args, canvas_state, kind="project")
-
-
-@ToolRegistry.register("delete_category")
-def tool_delete_category(args, canvas_state, cw, ch):
-    return _defer_saved_delete(args, canvas_state, kind="folder")
-
-
-@ToolRegistry.register("clear_canvas")
-def tool_clear_canvas(args, canvas_state, cw, ch):
-    canvas_state["items"] = []
-    canvas_state["currentPage"] = 0
-    canvas_state["pageLayouts"] = [
-        {"pageIndex": 0, "htmlContent": "", "activeTemplate": None}
-    ]
-    canvas_state.pop("__project_id__", None)
-    canvas_state.pop("__project_revision__", None)
-    canvas_state.setdefault("__actions__", []).append({"action": "detached_project"})
-    return "Canvas cleared and reset to WYSIWYG mode."
-
-
-@ToolRegistry.register("trigger_ui_action")
-def tool_trigger_ui_action(args, canvas_state, cw, ch):
-    if args.get("action") != "print":
-        return "Error: Unsupported UI action."
-    canvas_state.setdefault("__actions__", []).append(
-        {"action": "print_review_required"}
+    if action not in canvas.get(_ACTIONS, []):
+        _report(canvas, action)
+    return (
+        f"Confirmation required: Open Projects, find {kind} '{name}' (ID {target_id}), "
+        "and choose Actions > Delete to review and confirm deletion. "
+        "The assistant has not deleted any saved content."
     )
-    return "Confirmation required: Review the labels, copies and printer, then use Print in the app. The assistant has not sent a print job."
 
 
-# Tools that change the design. The others read, save or ask.
-_DESIGN_TOOLS = frozenset(
-    {
-        "add_barcode_or_qrcode",
-        "add_text_element",
-        "apply_preset",
-        "apply_template",
-        "clear_canvas",
-        "set_batch_records",
-        "set_canvas_dimensions",
-        "set_canvas_orientation",
-        "set_page_layout",
-    }
-)
+@_tool
+def delete_project(canvas: JsonObject, project_id: int) -> str:
+    """Ask the user to delete a project. Only the user can, under Projects > Actions."""
+    project = projects.get_project(project_id, db_engine=database.engine)
+    return _ask_to_delete(canvas, "project", project_id, project.name)
 
 
-def _design(canvas_state: dict) -> str:
-    """Describe the design as it is stored, where 1 and true are different."""
-    stored = {k: v for k, v in canvas_state.items() if not k.startswith("__")}
-    return json.dumps(stored, sort_keys=True)
+@_tool
+def delete_category(canvas: JsonObject, category_id: int) -> str:
+    """Ask the user to delete a folder and all that is in it. Only the user can."""
+    category = projects.get_category(category_id, db_engine=database.engine)
+    return _ask_to_delete(canvas, "folder", category_id, category.name)
 
 
-def execute_tool(name: str, args: dict, canvas_state: dict) -> str:
-    cw, ch = _canvas_size(canvas_state)
-    before = _design(canvas_state) if name in _DESIGN_TOOLS else None
-    result = ToolRegistry.execute(name, args, canvas_state, cw, ch)
-    if before is not None and before != _design(canvas_state):
+@_tool
+def trigger_ui_action(canvas: JsonObject, action: Literal["print"]) -> str:
+    """Ask the user to check the labels and print them. Nothing is sent to the printer."""
+    _report(canvas, {"action": f"{action}_review_required"})
+    return (
+        "Confirmation required: Review the labels, copies and printer, then use Print "
+        "in the app. The assistant has not sent a print job."
+    )
+
+
+def execute_tool(name: str, args: JsonObject, canvas: JsonObject) -> str:
+    """Run a tool on the design. A refusal says why and changes nothing."""
+    tool = TOOLS.get(name)
+    if tool is None:
+        return f"Error: There is no tool called {name}."
+    before = _text(design_of(canvas))
+    try:
+        values = tool.arguments.model_validate(args)
+        given = {field: getattr(values, field) for field in values.model_fields_set}
+        result = tool.run(canvas, **given)
+    except ValidationError as error:
+        return f"Error: {explain_validation(error)}"
+    except (ValueError, HTTPException, projects.ProjectServiceError) as error:
+        return f"Error: {getattr(error, 'detail', error)}"
+    if name != "load_project" and before != _text(design_of(canvas)):
         # The editor shows a design as unsaved if it changed after opening or saving.
-        for action in canvas_state.get("__actions__", []):
+        for action in canvas.get(_ACTIONS, []):
             if action["action"] in {"loaded_project_id", "saved_project_id"}:
                 action["edited"] = True
     return result

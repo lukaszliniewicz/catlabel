@@ -3,7 +3,8 @@ import { isObjectPayload } from '../utils/apiClient';
 type JsonObject = Record<string, unknown>;
 interface HistorySummary { id: number; title: string; updated_at?: string }
 interface AiMessage extends JsonObject { role: string; content?: string | JsonObject[] | null }
-interface ChatResult { error?: string; new_messages?: AiMessage[]; canvas_state?: JsonObject; usage?: JsonObject }
+interface AiRuntime { available: boolean; model: string | null }
+interface ChatResult { error?: string; new_messages: AiMessage[]; canvas_state?: JsonObject; usage?: JsonObject }
 interface ToolResult { index: number; tool: string; status: 'success' | 'error' | 'confirmation_required'; result: string }
 interface ManualResult { canvas_state: JsonObject; execution_results: ToolResult[] }
 const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -26,9 +27,12 @@ export const isHistoryDetail = (value: unknown): value is HistorySummary & { mes
   && positiveId(value.id) && typeof value.title === 'string' && Array.isArray(value.messages) && value.messages.every(isMessage);
 export const isConversationCreated = (value: unknown): value is { id: number } => isObjectPayload(value) && positiveId(value.id);
 export const isAiAcknowledgement = (value: unknown): value is { status: 'ok' } => isObjectPayload(value) && value.status === 'ok';
+export const isAiRuntime = (value: unknown): value is AiRuntime => isObjectPayload(value) && typeof value.available === 'boolean'
+  && (value.model === null || typeof value.model === 'string');
 export const isExternalPrompt = (value: unknown): value is { prompt: string } => isObjectPayload(value) && typeof value.prompt === 'string' && value.prompt.trim().length > 0;
 export const isChatResult = (value: unknown): value is ChatResult => isObjectPayload(value)
-  && (typeof value.error === 'string' || (Array.isArray(value.new_messages) && value.new_messages.every(isMessage)))
+  && (value.error == null || typeof value.error === 'string')
+  && Array.isArray(value.new_messages) && value.new_messages.every(isMessage)
   && (value.canvas_state == null || isCanvasResult(value.canvas_state))
   && (value.usage == null || (isObjectPayload(value.usage) && ['total_tokens', 'prompt_tokens', 'completion_tokens', 'cost'].every(key => value.usage && isObjectPayload(value.usage) && (value.usage[key] == null || finiteNonnegative(value.usage[key])))));
 export const isManualResult = (value: unknown): value is ManualResult => isObjectPayload(value) && isCanvasResult(value.canvas_state)

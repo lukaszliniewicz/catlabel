@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
 import { apiJson } from '../utils/apiClient';
+import { pngDataUrlToBlob } from '../domain/preparedPrint';
+import resourceLimits from '../../../catlabel/data/resource_limits.json';
 import { extractToolCalls, isExternalPrompt, isManualResult } from '../domain/ai';
 import { buildAiCanvasSnapshot, applyAiCanvasResult } from '../utils/aiCanvas';
 
@@ -25,7 +27,7 @@ export default function useExternalAi(owner) {
     try {
       const data = await apiJson('/api/ai/manual/prompt-builder', { method: 'POST', signal: task.controller.signal,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intent: state.aiExternalIntent,
-          canvas_state: buildAiCanvasSnapshot(state), mac_address: state.selectedPrinter || null, printer_info: state.selectedPrinterInfo || null }) }, { validate: isExternalPrompt });
+          canvas_state: buildAiCanvasSnapshot(state), printer_info: state.selectedPrinterInfo || null }) }, { validate: isExternalPrompt });
       if (owner.finish(task)) useStore.getState().setAiExternalPrompt(data.prompt, task.expected);
     } catch (error) { if (owner.isCurrent(task)) useStore.getState().setAiExternalError(error.message || 'Could not generate the prompt.'); }
     finally { owner.finish(task); }
@@ -53,6 +55,8 @@ export default function useExternalAi(owner) {
       store.setAiExternalNotice(data.execution_results.length
         ? `Processed ${data.execution_results.length} tool call(s)${errors ? ` with ${errors} error(s)` : ''}${pending ? `; ${pending} require confirmation in the app` : ''}. Review the results and design.`
         : 'No tool calls were executed.');
+      // The prompt describes the design before these changes, so it is of no more use.
+      if (data.execution_results.length && !errors) { store.setAiExternalPrompt(''); store.setAiExternalResponse(''); }
     } catch (error) { if (accepted || owner.isCurrent(task)) useStore.getState().setAiExternalError(error.message || 'The tool-call request failed.'); }
     finally { owner.finish(task); }
   };
@@ -73,9 +77,8 @@ export default function useExternalAi(owner) {
       const image = await useStore.getState().getStageB64();
       if (!owner.isCurrent(task)) return;
       if (!image) throw new Error('Could not capture the label image.');
-      const response = await fetch(image), blob = await response.blob();
-      if (!owner.isCurrent(task)) return;
-      await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+      const blob = pngDataUrlToBlob(image, resourceLimits.max_image_bytes);
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
       if (!owner.isCurrent(task)) return;
       setImageCopied(true); useStore.getState().setAiExternalNotice('Label image copied. Paste it into your external chat with your correction notes.');
       timers.current.push(setTimeout(() => setImageCopied(false), 2000));

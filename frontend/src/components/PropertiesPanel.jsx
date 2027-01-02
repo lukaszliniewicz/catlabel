@@ -4,7 +4,7 @@ import React, { useState, useEffect, useId, useRef } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import {
-  Sliders, Printer, Database, Sparkles
+  Sliders, Printer, Database, Sparkles, Loader2
 } from 'lucide-react';
 import TemplateSettings from './properties/TemplateSettings';
 import ElementSettings from './properties/ElementSettings';
@@ -14,11 +14,13 @@ import CanvasSettings from './properties/CanvasSettings';
 import PrinterSettings from './properties/PrinterSettings';
 import GlobalDefaults from './properties/GlobalDefaults';
 import BatchDataPanel from './BatchDataPanel';
+import { useAiRequest } from './useAiRequestOwner';
 
 const AIAssistant = React.lazy(() => import('./AIAssistant'));
 const IconPicker = React.lazy(() => import('./IconPicker'));
 
 export default function PropertiesPanel() {
+  const isAssistantBusy = useAiRequest(state => state.busyKind === 'live');
   const { items, selectedId, selectedCount, activeTab, setActiveTab, updateItem, settings, selectedPrinterInfo, splitMode, setSplitMode, pageLayouts, currentPage, setHtmlContent, updateTemplateParams, ejectTemplate, isPropertiesOpen, toggleProperties } = useStore(useShallow(state => ({
     items: state.items,
     selectedId: state.selectedId,
@@ -141,7 +143,7 @@ export default function PropertiesPanel() {
           { id: 'element', label: 'Element and layout', Icon: Sliders },
           { id: 'canvas', label: 'Canvas and printer', Icon: Printer },
           { id: 'data', label: 'Batch data', Icon: Database },
-          { id: 'assistant', label: 'AI assistant', Icon: Sparkles }
+          { id: 'assistant', label: isAssistantBusy ? 'AI assistant, working' : 'AI assistant', Icon: isAssistantBusy ? Loader2 : Sparkles }
         ].map(({ id, label, Icon }, index, tabs) => (
           <button key={id} id={`${tabId}-tab-${id}`} type="button" role="tab"
             aria-selected={activeTab === id} aria-label={label} aria-controls={`${tabId}-panel-${id}`}
@@ -158,7 +160,7 @@ export default function PropertiesPanel() {
               document.getElementById(`${tabId}-tab-${tabs[next].id}`)?.focus();
             }}
             className={`flex min-h-12 flex-1 justify-center items-center border-b-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${activeTab === id ? 'border-blue-600 text-blue-700 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-300' : 'border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900'}`}>
-            <Icon size={20} />
+            <Icon size={20} className={Icon === Loader2 ? 'animate-spin' : ''} />
           </button>
         ))}
       </div>

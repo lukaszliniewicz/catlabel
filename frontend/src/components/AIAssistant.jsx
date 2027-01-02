@@ -10,11 +10,12 @@ import ConfirmActionDialog from './ConfirmActionDialog';
 import './ai/chat.css';
 
 export default function AIAssistant() {
-  const aiMode = useStore(state => state.aiMode), items = useStore(state => state.items), pageLayouts = useStore(state => state.pageLayouts);
+  const aiMode = useStore(state => state.aiMode);
+  const isEmpty = useStore(state => state.items.length === 0 && state.pageLayouts.every(page => !page.htmlContent?.trim()));
   const owner = useAiRequestOwner(), live = useAiLiveSession(owner), external = useExternalAi(owner);
-  const selectAiMode = mode => { if (mode !== aiMode) owner.cancel('Assistant mode changed. A late reply will not be applied.'); live.setShowHistory(false); useStore.getState().setAiMode(mode); };
+  const selectAiMode = mode => { if (mode !== aiMode) owner.cancel('You changed the assistant’s mode, so its reply will not be applied.'); live.setShowHistory(false); useStore.getState().setAiMode(mode); };
   const livePanelProps = { ...live, loading: owner.busyKind === 'live', busy: Boolean(owner.busyKind), setInput: useStore(state => state.setAiInput) };
-  const externalPanelProps = { ...external, isEmpty: items.length === 0 && pageLayouts.every(page => !page.htmlContent?.trim()),
+  const externalPanelProps = { ...external, isEmpty,
     externalLoading: Boolean(owner.busyKind?.startsWith('external')), busy: Boolean(owner.busyKind) };
   return (
     <div className="flex flex-col h-full bg-white dark:bg-neutral-950">
@@ -66,7 +67,7 @@ export default function AIAssistant() {
         <>
           <div className="flex items-center justify-between py-3 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
             <div className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
-              Uses your configured LiteLLM provider
+              {live.runtime?.model ? `Model: ${live.runtime.model}` : 'Uses your own AI provider'}
             </div>
             <div className="flex gap-1">
               <button
